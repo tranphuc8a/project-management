@@ -37,13 +37,22 @@ each so the trade-off is traceable later, per Constitution II.
 
 ## Persistence
 
-- **Decision**: SQLite via `better-sqlite3`.
+- **Decision**: SQLite via Node's built-in `node:sqlite` (`DatabaseSync`), not `better-sqlite3`.
 - **Rationale**: embedded, zero-ops, single-file database matching "local-first" (Constitution I);
   synchronous API avoids a class of async-ordering bugs for simple config reads/writes; this is
-  also the database the full product brief calls out as its default.
+  also the database the full product brief calls out as its default. `better-sqlite3` was the
+  original choice in plan.md, but installing it on this Windows development machine required a
+  native addon rebuild via node-gyp, which in turn required Visual Studio Build Tools' C++
+  workload — a heavyweight, semi-privileged system install this tool should not force on every
+  user just to persist a config file. `node:sqlite` is stable enough for this use on Node ≥22.5 and
+  needs no native build toolchain at all, so the backend's minimum Node version moved from "20 LTS"
+  to "≥22.5" (updated in plan.md Technical Context) in exchange for removing that install
+  dependency entirely.
 - **Alternatives considered**: a flat JSON config file (simpler for Phase 1 alone, but the brief's
   later phases need relational querying — execution history, process↔port associations — that a
-  flat file does not scale to; starting on SQLite now avoids a migration later).
+  flat file does not scale to; starting on SQLite now avoids a migration later); `better-sqlite3`
+  (rejected per above — reconsider for a later phase only if `node:sqlite`'s feature set proves
+  insufficient, e.g. for advanced extensions).
 
 ## Frontend framework & state
 

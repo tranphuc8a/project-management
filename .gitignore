@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+*.log
+
+# Local SQLite data (Phase 1 stores it under the OS user-config dir, not the repo,
+# but guard against accidental local overrides)
+*.db
+*.db-journal
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
+
+# Credentials/agent folders per specify init's security notice
+.claude/settings.local.json

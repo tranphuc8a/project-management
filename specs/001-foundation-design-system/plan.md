@@ -15,13 +15,15 @@ Workspaces, Workflows, Dashboard, …) builds on.
 
 ## Technical Context
 
-**Language/Version**: TypeScript 5.x on Node.js 20 LTS for the backend; TypeScript 5.x + React 18
-for the frontend. One language across the stack by design (Constitution II/III — a single language
-keeps the host-abstraction contracts and DTOs shared without a translation layer).
+**Language/Version**: TypeScript 5.x on Node.js ≥22.5 for the backend (revised during
+implementation from the initially planned 20 LTS — see research.md "Persistence"); TypeScript 5.x
++ React 18 for the frontend. One language across the stack by design (Constitution II/III — a
+single language keeps the host-abstraction contracts and DTOs shared without a translation layer).
 
 **Primary Dependencies**:
-- Backend: Fastify (HTTP/REST), `@fastify/websocket` (WebSocket transport), `better-sqlite3`
-  (synchronous, embedded SQLite — no separate DB process to manage on a local-first tool), `pino`
+- Backend: Fastify (HTTP/REST), `@fastify/websocket` (WebSocket transport), `node:sqlite`
+  (built-in, synchronous, embedded SQLite — no separate DB process and no native-addon build
+  toolchain required, revised from `better-sqlite3` during implementation; see research.md), `pino`
   (structured logging).
 - Frontend: React 18, Vite (dev server + build), Zustand (small, local UI state — no Redux-scale
   tooling needed for shell preferences and connection state), Tailwind CSS (utility layer for the
