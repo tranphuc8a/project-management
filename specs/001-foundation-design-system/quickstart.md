@@ -62,3 +62,25 @@ request/response and event shapes exercised.
   a real-browser-observable timing claim a unit test cannot verify.
 
 Full test-to-requirement mapping is produced in `tasks.md` by `/speckit-tasks`, not duplicated here.
+
+## Validation Results (2026-11-15)
+
+- **Windows 10**: fully verified. All 19 automated tests pass (7 backend, 12 frontend, including
+  the Playwright cold-start smoke test). Scenarios 1–4 were additionally driven manually in a real
+  browser: cold start rendered the full shell with a "Connected" status and correct `windows`
+  platform label; all 11 sidebar destinations navigated to their labeled placeholders; a sidebar
+  collapse/expand change round-tripped through `PUT`/`GET /api/config` and survived a full page
+  reload in both directions; killing the backend process flipped the status bar to
+  "Reconnecting…", and restarting it returned the status bar to "Connected" automatically with no
+  manual reload (SC-005, FR-010). Scenario 5 (corrupted-file recovery) is covered by
+  `backend/tests/unit/config-repository.test.ts`, not re-driven manually. Scenario 6 (visual
+  consistency) was spot-checked via the rendered shell's accessibility tree and component source
+  review, not a dedicated manual pass over every hover/focus/active state.
+- **Linux**: **not verified in this session** — no Linux environment was available. The backend's
+  `node:sqlite`, Fastify, and the `linux` host adapter (`backend/src/host/linux/index.ts`) are
+  written against the same cross-platform APIs exercised and proven on Windows, and `better-sqlite3`
+  was deliberately avoided specifically to remove a platform-specific native-build risk (see
+  research.md), but this is a documented limitation, not a tested guarantee, per the constitution's
+  Definition of Done ("cross-platform behavior is either verified or its limitations are explicitly
+  documented").
+- **macOS**: out of scope for this phase per spec.md Assumptions.
