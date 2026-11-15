@@ -4,6 +4,7 @@ import type { ExecutionRepository } from "../executions/repository.js";
 import type { ActionRepository } from "../actions/repository.js";
 import type { ProjectRepository } from "../projects/repository.js";
 import type { TerminalSessionRegistry } from "../terminals/sessions.js";
+import { redactSecrets } from "../security/redact.js";
 import {
   buildManagedTrees,
   flatten,
@@ -160,7 +161,8 @@ export function toDto(node: ManagedNode, cpu?: Map<string, number | null>): Mana
     pid: node.info.pid,
     ppid: node.info.ppid,
     name: node.info.name,
-    commandLine: node.info.commandLine,
+    // Command lines often carry passwords and tokens (Constitution V).
+    commandLine: node.info.commandLine === null ? null : redactSecrets(node.info.commandLine),
     startedAt: node.info.startedAt,
     cpuPercent: cpu?.get(identityKey(node.info)) ?? null,
     memoryBytes: node.info.memoryBytes,

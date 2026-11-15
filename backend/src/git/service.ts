@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ProjectRepository } from "../projects/repository.js";
 import type { ServerEvent } from "../ws/hub.js";
+import { redactSecrets } from "../security/redact.js";
 import { GitUnavailableError, type GitResult, type GitRunner } from "./runner.js";
 import {
   BRANCH_FORMAT,
@@ -190,9 +191,10 @@ export class GitService {
     return parseStashes((await this.read(repo, ["stash", "list", `--format=${STASH_FORMAT}`])).stdout);
   }
 
+  /** URLs with an embedded password or token are shown masked. */
   async remotes(projectId: number): Promise<Remote[]> {
     const repo = await this.repo(projectId);
-    return parseRemotes((await this.read(repo, ["remote", "-v"])).stdout);
+    return parseRemotes(redactSecrets((await this.read(repo, ["remote", "-v"])).stdout));
   }
 
   async operations(projectId: number): Promise<{ running: GitOperation | null; recent: GitOperation[] }> {
@@ -539,7 +541,8 @@ export class GitService {
       running = await this.runner.start(cwd, args, {
         onOutput: (text) => {
           operation.output = (operation.output + text).slice(-OUTPUT_TAIL_CHARS);
-          this.emit({ type: "git.output", operationId: operation.id, text });
+          // Git prints remote URLs in errors, credentials included.
+          this.emit({ type: "git.output", operationId: operation.id, text: redactSecrets(text) });
         },
       });
     } catch (error) {
@@ -602,9 +605,10 @@ function outcomeOf(result: GitResult, status?: RepositoryStatus): OperationOutco
   return "failed";
 }
 
+/** What leaves the backend: the output with any credentials in it masked. */
 function summary(operation: LiveOperation | GitOperation): GitOperation {
   const { id, projectId, kind, state, outcome, output, conflicts, clonedPath, startedAt, endedAt } = operation;
-  return { id, projectId, kind, state, outcome, output, conflicts, clonedPath, startedAt, endedAt };
+  return { id, projectId, kind, state, outcome, output: redactSecrets(output), conflicts, clonedPath, startedAt, endedAt };
 }
 
 function stashRef(index: number): string {

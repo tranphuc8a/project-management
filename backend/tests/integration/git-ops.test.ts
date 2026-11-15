@@ -201,6 +201,19 @@ describe("Everyday Git operations with real Git (US5)", { timeout: 60_000 }, () 
     expect(Date.now() - started).toBeLessThan(15_000);
   }, 60_000);
 
+  it("masks a credential embedded in a remote URL: in the remote list, the output, and the events (Constitution V)", async () => {
+    const { dir, projectId } = f.repository("secret-remote");
+    f.commit(dir, "f.txt", "x\n", "base");
+    // Nothing listens on port 9: Git fails at once and prints the URL.
+    f.git(dir, "remote", "add", "origin", "http://ann:s3cr3t-token@127.0.0.1:9/repo.git");
+    expect((await f.service.remotes(projectId))[0].fetchUrl).toBe("http://ann:***@127.0.0.1:9/repo.git");
+
+    const operation = await finished(await f.service.fetch(projectId, "origin"));
+    expect(operation.outcome).toBe("failed");
+    const streamed = f.events.filter((e) => e.type === "git.output").map((e) => String(e.text)).join("");
+    for (const text of [operation.output, streamed, JSON.stringify(f.events)]) expect(text).not.toContain("s3cr3t-token");
+  });
+
   it("refuses arguments Git could read as options, and paths outside the repository (FR-039)", async () => {
     const { dir, projectId } = f.repository("injection");
     f.commit(dir, "f.txt", "x\n", "base");
