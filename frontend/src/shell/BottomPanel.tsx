@@ -36,6 +36,21 @@ export function BottomPanel() {
     setDragging(false);
   }
 
+  if (workspaceOpen) {
+    // The full page shows the terminals now (a terminal can be shown in one place
+    // at a time), so the panel steps down to one line instead of taking space
+    // from the page. The saved panel size is left as it was.
+    return (
+      <div
+        className="flex items-center border-t border-canvas-border bg-canvas-subtle px-3 text-xs text-text-faint"
+        style={{ height: COLLAPSED_SIZE }}
+      >
+        <span className="font-medium uppercase tracking-wide">Terminal</span>
+        <span className="ml-2 normal-case">· shown in the <Link to="/terminals" className="text-accent hover:underline">Terminal Workspace</Link> above</span>
+      </div>
+    );
+  }
+
   return (
     <div
       className="flex flex-col border-t border-canvas-border bg-canvas-subtle"
@@ -60,17 +75,11 @@ export function BottomPanel() {
           {collapsed ? "Expand" : "Collapse"}
         </Button>
       </div>
-      {!collapsed &&
-        (workspaceOpen ? (
-          // A terminal can be shown in one place at a time; the full page has them now.
-          <div className="flex-1 px-3 pb-2 text-sm text-text-muted">
-            Terminals are open in the <Link to="/terminals" className="text-accent hover:underline">Terminal Workspace</Link>.
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1">
-            <TerminalTabs />
-          </div>
-        ))}
+      {!collapsed && (
+        <div className="min-h-0 flex-1">
+          <TerminalTabs />
+        </div>
+      )}
     </div>
   );
 }

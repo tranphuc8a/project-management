@@ -16,7 +16,9 @@ import { runMigrations } from "./migrations.js";
  * covered by the same fallback here.
  */
 export function initializeDatabase(fsHost: FsHost, dbFileName = "app.db"): DatabaseSync {
-  const configDir = fsHost.resolveConfigDir();
+  // DWP_DATA_DIR gives a separate instance its own data — the end-to-end tests
+  // use it so they never read or write a developer's real projects and settings.
+  const configDir = process.env.DWP_DATA_DIR || fsHost.resolveConfigDir();
   fs.mkdirSync(configDir, { recursive: true });
   const dbPath = path.join(configDir, dbFileName);
 

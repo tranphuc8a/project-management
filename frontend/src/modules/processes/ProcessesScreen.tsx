@@ -248,7 +248,8 @@ function ProcessRow({
         </div>
       </TableCell>
       <TableCell className="whitespace-nowrap">
-        <OwnerLink process={process} />
+        {/* Children belong to the same owner as their root; repeating it on every row is noise. */}
+        {depth === 0 && <OwnerLink process={process} />}
       </TableCell>
       <TableCell className="text-right font-mono text-xs">{formatCpu(process.cpuPercent)}</TableCell>
       <TableCell className="whitespace-nowrap text-right font-mono text-xs">{formatBytes(process.memoryBytes)}</TableCell>
