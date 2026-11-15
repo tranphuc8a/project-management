@@ -1,4 +1,4 @@
-# Developer Workspace Portal — Backend (Phases 1–3)
+# Developer Workspace Portal — Backend (Phases 1–4)
 
 Node.js + TypeScript + Fastify backend. Binds to `127.0.0.1` only; no admin/root required.
 
@@ -94,5 +94,48 @@ ALLOWED_ORIGINS=http://127.0.0.1:3000 npm run dev
 Verified on Windows only; the Linux adapter is untested (see
 `../specs/003-execution-terminal-engine/quickstart.md`).
 
-See `../specs/001-foundation-design-system/`, `../specs/002-project-environment-management/` and
-`../specs/003-execution-terminal-engine/` for the full specs, plans, and contracts.
+### Phase 4 — Process, Port & Git Management
+
+- `src/host/` — `ProcessHost.snapshot()` lists every process with parent PID, command line, start
+  time, CPU time and memory; `PortHost.listListening()` lists listening TCP sockets with their
+  owner. Windows: one long-lived PowerShell session querying `Win32_Process` (`cim-session.ts`) and
+  `netstat -ano` (`netstat.ts`, recognizing listeners by address because the state text is
+  translated). Linux: `/proc` and `/proc/net/tcp*`.
+- A process is identified by **PID + start time**, never PID alone: PIDs are reused.
+  `host/process-tree.ts` only counts a child that started after its parent.
+- **Windows termination no longer uses `taskkill /T`**, which also reaches unrelated processes
+  whose dead parent's PID was reused. The process the portal spawned is killed at once; its
+  descendants come from a snapshot (named as parent, started while it ran).
+- `src/processes/` — managed trees (actions, terminal shells, their descendants), orphans (left by
+  an ended execution or a backend restart; found again after a restart), Stop/Kill/Restart, and a
+  sampler that pushes `processes.snapshot` / `ports.snapshot` every 3 s **only while someone is
+  subscribed**.
+- `src/ports/` — ports grouped with their holders and the actions that expect them; availability
+  and free-port suggestions; actions with `expectedPorts` get `409 port-conflict` before anything
+  is spawned. A process the portal did not start can be terminated only with explicit
+  authorization from the Ports view, and then only that process.
+- `src/git/` — the `git` CLI (2.25+) with argument lists only, no prompts of any kind (no terminal
+  prompt and no askpass program; credential helpers still run), one operation per repository, and
+  a `428` listing what would be lost before anything destructive. Force push uses
+  `--force-with-lease` on the remote commit the developer saw.
+- `src/security/redact.ts` — passwords and tokens in URLs and secret-looking options are masked in
+  Git output, remote URLs and process command lines.
+
+**PowerShell on Windows.** Process information comes from PowerShell, and starting it takes
+seconds on a busy machine. So the session starts when a browser connects (one look), stays ready
+while an action runs (Cancel must not wait), and closes after 5 minutes unused. It uses no CPU
+while idle. If PowerShell is unavailable, the process views say so, and Windows Cancel/Stop
+terminates only the action's own process.
+
+`DWP_DATA_DIR` overrides the data folder — the end-to-end tests use it to run a separate instance:
+
+```bash
+DWP_DATA_DIR=/tmp/portal-test PORT=4327 npm run dev
+```
+
+Verified on Windows; the Linux process, port and termination adapters are unit-tested against
+sample `/proc` text only (see `../specs/004-process-port-git/quickstart.md`).
+
+See `../specs/001-foundation-design-system/`, `../specs/002-project-environment-management/`,
+`../specs/003-execution-terminal-engine/` and `../specs/004-process-port-git/` for the full specs,
+plans, and contracts.

@@ -80,10 +80,10 @@ One per port number, grouping its sockets:
 | Field | Notes |
 |---|---|
 | `port`, `protocol` | |
-| `sockets` | `{ family, address }[]` |
-| `holder` | `{ pid, startedAt, name, managed: boolean, owner? }` or null (unknown). `owner` as in ManagedProcess. |
+| `sockets` | `{ family, address, pid }[]` — `pid` null when the OS does not reveal the owner. |
+| `holders` | `{ pid, name, startedAt, managed: boolean, owner }[]`, one per process holding the port (different processes can hold it on different addresses); empty when no owner is visible. `name`/`startedAt` are null for a process this user cannot see; `owner` as in ManagedProcess, or null. |
 | `expectedBy` | `{ actionId, actionName, projectId, projectName }[]` — actions that declare this port. |
-| `url` | `http://localhost:<port>` when a socket is on a loopback or wildcard address. |
+| `url` | `http://localhost:<port>` for a loopback or wildcard socket, else `http://<IPv4>:<port>`; null for IPv6-only specific addresses. |
 
 ### Repository state (FR-022–FR-025) — always read from Git
 
@@ -108,9 +108,11 @@ One per port number, grouping its sockets:
 | `repoKey` | Repository top-level path (lower-cased on Windows); at most one running per key. |
 | `projectId` | null for a clone. |
 | `kind` | `fetch`, `pull`, `push`, `clone`, `commit`, `merge`, … |
-| `state` | `running` · `succeeded` · `failed` · `cancelled` |
-| `output` | Last 2,000 lines; only for display while the screen is open. |
-| `conflicts` | Paths, when the operation stopped on conflicts. |
+| `state` | `running` · `finished` |
+| `outcome` | null while running; then `succeeded` · `failed` · `conflicts` · `cancelled`. "Conflicts" is read from the repository afterwards (unmerged files, or a merge/rebase/cherry-pick/revert left in progress), never from Git's wording. |
+| `output` | Git's output, the last 200,000 characters, with credentials masked. |
+| `conflicts` | Conflicted paths after the operation. |
+| `clonedPath` | For a clone: the new folder, offered for import. |
 
 The last 20 finished operations per repository stay in memory for the screen's operation log;
 nothing is persisted (Git's own reflog is the durable record).

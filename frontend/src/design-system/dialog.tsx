@@ -32,10 +32,11 @@ export function DialogContent({
   );
 }
 
-export const DialogTitle = (props: RadixDialog.DialogTitleProps) => (
-  <RadixDialog.Title className="text-base font-semibold text-text" {...props} />
+// className is taken out before spreading, so a caller's classes add to the base ones.
+export const DialogTitle = ({ className, ...props }: RadixDialog.DialogTitleProps) => (
+  <RadixDialog.Title className={clsx("text-base font-semibold text-text", className)} {...props} />
 );
 
-export const DialogDescription = (props: RadixDialog.DialogDescriptionProps) => (
-  <RadixDialog.Description className="mt-1 text-sm text-text-muted" {...props} />
+export const DialogDescription = ({ className, ...props }: RadixDialog.DialogDescriptionProps) => (
+  <RadixDialog.Description className={clsx("mt-1 text-sm text-text-muted", className)} {...props} />
 );

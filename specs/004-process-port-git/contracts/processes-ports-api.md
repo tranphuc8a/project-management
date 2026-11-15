@@ -55,7 +55,8 @@ hold `:port`.
 
 - Managed holder → same as `POST /api/processes/stop` (graceful).
 - Unmanaged holder without `authorizeUnmanaged: true` → `403 { code:
-  "unmanaged-requires-authorization", holder }`. With it, the process tree is terminated (FR-020).
+  "unmanaged-requires-authorization" }`. With it, exactly that process is terminated — not the
+  processes it started, which nobody named in the authorization (FR-020).
 
 Other responses as for `stop`, plus `409 { code: "port-holder-changed" }` if `pid` no longer holds
 the port.
@@ -98,6 +99,12 @@ Unknown topics are ignored. A disconnect ends all of that connection's subscript
 { "type": "monitor.error", "topic": "processes", "message": "Process information is unavailable: …" }
 ```
 
-Sent immediately after subscribing and then every 3 s while any connection is subscribed. Each
-snapshot replaces the previous one (no diffs). With no subscriptions the backend does not sample
-(FR-004, SC-010).
+Sent immediately after subscribing and then 3 s after the previous snapshot finished, while any
+connection is subscribed. Each snapshot replaces the previous one (no diffs). With no
+subscriptions the backend does not sample (FR-004, SC-010) — with two single looks outside that
+rule, neither repeated on its own: one at startup when executions await the orphan check, and one
+when a browser connects, so the first view does not wait for process information to start up
+(research.md "Findings during implementation").
+
+Command lines in `processes.snapshot` have secret-looking values masked (`--password=***`,
+`https://user:***@host`).

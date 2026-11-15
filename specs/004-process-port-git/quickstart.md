@@ -5,9 +5,11 @@
 Same as Phase 3 (`specs/003-execution-terminal-engine/quickstart.md`), plus Git 2.25 or newer on
 `PATH` (`git --version`). No new npm dependencies.
 
-## Windows process-information probe (research.md, open gate)
+## Windows process-information probe
 
-Measures what the Windows adapter's query costs on a given machine. Run in a terminal:
+The planning gate is closed: task T004 measured it on the development machine (research.md
+"Findings during implementation"). The probe below measures the same query on another machine.
+Run in a terminal:
 
 ```text
 powershell -NoProfile -NonInteractive -Command '$s=[Diagnostics.Stopwatch]::StartNew(); $p=Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,CreationDate,KernelModeTime,UserModeTime,WorkingSetSize; $j=$p | ConvertTo-Json -Compress; $p.Count; $s.ElapsedMilliseconds; [int]((Get-Date) - (Get-Process -Id $PID).StartTime).TotalMilliseconds'
@@ -78,6 +80,59 @@ Each maps to a spec.md success criterion; exact shapes are in `contracts/`.
 - **End-to-end**: Processes shows and stops a running action's tree; Ports shows its port; the
   repository view commits a change and shows it in history.
 
-## Validation results
+## Validation results (2026-11-15)
 
-*Recorded at the end of implementation (tasks.md final task).*
+**Platform**: Windows 10 Pro 19045, Node 24, Git 2.53. **Linux was not validated** — no Linux
+environment was available. The Linux adapters (`host/linux/procfs.ts`, `proc-net.ts`, process-group
+termination) compile and their parsers are unit-tested against sample `/proc` text, but they have
+never run against a real `/proc`.
+
+**Automated** — all green: backend 225 tests (41 files; real processes, sockets, PTYs and Git
+repositories with a hermetic Git configuration), frontend 34 unit tests, 7 Playwright scenarios
+on isolated servers (their own ports and data folder).
+
+| # | Result |
+|---|--------|
+| 1 | Pass — integration test (parent + child nested, owner, figures) and end-to-end (the action's process linked to its project under Processes). |
+| 2 | Pass — integration test: a real PowerShell shell, and the command running in it, under its terminal; Stop closes the session and the command. |
+| 3 | Partly — CPU % from two samples is unit-tested and memory is reported; **not compared by hand against Task Manager or `tasklist`**. |
+| 4 | Pass — integration tests: stopping a child leaves the action running; Kill ends it Cancelled with nothing left; Restart starts a new execution. |
+| 5 | Pass — integration test (Windows: a detached child, since children sharing the parent's console end with it). |
+| 6 | Pass — integration test with a real live process and an execution row left `running` (reconcile + the startup look). Not tried by killing a real backend by hand. |
+| 7 | Pass — integration test: same PID, start time an hour off → not listed, not stoppable, check cleared. |
+| 8 | Pass — integration tests (owner PID from netstat, managed vs not) and end-to-end. |
+| 9 | Pass — integration test (409 before anything is spawned, no execution row, "start anyway") and end-to-end (the dialog names the stranger and offers free ports). |
+| 10 | Pass — integration test: 403 without authorization (process still alive), wrong port 409, then exactly that process terminated. |
+| 11 | Pass — sampler unit test (nothing sampled without subscribers; stops after the last). Two deliberate single looks exist: at startup for the orphan check, and when a browser connects. |
+| 12 | Pass — integration tests against real repositories (staged, unstaged, untracked, renamed with spaces, conflicted, detached, unborn, ahead/behind) and end-to-end. |
+| 13 | Pass for history: the first page of a generated 10,000-commit repository in 256 ms. The 10,000-line diff cut is tested; **a 5,000-line diff was not timed in the browser**. |
+| 14 | Pass — integration tests (stage/unstage/commit, push and pull through a bare remote, blocked switch keeps changes, branches, stash, remotes, clone) and end-to-end (change → diff → stage → commit → history). |
+| 15 | Pass — integration tests: hard reset, reset dropping commits, branch delete, stash drop, remote removal all refused without confirmation listing what would be lost; a force push with a stale lease is refused by Git and the remote keeps the other commit. |
+| 16 | Pass — integration tests: conflicting merge lists the files; Abort restores HEAD and files; markers left in a file need confirmation; Continue makes the merge commit. Conflicting rebase + Abort too. |
+
+**Also measured**: process snapshots on this machine take 0.2–1.8 s once running and 3–9 s cold
+(up to ~16 s while the whole test suite runs in parallel); after the warm-up the Processes view
+opens in ~1 s (it took ~11 s before). Checked visually in a real browser at 1440×900: Processes,
+Ports, Repositories, and a repository's Changes, History (graph across a merge) and Branches.
+
+**Bugs found during implementation and validation, all fixed** (details in research.md
+"Findings during implementation"): `taskkill /T` could reach unrelated processes (latent since
+Phase 3); a cold process-information session delayed the first view and the killing of an
+action's children; Git waited on an invisible `SSH_ASKPASS` prompt; a reset could drop a commit
+without confirmation (`--exclude` pattern); deleting a merged branch did not ask; credentials in
+Git output, remote URLs and command lines were shown unmasked; the Terminals page was squeezed by
+the bottom panel; the end-to-end tests used the developer's own servers, database and settings.
+
+**Known limitations**:
+- Linux unverified (above).
+- If no process snapshot can be taken (PowerShell unavailable or blocked), Windows Cancel/Stop
+  terminates the action's own process only; its children are left running rather than guessed at.
+  Behaviour under PowerShell Constrained Language Mode or AppLocker was not tested.
+- On Windows, Stop is in practice a forced kill for console programs (they cannot be asked to exit
+  from outside their console).
+- Orphans: on Linux a process that leaves the action's process group (`setsid`, daemons) is not
+  found; on Windows a grandchild whose parent exited before any snapshot saw it is not attributed.
+- Restart is offered only for running action processes, not for orphans.
+- Secret masking works by pattern; it narrows leaks, it does not guarantee none.
+- Out of scope, as specified: interactive rebase, hunk staging, submodules, LFS, an in-portal
+  conflict editor, UDP.

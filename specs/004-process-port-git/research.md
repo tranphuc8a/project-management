@@ -205,3 +205,74 @@
 
 None. Process, port, and Git access use OS tools, `/proc`, and the `git` CLI; the UI uses the
 existing design system.
+
+## Findings during implementation
+
+Discovered while building and verifying on Windows; each changed the design above.
+
+### The Windows gate: measured (T004)
+
+The process query works and is correct (parent PIDs, start times, command lines, CPU time,
+memory). On this machine, with ~290 processes, the first snapshot took 3–9 s (PowerShell plus
+Windows' management service starting cold; up to 16 s while the whole test suite ran in
+parallel), and later ones 0.2–1.8 s (up to ~6 s under that same load). The gate (warm under 1 s)
+was met when measured. Two adjustments followed:
+
+- When a browser connects, the backend takes one look in the background, so the Processes view
+  opens in ~1 s instead of ~11 s. One look per connection, never repeated on its own (SC-010).
+- While a process the portal started is running, the session is kept ready, so Cancel and Stop
+  never wait for a cold start; idle sessions close after 5 minutes (30 s was too short to help).
+
+### `taskkill /T` can kill unrelated processes
+
+`taskkill /T` walks the tree by parent PID alone. On this machine 18 of 280 processes had a dead
+parent, and in 2 cases that parent PID already belonged to a newer process — exactly the case
+where `/T` on our process would also kill a stranger. This was latent in Phase 3's cancel.
+Windows termination now kills the process the portal spawned at once (its PID is ours while Node
+holds its handle) and then exactly the processes a snapshot shows it started — named as parent
+*and* started after it and before it was killed (`startedBy` in `host/process-tree.ts`), with a
+second pass for children started mid-kill. If no snapshot can be taken at all, only the action's
+own process is terminated; its children are left rather than guessed at.
+
+### Children sharing a console end with their parent (Windows)
+
+A child that shares its parent's console exits when the parent does; only a detached child (its
+own console) outlives the action. Real leftovers on Windows are therefore detached processes —
+background servers, `start`-ed programs — and those are what the orphan rules find.
+
+### Git can prompt through SSH_ASKPASS
+
+With `GIT_ASKPASS` unset, Git falls back to `SSH_ASKPASS` for credentials, and this environment
+had it set: a fetch that needed credentials waited on a prompt window nobody could see. The
+runner now removes both askpass variables and blanks `core.askPass`; `GIT_TERMINAL_PROMPT=0`
+alone was not enough. Credential helpers (Git Credential Manager) still run.
+
+### `--exclude` for `--branches` is relative
+
+"Commits a reset would leave unreachable" excluded the current branch with
+`--exclude=refs/heads/main`, which Git silently ignores for `--branches` (it wants `main`). The
+branch then counted as keeping its own commits, the list was empty, and a reset dropped a commit
+without confirmation. Found by the integration test, fixed, and the test stays.
+
+### Branch delete always asks
+
+The constitution lists branch delete among destructive operations. The first version asked only
+when the branch had commits no other branch has; deleting now always needs confirmation, which
+names the branch and lists any such commits (`-D` is used only for commits the developer was just
+shown).
+
+### Secrets in output
+
+Git prints remote URLs — embedded tokens included — in errors and in `remote -v`; process command
+lines often carry `--password=…`. `security/redact.ts` masks both before anything leaves the
+backend (Constitution V). It works by pattern, so it narrows leaks rather than guaranteeing
+none.
+
+### End-to-end tests depended on the developer's own setup
+
+The browser tests reused the developer's running dev servers and therefore their database and
+saved UI settings: a bottom panel saved at 575 px left 73 px for the page, xterm (correctly)
+stopped painting off-screen output, and three tests failed. They now run their own backend and
+frontend on separate ports with a separate data folder (`DWP_DATA_DIR`), and a test that fails
+midway still removes what it started. The same investigation found a real UI bug: on the
+Terminals page the bottom panel kept its full height just to say the terminals were elsewhere.

@@ -1,4 +1,4 @@
-# Developer Workspace Portal — Frontend (Phases 1–3)
+# Developer Workspace Portal — Frontend (Phases 1–4)
 
 React 18 + TypeScript + Vite. Proxies `/api` and `/ws` to the backend on `127.0.0.1:4317`.
 
@@ -18,8 +18,13 @@ npm run dev     # start the backend first (see ../backend/README.md)
 
 ```bash
 npm test          # Vitest unit tests
-npm run test:e2e  # Playwright tests (starts both the backend and frontend dev servers)
+npm run test:e2e  # Playwright tests
 ```
+
+The Playwright tests start their **own** backend (port 4327) and frontend (port 5183) with a
+separate data folder (`%TEMP%/dwp-e2e-data`), so they never touch your running dev servers, your
+projects, or your saved settings, and those never change what the tests see. Vite's ports come
+from `DWP_FRONTEND_PORT` / `DWP_BACKEND_PORT` (defaults 5173 / 4317).
 
 ## What's here
 
@@ -72,5 +77,30 @@ npm run test:e2e  # Playwright tests (starts both the backend and frontend dev s
 The Vite proxy forwards `/ws` with `changeOrigin: true`, so the backend's Host check sees its own
 address (see `../backend/README.md` → Security).
 
-See `../specs/001-foundation-design-system/`, `../specs/002-project-environment-management/` and
-`../specs/003-execution-terminal-engine/` for the full specs, plans, and contracts.
+### Phase 4 — Process, Port & Git Management
+
+- `src/modules/processes/` — `ProcessesScreen`: everything the portal started as a tree (PID,
+  parent, command line, owner, live CPU/memory, uptime), a separate Orphaned group, and
+  Stop/Kill/Restart with confirmations that say how many processes go with it.
+- `src/modules/ports/` — `PortsScreen` (holders, owners, expected-by, Open, Stop, a separate
+  authorization to terminate a process the portal did not start, "Check a port"), and
+  `PortConflictDialog`, shown by every start path (Run, Re-run, Restart) when an expected port is
+  taken.
+- `src/state/monitor.ts` — live process and port snapshots. Screens subscribe while mounted; the
+  store counts subscribers per topic, so the backend samples only while something is shown, and
+  renews the subscription after a reconnect.
+- `src/modules/repositories/` — `RepositoriesScreen` (every project's repository at a glance,
+  Clone with live progress, then import) and `RepositoryScreen` (Fetch/Pull/Push, in-progress
+  banner with Continue/Abort, and Changes · History · Branches · Stashes · Remotes).
+  `repository-context.tsx` is the one place that runs Git actions: a `428` becomes a dialog listing
+  exactly what would be lost, then a retry with `confirm`; outcomes are reported as done, Git's own
+  failure output, or conflicts.
+- `src/lib/graph-lanes.ts` — the branch graph's lane layout, pure and unit-tested; it continues
+  across history pages.
+- `src/design-system/table.tsx` and `dialog.tsx` — a caller's `className` now adds to the base
+  styles instead of replacing them (cells with their own class had lost their padding and
+  borders).
+
+See `../specs/001-foundation-design-system/`, `../specs/002-project-environment-management/`,
+`../specs/003-execution-terminal-engine/` and `../specs/004-process-port-git/` for the full specs,
+plans, and contracts.

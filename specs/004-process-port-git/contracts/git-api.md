@@ -52,10 +52,10 @@ Shapes (`RepositoryStatus`, `Commit`, `CommitDetail`, `FileDiff`, `Branch`, `Sta
 | `POST /git/commit` | `{ message }` (non-empty) | — |
 | `POST /git/fetch` | `{ remote? }` (all remotes when omitted, with `--prune`) | — (202) |
 | `POST /git/pull` | `{}` — current branch from its upstream, Git's configured strategy | — (202) |
-| `POST /git/push` | `{ setUpstream?: boolean, force?: { expectedRemoteSha } }` | force only: `commits` on the remote that would be replaced (202) |
+| `POST /git/push` | `{ setUpstream?: boolean, force?: true \| { expectedRemoteSha }, confirm?: boolean }` | force only: first `force: true` → `428` with `commits` on the remote that would be replaced and `expectedRemoteSha`; then `force: { expectedRemoteSha }, confirm: true` (202) |
 | `POST /git/branches` | `{ name, startPoint?, checkout?: boolean }` | — |
-| `POST /git/checkout` | `{ branch }` or `{ commit }` (detached) — Git refuses if local changes would be overwritten | — |
-| `DELETE /git/branches/:name` | `?force=true&confirm=true` | only `force` (unmerged): `branch`, `commits` |
+| `POST /git/checkout` | `{ branch }` (a remote branch is checked out as a new tracking branch) or `{ commit }` (detached) — Git refuses if local changes would be overwritten | — |
+| `DELETE /git/branches/:name` | `?confirm=true` (name URL-encoded: `feature%2Fx`) | always: `branch`, and `commits` only that branch has (empty when fully merged) |
 | `POST /git/stashes` | `{ message?, includeUntracked?: boolean }` | — |
 | `POST /git/stashes/:index/apply` | `{ pop?: boolean }` | — |
 | `DELETE /git/stashes/:index` | `?confirm=true` | yes: `stash` |
@@ -78,6 +78,7 @@ remote has moved since the developer confirmed (FR-036).
 | `POST /git/reset` | `{ mode: "soft" \| "mixed" \| "hard", target }` | `hard` with local changes: `files`; any mode moving past commits not on another branch: `commits` |
 | `POST /git/operation/continue` | `{}` — Git's `--continue` for the operation in progress | — |
 | `POST /git/operation/abort` | `{}` — Git's `--abort` | — |
+| `POST /git/mark-resolved` | `{ paths, confirm? }` — stages resolved files | only for files still containing conflict markers: `files` |
 
 ## Cancelling
 
@@ -91,7 +92,11 @@ already finished. Only long operations are cancellable.
 { "type": "git.output", "operationId": "…", "text": "Writing objects:  45% (9/20)\r" }
 ```
 
-`git.operation` is sent when an operation starts and when it ends (with `outcome`, and `conflicts`
-when it stopped on them). `git.output` carries Git's progress output, including carriage returns.
-Clone operations have `projectId: null`; on success the client offers the cloned folder for import
-(Phase 2 import flow).
+`git.operation` is sent when an operation starts (`state: "running"`) and when it ends
+(`state: "finished"`, with `outcome` — `succeeded`, `failed`, `conflicts` or `cancelled` — and
+`conflicts`). `git.output` carries Git's progress output, including carriage returns. Clone
+operations have `projectId: null` and, on success, `clonedPath`; the client offers that folder for
+import (Phase 2 import flow).
+
+Credentials embedded in URLs are masked in `git.output`, in operation output, and in
+`GET /git/remotes` (`https://user:***@host/…`); Git itself still uses the real remote URL.
