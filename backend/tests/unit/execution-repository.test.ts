@@ -59,6 +59,23 @@ describe("ExecutionRepository", () => {
     executions.update(id, { state: "succeeded" });
     expect(executions.findActiveForAction(actionId)).toBeNull();
   });
+
+  it("keeps the process identity after the live pid is cleared, and lists flagged runs as orphan candidates", () => {
+    const executions = new ExecutionRepository(db);
+    const { id } = executions.create({ actionId });
+    const spawned = "2026-11-15T10:00:00.000Z";
+    executions.update(id, { state: "running", pid: 777, processPid: 777, processStartedAt: spawned });
+    expect(executions.listOrphanCandidates()).toEqual([]);
+
+    executions.update(id, { state: "succeeded", pid: null, endedAt: "2026-11-15T10:05:00.000Z", orphanCheck: true });
+    expect(executions.get(id)).toMatchObject({ pid: null, processPid: 777, processStartedAt: spawned });
+    expect(executions.listOrphanCandidates()).toEqual([
+      expect.objectContaining({ executionId: id, processPid: 777, processStartedAt: spawned, actionName: "a", projectName: "p" }),
+    ]);
+
+    executions.clearOrphanCheck([id]);
+    expect(executions.listOrphanCandidates()).toEqual([]);
+  });
 });
 
 describe("reconcileInterruptedExecutions", () => {
@@ -70,7 +87,12 @@ describe("reconcileInterruptedExecutions", () => {
     const executions = new ExecutionRepository(db);
 
     const running = executions.create({ actionId: action.id });
-    executions.update(running.id, { state: "running", pid: 4242 });
+    executions.update(running.id, {
+      state: "running",
+      pid: 4242,
+      processPid: 4242,
+      processStartedAt: new Date().toISOString(),
+    });
     const queued = executions.create({ actionId: action.id });
     executions.update(queued.id, { state: "queued" });
     const done = executions.create({ actionId: action.id });
@@ -82,5 +104,7 @@ describe("reconcileInterruptedExecutions", () => {
     expect(executions.get(queued.id).state).toBe("failed");
     expect(executions.get(done.id).state).toBe("succeeded");
     expect(executions.getOutput(running.id).lines[0].text).toContain("PID 4242");
+    // Its process may still be running: flagged for the orphan check, never killed here.
+    expect(executions.listOrphanCandidates().map((c) => c.executionId)).toEqual([running.id]);
   });
 });

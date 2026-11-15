@@ -46,6 +46,8 @@ interface Run {
   topLevel: boolean;
   exclusive: boolean;
   handle: ProcessHandle | null;
+  /** Epoch ms just before the current process was spawned. */
+  spawnedAt: number | null;
   terminationReason: TerminationReason | null;
   timeoutTimer: ReturnType<typeof setTimeout> | null;
   activeChildId: number | null;
@@ -61,6 +63,14 @@ export class DuplicateInProgressError extends Error {
 }
 
 export type CancelResult = { cancelled: true } | { cancelled: false; reason: "already-terminal" };
+
+/** A process this engine is running right now (the process view's managed roots). */
+export interface RunningProcess {
+  executionId: number;
+  pid: number;
+  /** Epoch ms just before spawning — the OS start time is within moments of it. */
+  spawnedAt: number;
+}
 
 export class ExecutionEngine {
   private readonly queue: number[] = [];
@@ -84,7 +94,8 @@ export class ExecutionEngine {
     return this.trigger(this.deps.executions.get(executionId).actionId);
   }
 
-  cancel(executionId: number): CancelResult {
+  /** `force` kills at once instead of first asking the process to exit (the process view's Kill). */
+  cancel(executionId: number, options: { force?: boolean } = {}): CancelResult {
     const execution = this.deps.executions.get(executionId);
     if (isTerminalState(execution.state)) return { cancelled: false, reason: "already-terminal" };
 
@@ -99,7 +110,7 @@ export class ExecutionEngine {
 
     const run = this.runs.get(executionId);
     if (run) {
-      this.requestTermination(run, "cancel");
+      this.requestTermination(run, "cancel", options.force ?? false);
     } else {
       // Active in the database but unknown to this engine — nothing to terminate.
       this.finalize(executionId, { kind: "terminated", reason: "cancel" });
@@ -124,6 +135,18 @@ export class ExecutionEngine {
       if (pid !== undefined) terminations.push(this.deps.processHost.terminate(pid));
     }
     await Promise.all(terminations);
+  }
+
+  /** Every process this engine has running now, including pre/post-action steps. */
+  runningProcesses(): RunningProcess[] {
+    const running: RunningProcess[] = [];
+    for (const run of this.runs.values()) {
+      const pid = run.handle?.pid;
+      if (pid !== undefined && run.spawnedAt !== null) {
+        running.push({ executionId: run.executionId, pid, spawnedAt: run.spawnedAt });
+      }
+    }
+    return running;
   }
 
   // ---------------------------------------------------------------- scheduling
@@ -279,13 +302,16 @@ export class ExecutionEngine {
         if (run.timeoutTimer) clearTimeout(run.timeoutTimer);
         run.timeoutTimer = null;
         run.handle = null;
+        run.spawnedAt = null;
         stdout.flush();
         stderr.flush();
         resolve(outcome);
       };
 
+      const spawnedAt = Date.now();
       const handle = this.deps.processHost.spawn(action.command, action.arguments, prepared);
       run.handle = handle;
+      run.spawnedAt = spawnedAt;
       handle.onStdout((chunk) => stdout.push(chunk));
       handle.onStderr((chunk) => stderr.push(chunk));
       handle.onSpawnError((error) => {
@@ -307,7 +333,12 @@ export class ExecutionEngine {
       if (pid === undefined) return; // Spawn failed; the spawn-error listener settles it.
 
       const current = this.deps.executions.get(executionId);
-      this.transition(executionId, "running", { pid, startedAt: current.startedAt ?? new Date().toISOString() });
+      this.transition(executionId, "running", {
+        pid,
+        processPid: pid,
+        processStartedAt: new Date(spawnedAt).toISOString(),
+        startedAt: current.startedAt ?? new Date().toISOString(),
+      });
       if (action.timeoutMs) {
         run.timeoutTimer = setTimeout(() => this.requestTermination(run, "timeout"), action.timeoutMs);
       }
@@ -341,15 +372,15 @@ export class ExecutionEngine {
     return options;
   }
 
-  private requestTermination(run: Run, reason: TerminationReason): void {
+  private requestTermination(run: Run, reason: TerminationReason, force = false): void {
     if (run.terminationReason) return;
     run.terminationReason = reason;
     this.update(run.executionId, { cancelRequested: true });
     // Only ever a PID this engine spawned itself (Constitution I).
     const pid = run.handle?.pid;
-    if (pid !== undefined) void this.deps.processHost.terminate(pid);
+    if (pid !== undefined) void this.deps.processHost.terminate(pid, { force });
     const child = run.activeChildId !== null ? this.runs.get(run.activeChildId) : undefined;
-    if (child) this.requestTermination(child, reason);
+    if (child) this.requestTermination(child, reason, force);
   }
 
   private createRun(executionId: number, topLevel: boolean, exclusive: boolean): Run {
@@ -358,6 +389,7 @@ export class ExecutionEngine {
       topLevel,
       exclusive,
       handle: null,
+      spawnedAt: null,
       terminationReason: null,
       timeoutTimer: null,
       activeChildId: null,
@@ -405,6 +437,8 @@ export class ExecutionEngine {
             : "cancelled";
     const patch: ExecutionPatch = { state, pid: null, endedAt: new Date().toISOString() };
     if (outcome.kind === "exited") patch.exitCode = outcome.exitCode;
+    // Anything it started may outlive it; the next process snapshot checks (data-model.md).
+    if (this.deps.executions.find(executionId)?.processPid != null) patch.orphanCheck = true;
     const finished = this.update(executionId, patch);
     this.deps.executions.forgetSeq(executionId);
     if (finished) this.emitState(finished);

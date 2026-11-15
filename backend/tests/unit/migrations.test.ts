@@ -53,6 +53,22 @@ describe("runMigrations", () => {
     db.close();
   });
 
+  it("adds the Phase 4 process-identity and expected-port columns, also to an existing Phase 3 database", () => {
+    const db = new DatabaseSync(":memory:");
+    // Tables as Phase 3 created them, before these columns existed.
+    db.exec(`CREATE TABLE actions (id INTEGER PRIMARY KEY, project_id INTEGER, name TEXT, category TEXT, command TEXT,
+               created_at TEXT, updated_at TEXT)`);
+    db.exec(`CREATE TABLE executions (id INTEGER PRIMARY KEY, action_id INTEGER, state TEXT, pid INTEGER)`);
+    runMigrations(db);
+    const columnsOf = (table: string) =>
+      db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string; dflt_value: string | null }>;
+    const executions = columnsOf("executions");
+    expect(executions.map((c) => c.name)).toEqual(expect.arrayContaining(["process_pid", "process_started_at", "orphan_check"]));
+    expect(executions.find((c) => c.name === "orphan_check")?.dflt_value).toBe("0");
+    expect(columnsOf("actions").find((c) => c.name === "expected_ports_json")?.dflt_value).toBe("'[]'");
+    db.close();
+  });
+
   it("is idempotent — running twice against the same database does not throw", () => {
     const db = new DatabaseSync(":memory:");
     runMigrations(db);

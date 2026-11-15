@@ -8,7 +8,7 @@ import { ActionRepository, type ActionInput } from "../../src/actions/repository
 import { ExecutionRepository, isTerminalState, type Execution } from "../../src/executions/repository.js";
 import { ExecutionEngine } from "../../src/executions/engine.js";
 import { host } from "../../src/host/index.js";
-import type { ProcessHandle, ProcessHost } from "../../src/host/types.js";
+import type { ProcessHandle, ProcessHost, ProcessInfo } from "../../src/host/types.js";
 import type { ServerEvent } from "../../src/ws/hub.js";
 
 export async function waitFor(condition: () => boolean, timeoutMs = 10_000, message = "condition"): Promise<void> {
@@ -70,9 +70,10 @@ export class FakeProcessHost implements ProcessHost {
   private nextPid = 1000;
   readonly processes = new Map<
     number,
-    { command: string; args: string[]; alive: boolean; exit: (code: number | null) => void }
+    { command: string; args: string[]; startedAt: number; alive: boolean; exit: (code: number | null) => void }
   >();
   readonly terminated: number[] = [];
+  readonly forced: number[] = [];
 
   findExecutable(command: string): string {
     return command;
@@ -84,6 +85,7 @@ export class FakeProcessHost implements ProcessHost {
     const entry = {
       command,
       args,
+      startedAt: Date.now(),
       alive: true,
       exit: (code: number | null) => {
         if (!entry.alive) return;
@@ -102,14 +104,37 @@ export class FakeProcessHost implements ProcessHost {
     };
   }
 
-  async terminate(pid: number): Promise<void> {
+  async terminate(pid: number, options: { force?: boolean } = {}): Promise<void> {
     this.terminated.push(pid);
+    if (options.force) this.forced.push(pid);
     this.processes.get(pid)?.exit(null);
+  }
+
+  async terminateProcesses(pids: number[], options: { force?: boolean } = {}): Promise<number[]> {
+    for (const pid of pids) await this.terminate(pid, options);
+    return [];
   }
 
   isAlive(pid: number): boolean {
     return this.processes.get(pid)?.alive ?? false;
   }
+
+  async snapshot(): Promise<ProcessInfo[]> {
+    return [...this.processes.entries()]
+      .filter(([, p]) => p.alive)
+      .map(([pid, p]) => ({
+        pid,
+        ppid: 1,
+        pgid: null,
+        name: p.command,
+        commandLine: [p.command, ...p.args].join(" "),
+        startedAt: p.startedAt,
+        cpuTimeMs: 0,
+        memoryBytes: 0,
+      }));
+  }
+
+  dispose(): void {}
 
   /** PIDs of live processes whose first argument (the `-e` script marker, by convention) is `marker`. */
   livePids(): number[] {

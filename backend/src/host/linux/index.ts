@@ -14,6 +14,8 @@ import type {
 import { findExecutable, isOnPath } from "../path-lookup.js";
 import { isPidAlive, toProcessHandle } from "../process-handle.js";
 import { createNodePtyHost } from "../node-pty-host.js";
+import { snapshotProcfs } from "./procfs.js";
+import { listListeningSockets } from "./proc-net.js";
 
 const TERMINATE_GRACE_MS = 3_000;
 const TERMINATE_POLL_MS = 100;
@@ -61,12 +63,23 @@ const fs: FsHost = {
   },
 };
 
-function signalGroup(pid: number, signal: NodeJS.Signals): void {
+function signal(target: number, name: NodeJS.Signals): void {
   try {
-    // A negative PID targets the whole process group the child leads.
-    process.kill(-pid, signal);
+    process.kill(target, name);
   } catch {
-    // Group already gone.
+    // Already gone (ESRCH), or not ours to signal (EPERM) — the caller checks what is left.
+  }
+}
+
+/** A negative PID targets the whole process group the child leads. */
+function signalGroup(pid: number, name: NodeJS.Signals): void {
+  signal(-pid, name);
+}
+
+async function waitUntilGone(pids: number[], timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && pids.some(isPidAlive)) {
+    await new Promise((resolve) => setTimeout(resolve, TERMINATE_POLL_MS));
   }
 }
 
@@ -88,19 +101,33 @@ const processHost: ProcessHost = {
     });
     return toProcessHandle(child);
   },
-  async terminate(pid) {
-    signalGroup(pid, "SIGTERM");
-    const deadline = Date.now() + TERMINATE_GRACE_MS;
-    while (Date.now() < deadline && isPidAlive(pid)) {
-      await new Promise((resolve) => setTimeout(resolve, TERMINATE_POLL_MS));
+  async terminate(pid, options = {}) {
+    if (!options.force) {
+      signalGroup(pid, "SIGTERM");
+      await waitUntilGone([pid], TERMINATE_GRACE_MS);
     }
     // SIGKILL the group even if the leader exited — its children may not have.
     signalGroup(pid, "SIGKILL");
   },
+  async terminateProcesses(pids, options = {}) {
+    let alive = pids.filter(isPidAlive);
+    if (!options.force) {
+      for (const pid of alive) signal(pid, "SIGTERM");
+      await waitUntilGone(alive, TERMINATE_GRACE_MS);
+      alive = alive.filter(isPidAlive);
+    }
+    for (const pid of alive) signal(pid, "SIGKILL");
+    await waitUntilGone(alive, 2_000);
+    return alive.filter(isPidAlive);
+  },
   isAlive: isPidAlive,
+  snapshot: snapshotProcfs,
+  dispose: () => {},
 };
 
-const ports: PortHost = { capability: "port-inspection" };
+const ports: PortHost = {
+  listListening: listListeningSockets,
+};
 
 export const linuxHostAdapters: HostAdapters = {
   shell,

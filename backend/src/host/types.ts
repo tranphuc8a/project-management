@@ -1,8 +1,6 @@
 /**
  * Cross-platform host abstraction (Constitution III: OS-specific behavior must sit
  * behind common interfaces, never scattered through business logic).
- *
- * PortHost is still a marker — its real shape is designed by the Port Management phase.
  */
 
 export type Platform = "windows" | "linux";
@@ -59,6 +57,32 @@ export interface ProcessHandle {
   onSpawnError(listener: (error: Error) => void): void;
 }
 
+/**
+ * One OS process as a snapshot saw it. A PID alone does not identify a process —
+ * the OS reuses PIDs — so `pid` + `startedAt` together are its identity.
+ */
+export interface ProcessInfo {
+  pid: number;
+  /** May name a process that has since exited: Windows never re-parents orphans. */
+  ppid: number;
+  /** Process group (Linux); null where the OS has none. */
+  pgid: number | null;
+  name: string;
+  /** null when the OS withholds it (another user's process, without admin rights). */
+  commandLine: string | null;
+  /** Epoch milliseconds. */
+  startedAt: number;
+  /** User + kernel CPU time used so far. */
+  cpuTimeMs: number;
+  /** Working set (Windows) / resident set (Linux). */
+  memoryBytes: number;
+}
+
+export interface TerminateOptions {
+  /** Kill at once instead of first asking the process to exit. */
+  force?: boolean;
+}
+
 export interface ProcessHost {
   /**
    * The file `command` would run as, resolved the way this OS does (PATH, plus
@@ -68,9 +92,22 @@ export interface ProcessHost {
   findExecutable(command: string, options: SpawnOptions): string | null;
   /** Always an argv array — callers never pass a shell string (Constitution V). */
   spawn(command: string, args: string[], options: SpawnOptions): ProcessHandle;
-  /** Terminates the process and every process it spawned. */
-  terminate(pid: number): Promise<void>;
+  /**
+   * Terminates a process this application spawned with `spawn`, together with
+   * everything it started (its process group / process tree).
+   */
+  terminate(pid: number, options?: TerminateOptions): Promise<void>;
+  /**
+   * Terminates exactly these processes — callers pass a subtree they computed
+   * and verified from a snapshot. Resolves to the PIDs that are still alive
+   * afterwards (e.g. access denied).
+   */
+  terminateProcesses(pids: number[], options?: TerminateOptions): Promise<number[]>;
   isAlive(pid: number): boolean;
+  /** Every process on the machine that the OS lets this user see. */
+  snapshot(): Promise<ProcessInfo[]>;
+  /** Stops any helper process the adapter keeps running between snapshots. */
+  dispose(): void;
 }
 
 export interface PtySpawnOptions extends SpawnOptions {
@@ -91,8 +128,18 @@ export interface PtyHost {
   spawn(executable: string, args: string[], options: PtySpawnOptions): PtySession;
 }
 
+/** A socket waiting for connections. Only TCP is inspected today; the record is protocol-tagged so others can join. */
+export interface ListeningSocket {
+  protocol: "tcp";
+  family: 4 | 6;
+  address: string;
+  port: number;
+  /** null when the OS does not reveal the owner. */
+  pid: number | null;
+}
+
 export interface PortHost {
-  readonly capability: "port-inspection";
+  listListening(): Promise<ListeningSocket[]>;
 }
 
 export interface HostAdapters {

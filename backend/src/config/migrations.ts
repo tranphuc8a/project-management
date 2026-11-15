@@ -210,6 +210,20 @@ export function runMigrations(db: DatabaseSync): void {
     `ALTER TABLE ${table} ADD COLUMN max_concurrent_executions INTEGER NOT NULL DEFAULT 4`,
   );
 
+  // Phase 4 (specs/004-process-port-git/data-model.md): the identity of an
+  // execution's own process, kept after it ends — unlike `pid`, which is live-only.
+  addColumnIfMissing(db, "executions", "process_pid", (table) => `ALTER TABLE ${table} ADD COLUMN process_pid INTEGER`);
+  addColumnIfMissing(db, "executions", "process_started_at", (table) =>
+    `ALTER TABLE ${table} ADD COLUMN process_started_at TEXT`,
+  );
+  addColumnIfMissing(db, "executions", "orphan_check", (table) =>
+    `ALTER TABLE ${table} ADD COLUMN orphan_check INTEGER NOT NULL DEFAULT 0`,
+  );
+  db.exec("CREATE INDEX IF NOT EXISTS idx_executions_orphan_check ON executions(orphan_check)");
+  addColumnIfMissing(db, "actions", "expected_ports_json", (table) =>
+    `ALTER TABLE ${table} ADD COLUMN expected_ports_json TEXT NOT NULL DEFAULT '[]'`,
+  );
+
   db.exec("PRAGMA foreign_keys = ON");
 }
 

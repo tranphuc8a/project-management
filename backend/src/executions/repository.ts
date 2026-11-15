@@ -17,12 +17,29 @@ export interface Execution {
   retryOfExecutionId: number | null;
   attemptNumber: number;
   state: ExecutionState;
+  /** The live process while the execution is active; null once it ends. */
   pid: number | null;
+  /** This execution's own process, kept after it ends: with `processStartedAt` it identifies the process. */
+  processPid: number | null;
+  /** When that process was spawned (wall clock). */
+  processStartedAt: string | null;
   exitCode: number | null;
   queuedAt: string | null;
   startedAt: string | null;
   endedAt: string | null;
   cancelRequested: boolean;
+}
+
+/** An ended execution whose process tree may have left something running (data-model.md). */
+export interface OrphanCandidate {
+  executionId: number;
+  processPid: number;
+  processStartedAt: string;
+  endedAt: string | null;
+  actionId: number;
+  actionName: string;
+  projectId: number;
+  projectName: string;
 }
 
 export interface ExecutionSummary extends Execution {
@@ -41,7 +58,10 @@ export interface OutputLine {
 }
 
 export type ExecutionPatch = Partial<
-  Pick<Execution, "state" | "pid" | "exitCode" | "startedAt" | "endedAt" | "cancelRequested">
+  Pick<
+    Execution,
+    "state" | "pid" | "processPid" | "processStartedAt" | "exitCode" | "startedAt" | "endedAt" | "cancelRequested"
+  > & { orphanCheck: boolean }
 >;
 
 export class NotFoundError extends Error {}
@@ -49,6 +69,9 @@ export class NotFoundError extends Error {}
 const PATCH_COLUMNS: Record<keyof ExecutionPatch, string> = {
   state: "state",
   pid: "pid",
+  processPid: "process_pid",
+  processStartedAt: "process_started_at",
+  orphanCheck: "orphan_check",
   exitCode: "exit_code",
   startedAt: "started_at",
   endedAt: "ended_at",
@@ -63,6 +86,8 @@ interface Row {
   attempt_number: number;
   state: ExecutionState;
   pid: number | null;
+  process_pid: number | null;
+  process_started_at: string | null;
   exit_code: number | null;
   queued_at: string | null;
   started_at: string | null;
@@ -184,6 +209,47 @@ export class ExecutionRepository {
     return rows.map(hydrate);
   }
 
+  /** Ended executions not yet confirmed to have left nothing running, newest first. */
+  listOrphanCandidates(): OrphanCandidate[] {
+    const rows = this.db
+      .prepare(
+        `SELECT e.id, e.process_pid, e.process_started_at, e.ended_at,
+                a.id AS action_id, a.name AS action_name, p.id AS project_id, p.name AS project_name
+         FROM executions e
+         JOIN actions a ON a.id = e.action_id
+         JOIN projects p ON p.id = a.project_id
+         WHERE e.orphan_check = 1 AND e.process_pid IS NOT NULL AND e.process_started_at IS NOT NULL
+         ORDER BY e.id DESC`,
+      )
+      .all() as unknown as Array<{
+      id: number;
+      process_pid: number;
+      process_started_at: string;
+      ended_at: string | null;
+      action_id: number;
+      action_name: string;
+      project_id: number;
+      project_name: string;
+    }>;
+    return rows.map((row) => ({
+      executionId: row.id,
+      processPid: row.process_pid,
+      processStartedAt: row.process_started_at,
+      endedAt: row.ended_at,
+      actionId: row.action_id,
+      actionName: row.action_name,
+      projectId: row.project_id,
+      projectName: row.project_name,
+    }));
+  }
+
+  clearOrphanCheck(executionIds: number[]): void {
+    if (executionIds.length === 0) return;
+    this.db
+      .prepare(`UPDATE executions SET orphan_check = 0 WHERE id IN (${executionIds.map(() => "?").join(",")})`)
+      .run(...executionIds);
+  }
+
   /**
    * Appends one whole line and trims the oldest lines past the cap. `seq` is
    * contiguous per execution, so "older than cap" is exactly `seq <= newSeq - cap`
@@ -239,6 +305,8 @@ function hydrate(row: Row): Execution {
     attemptNumber: row.attempt_number,
     state: row.state,
     pid: row.pid,
+    processPid: row.process_pid,
+    processStartedAt: row.process_started_at,
     exitCode: row.exit_code,
     queuedAt: row.queued_at,
     startedAt: row.started_at,

@@ -8,22 +8,24 @@ import type { ExecutionRepository } from "./repository.js";
  *
  * The recorded PID is deliberately NOT killed: after a restart the OS may have
  * reused it for an unrelated process, and this application never terminates a
- * process it cannot prove it owns (Constitution I).
+ * process it cannot prove it owns (Constitution I). Instead the execution is
+ * flagged for the orphan check, which looks for its process by PID *and* start
+ * time and lists it under Processes if it is still running (Phase 4, US2).
  */
 export function reconcileInterruptedExecutions(executions: ExecutionRepository): number {
   const stale = executions.listActive();
   const endedAt = new Date().toISOString();
   for (const execution of stale) {
-    const detail =
-      execution.state === "running" || execution.state === "starting"
-        ? `its process${execution.pid ? ` (PID ${execution.pid})` : ""} is no longer tracked and may still be running`
-        : "it never started";
+    const hadProcess = execution.processPid !== null;
+    const detail = hadProcess
+      ? `if its process (PID ${execution.processPid}) is still running, it is listed under Processes as orphaned`
+      : "it never started";
     executions.appendOutput(
       execution.id,
       "stderr",
       `[portal] Interrupted: the backend stopped while this execution was ${execution.state}; ${detail}.`,
     );
-    executions.update(execution.id, { state: "failed", pid: null, endedAt });
+    executions.update(execution.id, { state: "failed", pid: null, endedAt, orphanCheck: hadProcess });
     executions.forgetSeq(execution.id);
   }
   return stale.length;
