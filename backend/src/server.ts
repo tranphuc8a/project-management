@@ -22,6 +22,11 @@ import { registerExecutionRoutes } from "./executions/routes.js";
 import { TerminalSessionRegistry } from "./terminals/sessions.js";
 import { registerTerminalHandlers } from "./terminals/ws-handlers.js";
 import { registerOriginGuard } from "./security/origin-guard.js";
+import { ProcessService } from "./processes/service.js";
+import { ProcessControl } from "./processes/control.js";
+import { MonitorSampler } from "./processes/sampler.js";
+import { registerProcessRoutes } from "./processes/routes.js";
+import { registerMonitorHandlers } from "./monitor/ws-handlers.js";
 
 const DEFAULT_PORT = 4317;
 
@@ -60,6 +65,27 @@ export async function buildServer(options: { port: number; extraOrigins?: string
     projects: projectRepository,
     send: (connectionId, event) => hub.sendTo(connectionId, event),
   });
+  const processes = new ProcessService({
+    processHost: host.process,
+    engine,
+    terminals,
+    executions: executionRepository,
+    actions: actionRepository,
+    projects: projectRepository,
+  });
+  const processControl = new ProcessControl({ processes, processHost: host.process, engine, terminals });
+  const sampler = new MonitorSampler({
+    processes,
+    send: (connectionId, event) => hub.sendTo(connectionId, event),
+    log: (message, error) => app.log.error({ err: error }, message),
+  });
+
+  // Processes left running by executions that ended or were interrupted are
+  // looked for once now, so they show up as orphaned without waiting for
+  // someone to open the process view (US2).
+  if (executionRepository.listOrphanCandidates().length > 0) {
+    void processes.inspect().catch((error: Error) => app.log.warn(`Orphan check skipped: ${error.message}`));
+  }
 
   await app.register(websocketPlugin);
 
@@ -67,17 +93,21 @@ export async function buildServer(options: { port: number; extraOrigins?: string
   registerSystemRoutes(app, host);
   registerWebSocketGateway(app, hub);
   registerTerminalHandlers(hub, terminals);
+  registerMonitorHandlers(hub, sampler);
   registerProjectRoutes(app, projectRepository, (projectId) => executionRepository.hasActiveForProject(projectId));
   registerEnvironmentRoutes(app, environmentRepository, projectRepository);
   registerTerminalProfileRoutes(app, terminalProfileRepository, host);
   registerActionRoutes(app, actionRepository, projectRepository, executionRepository);
   registerExecutionRoutes(app, engine, executionRepository);
+  registerProcessRoutes(app, processes, processControl);
 
   app.addHook("onClose", async () => {
+    sampler.stop();
     // Stop every process this backend started before the database goes away,
     // so none is left running untracked.
     await engine.shutdown();
     terminals.shutdown();
+    host.process.dispose();
     db.close();
   });
 

@@ -68,3 +68,8 @@ export async function cancelExecution(id: number): Promise<{ cancelled: boolean 
 export async function rerunExecution(id: number): Promise<{ executionId: number; state: string }> {
   return asJson(await fetch(`/api/executions/${id}/rerun`, jsonRequest("POST")));
 }
+
+/** Stops the run if it is still going, then runs the action again. */
+export async function restartExecution(id: number): Promise<{ executionId: number; state: string }> {
+  return asJson(await fetch(`/api/executions/${id}/restart`, jsonRequest("POST", { confirm: true })));
+}

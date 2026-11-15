@@ -1,9 +1,10 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { DuplicateInProgressError, type ExecutionEngine } from "./engine.js";
-import { NotFoundError, type ExecutionRepository } from "./repository.js";
+import { NotFoundError, isTerminalState, type ExecutionRepository } from "./repository.js";
 import { NotFoundError as ActionNotFoundError } from "../actions/repository.js";
 
 const MAX_LIST_LIMIT = 200;
+const RESTART_STOP_TIMEOUT_MS = 15_000;
 
 export function registerExecutionRoutes(
   app: FastifyInstance,
@@ -12,7 +13,11 @@ export function registerExecutionRoutes(
 ): void {
   function handleStartError(error: unknown, reply: FastifyReply) {
     if (error instanceof DuplicateInProgressError) {
-      return reply.code(409).send({ error: error.message, conflictingExecutionId: error.conflictingExecutionId });
+      return reply.code(409).send({
+        code: "duplicate-in-progress",
+        error: error.message,
+        conflictingExecutionId: error.conflictingExecutionId,
+      });
     }
     if (error instanceof ActionNotFoundError || error instanceof NotFoundError) {
       return reply.code(404).send({ error: error.message });
@@ -44,6 +49,33 @@ export function registerExecutionRoutes(
       return handleStartError(error, reply);
     }
   });
+
+  /** Stop (if still running), wait until it has really ended, then run the action again (FR-007). */
+  app.post<{ Params: { id: string }; Body: { confirm?: boolean } | undefined }>(
+    "/api/executions/:id/restart",
+    async (request, reply) => {
+      if (request.body?.confirm !== true) {
+        return reply.code(428).send({ code: "confirmation-required", error: "Restarting needs confirmation" });
+      }
+      const executionId = Number(request.params.id);
+      try {
+        if (!isTerminalState(executions.get(executionId).state)) {
+          engine.cancel(executionId);
+          const deadline = Date.now() + RESTART_STOP_TIMEOUT_MS;
+          while (!isTerminalState(executions.get(executionId).state)) {
+            if (Date.now() > deadline) {
+              return reply.code(409).send({ code: "still-stopping", error: "The current run has not stopped yet" });
+            }
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+        }
+        const execution = engine.rerun(executionId);
+        return reply.code(202).send({ executionId: execution.id, state: execution.state });
+      } catch (error) {
+        return handleStartError(error, reply);
+      }
+    },
+  );
 
   app.post<{ Params: { id: string } }>("/api/executions/:id/cancel", async (request, reply) => {
     try {

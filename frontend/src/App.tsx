@@ -9,6 +9,7 @@ import { EnvironmentEditor } from "./modules/environments/EnvironmentEditor";
 import { SettingsScreen } from "./modules/settings/SettingsScreen";
 import { ExecutionCenterScreen } from "./modules/executions/ExecutionCenterScreen";
 import { TerminalWorkspace } from "./modules/terminals/TerminalWorkspace";
+import { ProcessesScreen } from "./modules/processes/ProcessesScreen";
 import { useShellPreferences } from "./state/shellPreferences";
 import { useConnectionState } from "./state/connectionState";
 import { getConfig } from "./api/client";
@@ -25,6 +26,7 @@ const SCREEN_OVERRIDES: Record<string, ReactNode> = {
   settings: <SettingsScreen />,
   executions: <ExecutionCenterScreen />,
   terminals: <TerminalWorkspace />,
+  processes: <ProcessesScreen />,
 };
 
 const router = createBrowserRouter([

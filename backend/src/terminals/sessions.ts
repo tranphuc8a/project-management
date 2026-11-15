@@ -27,10 +27,32 @@ export interface OpenRequest {
 interface Session {
   sessionId: string;
   pty: PtySession;
+  /** Epoch ms just before the shell was spawned. */
+  spawnedAt: number;
+  profileName: string;
+  projectId: number | null;
   ownerConnectionId: string | null;
   /** Raw PTY output kept only in memory, replayed on reattach (FR-025). */
   tail: string;
   orphanTimer: ReturnType<typeof setTimeout> | null;
+}
+
+interface Launch {
+  command: ShellCommand;
+  cwd: string;
+  env: Record<string, string>;
+  startupCommand: string | null;
+  profileName: string;
+  projectId: number | null;
+}
+
+/** A shell this registry has running (the process view's managed roots). */
+export interface RunningShell {
+  sessionId: string;
+  pid: number;
+  spawnedAt: number;
+  profileName: string;
+  projectId: number | null;
 }
 
 /**
@@ -58,8 +80,11 @@ export class TerminalSessionRegistry {
     }
 
     let pty: PtySession;
+    let launch: Launch;
+    const spawnedAt = Date.now();
     try {
-      const { command, cwd, env, startupCommand } = this.resolveLaunch(request.terminalProfileId ?? null);
+      launch = this.resolveLaunch(request.terminalProfileId ?? null);
+      const { command, cwd, env, startupCommand } = launch;
       pty = this.deps.host.pty.spawn(command.executable, command.args, {
         cwd,
         env,
@@ -76,7 +101,16 @@ export class TerminalSessionRegistry {
       return;
     }
 
-    const session: Session = { sessionId, pty, ownerConnectionId: connectionId, tail: "", orphanTimer: null };
+    const session: Session = {
+      sessionId,
+      pty,
+      spawnedAt,
+      profileName: launch.profileName,
+      projectId: launch.projectId,
+      ownerConnectionId: connectionId,
+      tail: "",
+      orphanTimer: null,
+    };
     this.sessions.set(sessionId, session);
 
     pty.onData((data) => {
@@ -124,9 +158,29 @@ export class TerminalSessionRegistry {
     }
   }
 
+  /**
+   * Stopping a shell from the process view: whoever has the tab open sees it
+   * exit, unlike `close`, which only the owning connection may do.
+   */
+  terminate(sessionId: string): boolean {
+    const session = this.sessions.get(sessionId);
+    if (session) this.kill(session);
+    return session !== undefined;
+  }
+
   /** PID of a live session, for diagnostics and tests. */
   pidOf(sessionId: string): number | undefined {
     return this.sessions.get(sessionId)?.pty.pid;
+  }
+
+  runningShells(): RunningShell[] {
+    return [...this.sessions.values()].map((session) => ({
+      sessionId: session.sessionId,
+      pid: session.pty.pid,
+      spawnedAt: session.spawnedAt,
+      profileName: session.profileName,
+      projectId: session.projectId,
+    }));
   }
 
   shutdown(): void {
@@ -177,15 +231,17 @@ export class TerminalSessionRegistry {
     session.tail = tail;
   }
 
-  private resolveLaunch(terminalProfileId: number | null): {
-    command: ShellCommand;
-    cwd: string;
-    env: Record<string, string>;
-    startupCommand: string | null;
-  } {
+  private resolveLaunch(terminalProfileId: number | null): Launch {
     const baseEnv = { ...process.env } as Record<string, string>;
     if (terminalProfileId === null) {
-      return { command: this.deps.host.shell.defaultShell(), cwd: os.homedir(), env: baseEnv, startupCommand: null };
+      return {
+        command: this.deps.host.shell.defaultShell(),
+        cwd: os.homedir(),
+        env: baseEnv,
+        startupCommand: null,
+        profileName: "Default shell",
+        projectId: null,
+      };
     }
 
     const profile = this.deps.terminalProfiles.get(terminalProfileId);
@@ -203,6 +259,13 @@ export class TerminalSessionRegistry {
     const candidate = profile.workingDirectory || projectDirectory;
     const cwd = candidate && fs.existsSync(candidate) ? candidate : os.homedir();
 
-    return { command, cwd, env: { ...baseEnv, ...profile.envVars }, startupCommand: profile.startupCommand };
+    return {
+      command,
+      cwd,
+      env: { ...baseEnv, ...profile.envVars },
+      startupCommand: profile.startupCommand,
+      profileName: profile.name,
+      projectId: profile.projectId,
+    };
   }
 }
