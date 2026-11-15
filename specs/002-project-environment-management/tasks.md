@@ -10,10 +10,10 @@ quickstart.md's automated coverage section requires exercising directly.
 
 ## Phase 1: Setup
 
-- [ ] T001 Create new backend source directories: `backend/src/projects/detection/`,
+- [x] T001 Create new backend source directories: `backend/src/projects/detection/`,
       `backend/src/environments/`, `backend/src/terminal-profiles/`,
       `backend/tests/unit/fixtures/detection/` (no new npm dependency — plan.md Technical Context)
-- [ ] T002 [P] Create new frontend module directories: `frontend/src/modules/projects/`,
+- [x] T002 [P] Create new frontend module directories: `frontend/src/modules/projects/`,
       `frontend/src/modules/environments/`, `frontend/src/modules/terminal-profiles/`,
       `frontend/src/modules/settings/`
 
@@ -21,7 +21,7 @@ quickstart.md's automated coverage section requires exercising directly.
 
 ## Phase 2: Foundational (blocking prerequisites for all user stories)
 
-- [ ] T003 Write `backend/src/config/migrations.ts`: `CREATE TABLE IF NOT EXISTS` for `projects`,
+- [x] T003 Write `backend/src/config/migrations.ts`: `CREATE TABLE IF NOT EXISTS` for `projects`,
       `project_tags`, `environment_profiles`, `environment_variables`, `terminal_profiles` with
       every column, `CHECK`, `UNIQUE`, and `ON DELETE CASCADE`/`ON DELETE SET NULL` constraint
       exactly as specified in data-model.md (including `default_port` CHECK 1–65535, `kind` CHECK
@@ -30,10 +30,10 @@ quickstart.md's automated coverage section requires exercising directly.
       `app_configuration.default_terminal_profile_id INTEGER NULL REFERENCES
       terminal_profiles(id) ON DELETE SET NULL`, checked via `PRAGMA table_info(app_configuration)`
       so re-running is a no-op
-- [ ] T004 Wire the migrations runner into `backend/src/config/repository.ts` (or the server
+- [x] T004 Wire the migrations runner into `backend/src/config/repository.ts` (or the server
       bootstrap) so it runs once against the shared `DatabaseSync` handle before any repository
       uses the database
-- [ ] T005 [P] Backend unit test in `backend/tests/unit/migrations.test.ts`: all 5 tables and the
+- [x] T005 [P] Backend unit test in `backend/tests/unit/migrations.test.ts`: all 5 tables and the
       `app_configuration` column exist after migration; running migrations twice against the same
       database does not error
 
@@ -49,31 +49,31 @@ deletion with confirmation.
 every field reads back unchanged; edit one field and confirm only it changed; delete it and
 confirm it is gone everywhere (spec.md US1).
 
-- [ ] T006 [US1] Implement `ProjectRepository` in `backend/src/projects/repository.ts`:
+- [x] T006 [US1] Implement `ProjectRepository` in `backend/src/projects/repository.ts`:
       create/get/list/update/delete, tag-set replace (`project_tags`), favorite toggle via update,
       `workingDirectoryMissing` computed via `fs.existsSync` at read time (never written by a
       client), unique-name violation surfaced as a typed error the route layer maps to `409`
-- [ ] T007 [US1] Implement project routes in `backend/src/projects/routes.ts`: `GET/POST
+- [x] T007 [US1] Implement project routes in `backend/src/projects/routes.ts`: `GET/POST
       /api/projects`, `GET/PUT/DELETE /api/projects/:id` per contracts/projects-api.md, `409` on
       duplicate name, `404` on missing id
-- [ ] T008 [US1] Wire project routes into `backend/src/server.ts`
-- [ ] T009 [P] [US1] Backend unit test in `backend/tests/unit/projects-repository.test.ts`:
+- [x] T008 [US1] Wire project routes into `backend/src/server.ts`
+- [x] T009 [P] [US1] Backend unit test in `backend/tests/unit/projects-repository.test.ts`:
       unique-name enforcement, `default_port` CHECK (1–65535) rejection, `workingDirectoryMissing`
       reflects real filesystem state
-- [ ] T010 [P] [US1] Backend integration test in `backend/tests/integration/projects.test.ts`:
+- [x] T010 [P] [US1] Backend integration test in `backend/tests/integration/projects.test.ts`:
       full `POST`/`GET`/`PUT`/`DELETE` round-trip, `409` on duplicate name, `404` on missing id
-- [ ] T011 [US1] Implement `ProjectListScreen` (grid/list toggle, search/filter/sort/group over the
+- [x] T011 [US1] Implement `ProjectListScreen` (grid/list toggle, search/filter/sort/group over the
       full in-memory list per FR-003, favorite indicator, Build/Run/Stop quick actions rendered
       disabled with an explanatory tooltip since the Execution Engine does not exist until Phase 3)
       in `frontend/src/modules/projects/ProjectListScreen.tsx`, replacing the Projects placeholder
-- [ ] T012 [US1] Implement `ProjectDetailScreen` (view/edit every field, delete with a
+- [x] T012 [US1] Implement `ProjectDetailScreen` (view/edit every field, delete with a
       design-system `Dialog` confirmation) in `frontend/src/modules/projects/ProjectDetailScreen.tsx`
-- [ ] T013 [P] [US1] Add `frontend/src/api/projects.ts` client functions (list/get/create/
+- [x] T013 [P] [US1] Add `frontend/src/api/projects.ts` client functions (list/get/create/
       update/remove) per contracts/projects-api.md
-- [ ] T014 [US1] Wire `/projects` to `ProjectListScreen` and `/projects/:id` to
+- [x] T014 [US1] Wire `/projects` to `ProjectListScreen` and `/projects/:id` to
       `ProjectDetailScreen` in the frontend router (`frontend/src/App.tsx`), replacing only the
       Projects placeholder — the other 10 manifest destinations stay as Phase 1 placeholders
-- [ ] T015 [P] [US1] Frontend unit test in `frontend/tests/unit/project-list.test.tsx`:
+- [x] T015 [P] [US1] Frontend unit test in `frontend/tests/unit/project-list.test.tsx`:
       search/filter/sort/group logic over a fixture project list
 
 **Checkpoint**: User Story 1 is independently testable and deliverable — reliable project CRUD.
@@ -88,51 +88,51 @@ ecosystems, never silently overwriting existing data.
 is proposed each time, confirm an ambiguous directory shows every match, and confirm nothing is
 saved until the developer confirms (spec.md US2).
 
-- [ ] T016 [P] [US2] Implement `detectJavaMaven`/`detectJavaGradle` in
+- [x] T016 [P] [US2] Implement `detectJavaMaven`/`detectJavaGradle` in
       `backend/src/projects/detection/java.ts` (`pom.xml` / `build.gradle`/`build.gradle.kts`
       presence; `org.springframework.boot` substring marker for Spring Boot)
-- [ ] T017 [P] [US2] Implement `detectDotnet` in `backend/src/projects/detection/dotnet.ts`
+- [x] T017 [P] [US2] Implement `detectDotnet` in `backend/src/projects/detection/dotnet.ts`
       (`.csproj`/`.sln` presence; `Microsoft.AspNetCore` marker vs. plain console app)
-- [ ] T018 [P] [US2] Implement `detectNode` in `backend/src/projects/detection/node.ts`
+- [x] T018 [P] [US2] Implement `detectNode` in `backend/src/projects/detection/node.ts`
       (`package.json` via `JSON.parse`; lockfile → npm/pnpm/yarn; `react`/`vue`/`next` dependency →
       framework, most specific match wins — e.g. `next` implies React but reports `Next.js`)
-- [ ] T019 [P] [US2] Implement `detectPython` in `backend/src/projects/detection/python.ts`
+- [x] T019 [P] [US2] Implement `detectPython` in `backend/src/projects/detection/python.ts`
       (`requirements.txt`/`pyproject.toml` presence; `uv.lock`/Poetry-section/pip markers;
       `fastapi`/`django` dependency markers)
-- [ ] T020 [P] [US2] Implement `detectGo` in `backend/src/projects/detection/go.ts` (`go.mod`
+- [x] T020 [P] [US2] Implement `detectGo` in `backend/src/projects/detection/go.ts` (`go.mod`
       presence)
-- [ ] T021 [P] [US2] Implement `detectRust` in `backend/src/projects/detection/rust.ts`
+- [x] T021 [P] [US2] Implement `detectRust` in `backend/src/projects/detection/rust.ts`
       (`Cargo.toml` presence)
-- [ ] T022 [P] [US2] Implement `detectDocker` in `backend/src/projects/detection/docker.ts`
+- [x] T022 [P] [US2] Implement `detectDocker` in `backend/src/projects/detection/docker.ts`
       (`Dockerfile` / `docker-compose.yml`/`.yaml` presence)
-- [ ] T023 [US2] Implement `detectEcosystems(dir)` in `backend/src/projects/detection/index.ts`
+- [x] T023 [US2] Implement `detectEcosystems(dir)` in `backend/src/projects/detection/index.ts`
       running all 7 detectors and collecting every non-null candidate; explicitly skips
       `node_modules/`, `.git/objects/`, `target/`, `dist/`, `build/`, `bin/`, `obj/` per
       research.md's scan-depth decision
-- [ ] T024 [US2] Implement `detectGit(dir)` in `backend/src/projects/detection/git.ts`: parse
+- [x] T024 [US2] Implement `detectGit(dir)` in `backend/src/projects/detection/git.ts`: parse
       `.git/HEAD` (`ref: refs/heads/<branch>` or a raw SHA for detached HEAD) and `.git/config`
       (`[remote "origin"]` → `url`) with hand-written parsers — no `simple-git`, no shell-out
-- [ ] T025 [US2] Implement `POST /api/import/detect` and `POST /api/projects/:id/detect` in
+- [x] T025 [US2] Implement `POST /api/import/detect` and `POST /api/projects/:id/detect` in
       `backend/src/projects/routes.ts` per contracts/projects-api.md: validate the path exists, is
       a directory, and is readable (`400` with a clear message otherwise); perform no writes
-- [ ] T026 [P] [US2] Backend unit test in `backend/tests/unit/detection.test.ts`: one fixture
+- [x] T026 [P] [US2] Backend unit test in `backend/tests/unit/detection.test.ts`: one fixture
       directory per ecosystem under `backend/tests/unit/fixtures/detection/` asserting the exact
       expected candidate, plus a fixture containing both `pom.xml` and `package.json` returning
       both candidates (FR-007)
-- [ ] T027 [P] [US2] Backend unit test in `backend/tests/unit/detect-git.test.ts`: `detectGit`
+- [x] T027 [P] [US2] Backend unit test in `backend/tests/unit/detect-git.test.ts`: `detectGit`
       against a fixture `.git/HEAD` + `.git/config` (not a real repository) returns the expected
       branch/remote
-- [ ] T028 [P] [US2] Backend integration test in `backend/tests/integration/import.test.ts`:
+- [x] T028 [P] [US2] Backend integration test in `backend/tests/integration/import.test.ts`:
       `POST /api/import/detect` against a nonexistent/unreadable path returns `400` with a clear
       message
-- [ ] T029 [US2] Implement `ImportProjectDialog` (directory-path text input — no native folder
+- [x] T029 [US2] Implement `ImportProjectDialog` (directory-path text input — no native folder
       picker, per research.md's browser-architecture constraint; candidate selection when more
       than one ecosystem matches; review/edit before confirming; calls detect then `POST
       /api/projects`) in `frontend/src/modules/projects/ImportProjectDialog.tsx`
-- [ ] T030 [US2] Add a "Re-detect" action to `ProjectDetailScreen` calling `POST
+- [x] T030 [US2] Add a "Re-detect" action to `ProjectDetailScreen` calling `POST
       /api/projects/:id/detect` and presenting proposed changes for the developer to accept/edit
       before applying them via `PUT` (FR-009)
-- [ ] T031 [P] [US2] Add `detect()`/`reDetect()` functions to `frontend/src/api/projects.ts`
+- [x] T031 [P] [US2] Add `detect()`/`reDetect()` functions to `frontend/src/api/projects.ts`
 
 **Checkpoint**: User Story 2 is independently testable — import proposes correct, confirmable
 field values across all 7 ecosystems. Depends on US1's `POST /api/projects` and
@@ -147,41 +147,41 @@ masking, `.env` import/export with conflict resolution.
 explicit override; confirm the displayed effective value and its source match the precedence
 order at every level (spec.md US3).
 
-- [ ] T032 [US3] Implement `EnvironmentRepository` in `backend/src/environments/repository.ts`:
+- [x] T032 [US3] Implement `EnvironmentRepository` in `backend/src/environments/repository.ts`:
       profile CRUD (`UNIQUE(project_id, name)`), variable bulk-replace per `scope`
       (`profile`/`project_default`) enforcing that exactly one of `profile_id`/`project_id` is set
       matching `scope` and `UNIQUE(scope, profile_id, project_id, key)`, active-profile pointer
       update, and reporting `wasActive: true` when a deleted profile was the project's active one
-- [ ] T033 [US3] Implement the `.env` parser/serializer in `backend/src/environments/dotenv.ts`:
+- [x] T033 [US3] Implement the `.env` parser/serializer in `backend/src/environments/dotenv.ts`:
       parse splits on newlines, skips blank/`#`-comment lines, splits each line on the first `=`,
       trims surrounding quotes; serialize writes `KEY=value` lines, quoting a value containing
       whitespace or `#`
-- [ ] T034 [US3] Implement `resolve(projectId, overrides?)` in `backend/src/environments/resolve.ts`
+- [x] T034 [US3] Implement `resolve(projectId, overrides?)` in `backend/src/environments/resolve.ts`
       per data-model.md precedence (`process.env` < project defaults < active profile < overrides),
       returning the effective list with each key's source and a `missingRequired` list
-- [ ] T035 [US3] Implement environment routes in `backend/src/environments/routes.ts`: profile
+- [x] T035 [US3] Implement environment routes in `backend/src/environments/routes.ts`: profile
       CRUD, set-active, variables `GET` (masked by default, `?reveal=true` unmasks) / `PUT`
       (bulk replace), project-defaults `GET`/`PUT`, `variables/import` (conflict preview only, no
       write), `variables/export` (`.env` text, unmasked), `resolve` (`GET` with `overrides` query)
       — per contracts/environment-api.md
-- [ ] T036 [US3] Wire environment routes into `backend/src/server.ts`
-- [ ] T037 [P] [US3] Backend unit test in `backend/tests/unit/dotenv.test.ts`: parser/serializer
+- [x] T036 [US3] Wire environment routes into `backend/src/server.ts`
+- [x] T037 [P] [US3] Backend unit test in `backend/tests/unit/dotenv.test.ts`: parser/serializer
       round-trip including quoted values and comments
-- [ ] T038 [P] [US3] Backend unit test in `backend/tests/unit/environment-resolve.test.ts`:
+- [x] T038 [P] [US3] Backend unit test in `backend/tests/unit/environment-resolve.test.ts`:
       precedence order (system < project default < profile < override) and `missingRequired`
       detection
-- [ ] T039 [P] [US3] Backend integration test in `backend/tests/integration/environments.test.ts`:
+- [x] T039 [P] [US3] Backend integration test in `backend/tests/integration/environments.test.ts`:
       profile/variable CRUD, secret masking on default `GET` vs. `reveal=true` vs. export,
       deleting the active profile returns `wasActive: true` and clears the project's pointer,
       switching the active profile 5 times leaves every profile's variables unchanged (SC-004)
-- [ ] T040 [US3] Implement `EnvironmentEditor` (profile list with create/rename/delete,
+- [x] T040 [US3] Implement `EnvironmentEditor` (profile list with create/rename/delete,
       per-profile variable table with required/secret toggles, a resolve preview showing each
       key's effective value and source, `.env` import conflict-resolution UI, `.env` export
       download) in `frontend/src/modules/environments/EnvironmentEditor.tsx`, replacing the
       Environments placeholder
-- [ ] T041 [P] [US3] Add `frontend/src/api/environments.ts` client functions per
+- [x] T041 [P] [US3] Add `frontend/src/api/environments.ts` client functions per
       contracts/environment-api.md
-- [ ] T042 [P] [US3] Frontend unit test in `frontend/tests/unit/environment-editor.test.tsx`:
+- [x] T042 [P] [US3] Frontend unit test in `frontend/tests/unit/environment-editor.test.tsx`:
       effective-variable-with-source rendering and `.env` import conflict-resolution state logic
 
 **Checkpoint**: User Story 3 is independently testable — environment resolution and masking work
@@ -195,36 +195,36 @@ this machine" flag.
 **Independent Test**: create one profile naming an installed shell and one naming a shell that
 isn't installed; confirm both save successfully and only the second is flagged (spec.md US4).
 
-- [ ] T043 [US4] Extend `ShellDetector` in `backend/src/host/types.ts` with
+- [x] T043 [US4] Extend `ShellDetector` in `backend/src/host/types.ts` with
       `isShellAvailable(shell: TerminalShellId): boolean`
-- [ ] T044 [P] [US4] Implement `isShellAvailable` for Windows in
+- [x] T044 [P] [US4] Implement `isShellAvailable` for Windows in
       `backend/src/host/windows/index.ts`: map each of the 10 shell ids to its expected
       executable (`powershell.exe`, `pwsh.exe`, `cmd.exe`, `wsl.exe`, `docker.exe`, `ssh.exe`,
       with `git-bash`/`zsh`/`fish` checked via common install-path heuristics, documented inline
       since they aren't native to Windows) and check `PATH`
-- [ ] T045 [P] [US4] Implement `isShellAvailable` for Linux in `backend/src/host/linux/index.ts`:
+- [x] T045 [P] [US4] Implement `isShellAvailable` for Linux in `backend/src/host/linux/index.ts`:
       `linux-bash`/`zsh`/`fish`/`docker-exec`/`ssh-remote` via `PATH` lookup;
       `windows-cmd`/`powershell`/`powershell7`/`wsl-ubuntu` always report unavailable on Linux
-- [ ] T046 [US4] Implement `TerminalProfileRepository` in
+- [x] T046 [US4] Implement `TerminalProfileRepository` in
       `backend/src/terminal-profiles/repository.ts`: CRUD, `UNIQUE(name)`, `CHECK` against the 10
       allowed `shell` values, `arguments`/`envVars` (de)serialized to/from JSON text at the
       repository boundary
-- [ ] T047 [US4] Implement terminal profile routes in `backend/src/terminal-profiles/routes.ts`
+- [x] T047 [US4] Implement terminal profile routes in `backend/src/terminal-profiles/routes.ts`
       per contracts/terminal-profiles-api.md, computing `shellAvailable` via the host abstraction
       on every read (never stored)
-- [ ] T048 [US4] Wire terminal profile routes into `backend/src/server.ts`
-- [ ] T049 [P] [US4] Backend unit test in
+- [x] T048 [US4] Wire terminal profile routes into `backend/src/server.ts`
+- [x] T049 [P] [US4] Backend unit test in
       `backend/tests/unit/terminal-profiles-repository.test.ts`: rejects an unrecognized `shell`
       value, enforces `UNIQUE(name)`, round-trips `arguments`/`envVars` JSON (de)serialization
-- [ ] T050 [P] [US4] Backend integration test in
+- [x] T050 [P] [US4] Backend integration test in
       `backend/tests/integration/terminal-profiles.test.ts`: CRUD round-trip, `shellAvailable`
       reflects a stubbed host for both an available and unavailable shell, cascade delete when an
       associated project is removed
-- [ ] T051 [US4] Implement `TerminalProfileEditor` (list with create/edit/delete, shell dropdown
+- [x] T051 [US4] Implement `TerminalProfileEditor` (list with create/edit/delete, shell dropdown
       over the 10 named values, unavailable-shell warning badge, font/theme fields reusing
       design-system primitives) in
       `frontend/src/modules/terminal-profiles/TerminalProfileEditor.tsx`
-- [ ] T052 [P] [US4] Add `frontend/src/api/terminalProfiles.ts` client functions
+- [x] T052 [P] [US4] Add `frontend/src/api/terminalProfiles.ts` client functions
 
 **Checkpoint**: User Story 4 is independently testable — terminal profiles are configurable and
 correctly flag unavailable shells. Depends on Foundational only; independent of US2/US3.
@@ -237,17 +237,17 @@ terminal profile selection.
 **Independent Test**: change the default terminal profile setting, restart the application, and
 confirm it is still selected (spec.md US5).
 
-- [ ] T053 [US5] Extend `GET`/`PUT /api/config` in `backend/src/api/config.ts` to read/write
+- [x] T053 [US5] Extend `GET`/`PUT /api/config` in `backend/src/api/config.ts` to read/write
       `defaultTerminalProfileId` (the column added in Foundational T003), alongside Phase 1's
       `sidebarCollapsed`/`bottomPanelSize`
-- [ ] T054 [US5] Implement `SettingsScreen` (basic application-level preferences, including a
+- [x] T054 [US5] Implement `SettingsScreen` (basic application-level preferences, including a
       default-terminal-profile dropdown sourced from `GET /api/terminal-profiles`) in
       `frontend/src/modules/settings/SettingsScreen.tsx`, replacing the Settings placeholder
-- [ ] T055 [P] [US5] Backend integration test (extending
+- [x] T055 [P] [US5] Backend integration test (extending
       `backend/tests/integration/config.test.ts`): `PUT /api/config` persists
       `defaultTerminalProfileId`; deleting that terminal profile clears it to `null`
       (`ON DELETE SET NULL`)
-- [ ] T056 [P] [US5] Frontend unit test in `frontend/tests/unit/settings-screen.test.tsx`:
+- [x] T056 [P] [US5] Frontend unit test in `frontend/tests/unit/settings-screen.test.tsx`:
       `SettingsScreen` renders the persisted `defaultTerminalProfileId` as the selected dropdown
       value
 
@@ -256,13 +256,13 @@ Depends on Foundational and on US4's terminal profiles existing for the dropdown
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T057 [P] Playwright scenario in `frontend/tests/e2e/import-and-manage.spec.ts`: import a
+- [x] T057 [P] Playwright scenario in `frontend/tests/e2e/import-and-manage.spec.ts`: import a
       fixture project, confirm its detected fields, create an environment profile with a
       variable, and see it reflected in the resolve preview
-- [ ] T058 [P] Update `backend/README.md` and `frontend/README.md` with a Phase 2 module overview
-- [ ] T059 Execute quickstart.md validation scenarios 1–11 on Windows (and Linux if available);
+- [x] T058 [P] Update `backend/README.md` and `frontend/README.md` with a Phase 2 module overview
+- [x] T059 Execute quickstart.md validation scenarios 1–11 on Windows (and Linux if available);
       record results and any platform-specific limitation per the constitution's Definition of Done
-- [ ] T060 [P] Visual-consistency pass confirming `ProjectListScreen`, `ProjectDetailScreen`,
+- [x] T060 [P] Visual-consistency pass confirming `ProjectListScreen`, `ProjectDetailScreen`,
       `ImportProjectDialog`, `EnvironmentEditor`, `TerminalProfileEditor`, and `SettingsScreen` all
       reuse Phase 1's design-system primitives with no one-off styling (Constitution VII)
 

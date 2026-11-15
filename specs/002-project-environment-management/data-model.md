@@ -81,10 +81,11 @@ required/secret/masking logic (FR-012, FR-013) is written once, not duplicated a
 | `is_required` | INTEGER | NOT NULL DEFAULT 0 | FR-012 |
 | `is_secret` | INTEGER | NOT NULL DEFAULT 0 | FR-013 |
 
-The "exactly one of `profile_id`/`project_id` set, matching `scope`" rule is enforced in the
-repository layer (SQLite's `CHECK` cannot cleanly express a conditional-NOT-NULL across two
-columns portably with this driver) rather than relying on the constraint alone — documented here so
-it isn't missed as "just a DB-level rule."
+The "exactly one of `profile_id`/`project_id` set, matching `scope`" rule is enforced by a `CHECK`
+constraint in SQLite itself (`(scope='profile' AND profile_id IS NOT NULL AND project_id IS NULL)
+OR (scope='project_default' AND project_id IS NOT NULL AND profile_id IS NULL)`), **and** by a
+repository-layer check before the insert/update so the error the API returns is a clear `400`,
+not a raw SQLite constraint-violation message.
 
 UNIQUE (`scope`, `profile_id`, `project_id`, `key`) so the same key cannot be defined twice within
 the same profile or the same project's defaults.

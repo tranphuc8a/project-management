@@ -2,6 +2,7 @@ node_modules/
 dist/
 build/
 *.log
+*.tsbuildinfo
 
 # Local SQLite data (Phase 1 stores it under the OS user-config dir, not the repo,
 # but guard against accidental local overrides)

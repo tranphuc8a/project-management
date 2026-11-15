@@ -1,6 +1,7 @@
 export interface AppConfigDto {
   sidebarCollapsed: boolean;
   bottomPanelSize: number;
+  defaultTerminalProfileId: number | null;
   updatedAt: string;
 }
 
@@ -16,7 +17,9 @@ export async function getConfig(): Promise<AppConfigDto> {
 }
 
 export async function updateConfig(
-  partial: Partial<Pick<AppConfigDto, "sidebarCollapsed" | "bottomPanelSize">>,
+  partial: Partial<
+    Pick<AppConfigDto, "sidebarCollapsed" | "bottomPanelSize" | "defaultTerminalProfileId">
+  >,
 ): Promise<AppConfigDto> {
   const res = await fetch("/api/config", {
     method: "PUT",

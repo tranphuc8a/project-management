@@ -67,3 +67,33 @@ Each maps to a spec.md Success Criterion; see `contracts/` for exact request/res
 
 Full test-to-requirement mapping is produced in `tasks.md` by `/speckit-tasks`, not duplicated
 here.
+
+## Validation Results (2026-11-15)
+
+- **Windows 10**: fully verified. All 76 automated tests pass (55 backend, 18 frontend, 3
+  Playwright — one carried over from Phase 1, one updated to target a still-placeholder route
+  since Projects is no longer one, one new cross-stack import-and-manage scenario). Additional
+  manual verification in a real browser beyond the automated suite: created a project manually
+  via "New Project" and confirmed it round-tripped through the detail form; submitted an invalid
+  `defaultPort` (70000) and confirmed the backend's validation error surfaced in the UI, then
+  corrected and saved successfully; deleted a project through the confirmation dialog and
+  confirmed it was gone from the list; imported a directory containing both a `pom.xml` and a
+  `package.json` (Vue dependency) and confirmed both ecosystems were offered as separate
+  candidates (FR-07), selected one, and confirmed the resulting project; created a terminal
+  profile targeting `zsh` on this Windows machine and confirmed it was flagged "shell not found"
+  while still saving successfully, and confirmed it then appeared as a selectable option in
+  Settings' default-terminal-profile dropdown without a page reload; confirmed the Environments
+  screen's project-picker lists every project when reached with no `project` query parameter.
+  No console errors were observed in any of these flows.
+- **Linux**: **not verified in this session** — no Linux environment was available, same
+  limitation recorded in Phase 1's quickstart.md. The Linux host adapter
+  (`backend/src/host/linux/index.ts`) and all detection/environment/terminal-profile logic are
+  platform-agnostic Node/SQL code exercised identically on both platforms in principle, but this
+  is a documented limitation, not a tested guarantee.
+- **macOS**: out of scope for this phase per spec.md Assumptions.
+
+One real environment quirk found and fixed during verification, unrelated to Phase 2 logic itself:
+this machine's Vite dev server bound only to the IPv6 loopback (`[::1]`) by default, which left
+Playwright's webServer health check (and anything else targeting literal `127.0.0.1`) unable to
+connect even though the server was running. Fixed by setting `server.host: "127.0.0.1"` explicitly
+in `frontend/vite.config.ts`.

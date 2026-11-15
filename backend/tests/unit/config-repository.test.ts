@@ -1,51 +1,38 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import { beforeEach, describe, expect, it } from "vitest";
 import { ConfigRepository, ValidationError } from "../../src/config/repository.js";
-import type { FsHost } from "../../src/host/types.js";
-
-function tempFsHost(): { fsHost: FsHost; dir: string } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dwp-config-"));
-  return { fsHost: { resolveConfigDir: () => dir }, dir };
-}
+import { runMigrations } from "../../src/config/migrations.js";
 
 describe("ConfigRepository", () => {
-  let dir: string;
+  let db: DatabaseSync;
 
   beforeEach(() => {
-    ({ dir } = tempFsHost());
-  });
-
-  afterEach(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
+    db = new DatabaseSync(":memory:");
+    runMigrations(db);
   });
 
   it("creates and returns default values when no row exists yet", () => {
-    const repo = new ConfigRepository({ resolveConfigDir: () => dir });
+    const repo = new ConfigRepository(db);
     const config = repo.get();
     expect(config.sidebarCollapsed).toBe(false);
     expect(config.bottomPanelSize).toBe(240);
-    repo.close();
+    expect(config.defaultTerminalProfileId).toBeNull();
   });
 
   it("rejects a negative bottomPanelSize and leaves the stored row unchanged", () => {
-    const repo = new ConfigRepository({ resolveConfigDir: () => dir });
+    const repo = new ConfigRepository(db);
     const before = repo.get();
     expect(() => repo.update({ bottomPanelSize: -1 })).toThrow(ValidationError);
     expect(repo.get()).toEqual(before);
-    repo.close();
   });
 
-  it("falls back to an in-memory default instead of crashing on a corrupted db file", () => {
-    const dbPath = path.join(dir, "app.db");
-    fs.writeFileSync(dbPath, "not a sqlite file");
-
-    let repo: ConfigRepository | undefined;
-    expect(() => {
-      repo = new ConfigRepository({ resolveConfigDir: () => dir });
-    }).not.toThrow();
-    expect(repo!.get().bottomPanelSize).toBe(240);
-    repo!.close();
+  it("persists defaultTerminalProfileId", () => {
+    const repo = new ConfigRepository(db);
+    db.exec(
+      "INSERT INTO terminal_profiles (name, shell, arguments_json, env_vars_json, created_at, updated_at) VALUES ('Default', 'powershell', '[]', '{}', '2026-01-01', '2026-01-01')",
+    );
+    const updated = repo.update({ defaultTerminalProfileId: 1 });
+    expect(updated.defaultTerminalProfileId).toBe(1);
+    expect(repo.get().defaultTerminalProfileId).toBe(1);
   });
 });

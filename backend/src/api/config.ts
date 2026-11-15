@@ -7,7 +7,11 @@ export function registerConfigRoutes(app: FastifyInstance, repository: ConfigRep
   });
 
   app.put<{
-    Body: { sidebarCollapsed?: boolean; bottomPanelSize?: number };
+    Body: {
+      sidebarCollapsed?: boolean;
+      bottomPanelSize?: number;
+      defaultTerminalProfileId?: number | null;
+    };
   }>("/api/config", async (request, reply) => {
     try {
       return repository.update(request.body ?? {});

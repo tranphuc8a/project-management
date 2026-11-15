@@ -8,11 +8,28 @@ import type {
   ProcessHost,
   PtyHost,
   ShellDetector,
+  TerminalShellId,
 } from "../types.js";
+import { isOnPath } from "../path-lookup.js";
+
+// windows-cmd/powershell/powershell7/wsl-ubuntu have no equivalent on Linux —
+// reported unavailable unconditionally rather than guessed at.
+const SHELL_CANDIDATES: Partial<Record<TerminalShellId, string[]>> = {
+  "linux-bash": ["bash"],
+  zsh: ["zsh"],
+  fish: ["fish"],
+  "docker-exec": ["docker"],
+  "ssh-remote": ["ssh"],
+};
 
 const shell: ShellDetector = {
   detectPlatform(): Platform {
     return "linux";
+  },
+  isShellAvailable(shellId: TerminalShellId): boolean {
+    const names = SHELL_CANDIDATES[shellId];
+    if (!names) return false;
+    return isOnPath(names);
   },
 };
 

@@ -9,9 +9,27 @@
 
 export type Platform = "windows" | "linux";
 
+export type TerminalShellId =
+  | "windows-cmd"
+  | "powershell"
+  | "powershell7"
+  | "git-bash"
+  | "wsl-ubuntu"
+  | "linux-bash"
+  | "zsh"
+  | "fish"
+  | "docker-exec"
+  | "ssh-remote";
+
 export interface ShellDetector {
   /** The current host platform, as reported to the frontend's status bar/settings. */
   detectPlatform(): Platform;
+  /**
+   * Whether a terminal profile's named shell appears to be installed on this
+   * machine (PATH/common-install-location lookup only — never launches
+   * anything). Used to flag, not block, a terminal profile (FR-017).
+   */
+  isShellAvailable(shell: TerminalShellId): boolean;
 }
 
 export interface FsHost {

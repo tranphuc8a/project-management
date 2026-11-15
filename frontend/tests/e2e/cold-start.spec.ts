@@ -16,8 +16,13 @@ test("renders the full application shell within 5 seconds", async ({ page }) => 
   expect(Date.now() - start).toBeLessThan(5000);
 });
 
-test("every module destination renders a labeled placeholder, never a blank route", async ({ page }) => {
-  await page.goto("/projects");
-  await expect(page.getByText("Projects")).toBeVisible();
+test("a still-placeholder module destination renders its labeled placeholder, never a blank route", async ({
+  page,
+}) => {
+  // Phase 2 replaced the Projects/Environments/Settings placeholders with real
+  // screens (specs/002-project-environment-management); Workspaces remains a
+  // placeholder until its own later phase, so it still exercises this path.
+  await page.goto("/workspaces");
+  await expect(page.getByRole("main").getByText("Workspaces")).toBeVisible();
   await expect(page.getByText(/not yet implemented/i)).toBeVisible();
 });
