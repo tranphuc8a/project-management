@@ -250,15 +250,16 @@ export class GitService {
     });
   }
 
-  async deleteBranch(projectId: number, name: unknown, force: boolean, confirm: boolean) {
+  /** Always confirmed (constitution: branch delete is destructive), listing commits no other branch has. */
+  async deleteBranch(projectId: number, name: unknown, confirm: boolean) {
     return this.mutate(projectId, "delete-branch", async (repo) => {
       const branch = await this.branchName(repo, name);
       const { local } = await this.branches(projectId);
       const upstream = local.find((b) => b.name === branch)?.upstream;
       const unmerged = await this.commitsIn(repo, [branch], ["HEAD", ...(upstream ? [upstream] : [])]);
-      if (unmerged.length === 0) return ["branch", "-d", branch];
-      if (!force || !confirm) throw new ConfirmationRequiredError({ branch, commits: unmerged });
-      return ["branch", "-D", branch];
+      if (!confirm) throw new ConfirmationRequiredError({ branch, commits: unmerged });
+      // -d where Git agrees nothing is lost; -D only for the commits the developer just saw listed.
+      return ["branch", unmerged.length === 0 ? "-d" : "-D", branch];
     });
   }
 

@@ -11,6 +11,8 @@ import { ExecutionCenterScreen } from "./modules/executions/ExecutionCenterScree
 import { TerminalWorkspace } from "./modules/terminals/TerminalWorkspace";
 import { ProcessesScreen } from "./modules/processes/ProcessesScreen";
 import { PortsScreen } from "./modules/ports/PortsScreen";
+import { RepositoriesScreen } from "./modules/repositories/RepositoriesScreen";
+import { RepositoryScreen } from "./modules/repositories/RepositoryScreen";
 import { useShellPreferences } from "./state/shellPreferences";
 import { useConnectionState } from "./state/connectionState";
 import { getConfig } from "./api/client";
@@ -18,6 +20,7 @@ import { getConfig } from "./api/client";
 // so no execution output or terminal data is missed before a screen mounts.
 import "./state/executions";
 import "./state/terminalSessions";
+import "./state/gitOperations";
 
 // Real screens replace their manifest placeholders as each phase lands; every
 // other destination stays a placeholder until its own phase.
@@ -29,6 +32,7 @@ const SCREEN_OVERRIDES: Record<string, ReactNode> = {
   terminals: <TerminalWorkspace />,
   processes: <ProcessesScreen />,
   ports: <PortsScreen />,
+  repositories: <RepositoriesScreen />,
 };
 
 const router = createBrowserRouter([
@@ -40,6 +44,7 @@ const router = createBrowserRouter([
         element: SCREEN_OVERRIDES[module.id] ?? <PlaceholderScreen module={module} />,
       })),
       { path: "/projects/:id", element: <ProjectDetailScreen /> },
+      { path: "/repositories/:projectId", element: <RepositoryScreen /> },
     ],
   },
 ]);

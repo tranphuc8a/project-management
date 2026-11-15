@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../design-system/dialog";
 import { Button } from "../../design-system/button";
 import { Input } from "../../design-system/input";
@@ -8,13 +8,19 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onImported: () => void;
+  /** Pre-filled folder, e.g. one that was just cloned. */
+  initialPath?: string;
 }
 
 type Step = "path" | "candidates" | "review";
 
-export function ImportProjectDialog({ open, onOpenChange, onImported }: Props) {
+export function ImportProjectDialog({ open, onOpenChange, onImported, initialPath }: Props) {
   const [step, setStep] = useState<Step>("path");
   const [directoryPath, setDirectoryPath] = useState("");
+
+  useEffect(() => {
+    if (open && initialPath) setDirectoryPath(initialPath);
+  }, [open, initialPath]);
   const [detectError, setDetectError] = useState<string | null>(null);
   const [detectResult, setDetectResult] = useState<DetectResponse | null>(null);
   const [selected, setSelected] = useState<DetectionCandidate | null>(null);

@@ -91,12 +91,8 @@ export function registerGitRoutes(app: FastifyInstance, git: GitService): void {
   app.post<{ Params: Params; Body: Body }>(`${base}/checkout`, (req, reply) =>
     respond(reply, () => git.checkout(project(req.params), { branch: req.body?.branch, commit: req.body?.commit })),
   );
-  app.delete<{ Params: Params & { name: string }; Querystring: { force?: string; confirm?: string } }>(
-    `${base}/branches/:name`,
-    (req, reply) =>
-      respond(reply, () =>
-        git.deleteBranch(project(req.params), req.params.name, flag(req.query.force), flag(req.query.confirm)),
-      ),
+  app.delete<{ Params: Params & { name: string }; Querystring: { confirm?: string } }>(`${base}/branches/:name`, (req, reply) =>
+    respond(reply, () => git.deleteBranch(project(req.params), req.params.name, flag(req.query.confirm))),
   );
   app.post<{ Params: Params; Body: Body }>(`${base}/stashes`, (req, reply) =>
     respond(reply, () => git.stashPush(project(req.params), req.body?.message, flag(req.body?.includeUntracked))),

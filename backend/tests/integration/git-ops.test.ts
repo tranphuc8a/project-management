@@ -97,7 +97,7 @@ describe("Everyday Git operations with real Git (US5)", { timeout: 60_000 }, () 
     expect((await f.service.status(projectId)).branch).toBe("main");
   });
 
-  it("creates and switches branches; deleting an unmerged one needs confirmation naming its commits", async () => {
+  it("creates and switches branches; deleting one always needs confirmation, naming commits only it has", async () => {
     const { dir, projectId } = f.repository("branches");
     f.commit(dir, "f.txt", "1\n", "base");
     await f.service.createBranch(projectId, "feature/x", undefined, true);
@@ -105,18 +105,20 @@ describe("Everyday Git operations with real Git (US5)", { timeout: 60_000 }, () 
     f.commit(dir, "g.txt", "2\n", "only on feature");
     await f.service.checkout(projectId, { branch: "main" });
 
-    const refused = await f.service.deleteBranch(projectId, "feature/x", false, false).catch((e) => e);
+    const refused = await f.service.deleteBranch(projectId, "feature/x", false).catch((e) => e);
     expect(refused).toBeInstanceOf(ConfirmationRequiredError);
     expect(refused.willLose.branch).toBe("feature/x");
     expect(refused.willLose.commits.map((c: { subject: string }) => c.subject)).toEqual(["only on feature"]);
     expect(f.git(dir, "branch", "--list", "feature/x").trim()).not.toBe("");
 
-    await f.service.deleteBranch(projectId, "feature/x", true, true);
+    await f.service.deleteBranch(projectId, "feature/x", true);
     expect(f.git(dir, "branch", "--list", "feature/x").trim()).toBe("");
 
+    // Fully merged: still confirmed, but nothing is listed as lost.
     await f.service.createBranch(projectId, "merged", undefined, false);
-    const plain = await f.service.deleteBranch(projectId, "merged", false, false);
-    expect(plain.operation.outcome).toBe("succeeded");
+    const merged = await f.service.deleteBranch(projectId, "merged", false).catch((e) => e);
+    expect(merged.willLose).toEqual({ branch: "merged", commits: [] });
+    expect((await f.service.deleteBranch(projectId, "merged", true)).operation.outcome).toBe("succeeded");
   });
 
   it("stashes and re-applies changes; dropping a stash needs confirmation", async () => {

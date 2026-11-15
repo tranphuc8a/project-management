@@ -204,9 +204,12 @@ export function ProjectDetailScreen() {
         <LabeledInput label="Tags (comma separated)" value={tagsText} onChange={setTagsText} span2 />
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-4">
         <Link to={`/environments?project=${project.id}`} className="text-sm text-accent hover:underline">
           Manage environment profiles →
+        </Link>
+        <Link to={`/repositories/${project.id}`} className="text-sm text-accent hover:underline">
+          Repository: changes, history, branches →
         </Link>
       </div>
 
