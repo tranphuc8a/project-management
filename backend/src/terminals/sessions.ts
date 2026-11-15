@@ -139,7 +139,14 @@ export class TerminalSessionRegistry {
     // A session is shown in one place at a time; the newest connection takes it over.
     session.ownerConnectionId = connectionId;
     if (session.tail) {
-      this.deps.send(connectionId, { type: "terminal.output", sessionId: session.sessionId, data: session.tail });
+      // Marked as a replay: it can contain terminal queries the shell sent long
+      // ago, which the client must not answer again into the live shell.
+      this.deps.send(connectionId, {
+        type: "terminal.output",
+        sessionId: session.sessionId,
+        data: session.tail,
+        replay: true,
+      });
     }
     session.pty.resize(request.cols, request.rows);
   }

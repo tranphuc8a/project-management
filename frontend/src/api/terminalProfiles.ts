@@ -1,3 +1,5 @@
+import { asJson } from "./http";
+
 export type TerminalShellId =
   | "windows-cmd"
   | "powershell"
@@ -41,14 +43,6 @@ export const SHELL_OPTIONS: Array<{ id: TerminalShellId; label: string }> = [
   { id: "docker-exec", label: "Docker Exec" },
   { id: "ssh-remote", label: "SSH Remote Shell" },
 ];
-
-async function asJson<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error ?? `Request failed: ${res.status}`);
-  }
-  return res.json();
-}
 
 export async function listTerminalProfiles(): Promise<TerminalProfile[]> {
   return asJson(await fetch("/api/terminal-profiles"));

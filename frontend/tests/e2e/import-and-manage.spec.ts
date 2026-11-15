@@ -61,5 +61,6 @@ test("import a project, confirm detected fields, add an environment variable, se
   await page.getByRole("button", { name: "Save variables" }).click();
   await page.getByRole("button", { name: "Refresh" }).click();
 
-  await expect(page.getByRole("cell", { name: "API_URL" })).toBeVisible();
+  // The resolve preview renders the key as text; the editable row above holds it in an input.
+  await expect(page.getByText("API_URL", { exact: true })).toBeVisible();
 });

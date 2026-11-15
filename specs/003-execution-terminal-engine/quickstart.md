@@ -74,3 +74,42 @@ Each maps to a spec.md Success Criterion; see `contracts/` for exact shapes.
 
 Full test-to-requirement mapping is produced in `tasks.md` by `/speckit-tasks`, not duplicated
 here.
+
+## Validation results (2026-11-15)
+
+**Platform**: Windows 10 Pro 19045, Node 24. **Linux was not validated** — no Linux environment
+was available. The Linux adapter (`host/linux/`) compiles and shares the engine with Windows, but
+its process-group termination and PTY path have never run; treat it as unverified until someone
+runs this guide on Linux.
+
+**Automated** — all green: backend 118 tests (unit + integration, including a real PTY and real
+process trees), frontend 27 unit tests, 5 Playwright scenarios against the real stack (no mocks).
+
+**Manual, in a real browser** (scenario numbers above):
+
+| # | Result |
+|---|--------|
+| 1 | Pass — lines arrived at ~6s and ~12s while the process ran, not at exit |
+| 2 | Pass — two actions streamed side by side, no misattributed lines |
+| 3 | Pass — cancel killed the process tree (`taskkill /T /F`); covered by an integration test that checks the child PID is gone |
+| 4–9 | Pass via integration tests (timeout, 409 duplicate, queueing at limit 1, history after restart, reconciliation to Failed, 3 retry attempts); 5 and 6 also checked in the UI |
+| 10 | Pass — two PowerShell tabs, independent input and output |
+| 11 | Pass — Ctrl+C stopped `ping -t` |
+| 12 | Pass via integration test — after a resize to 137×41 the shell itself reports 137×41 (the test fails if the resize is removed) |
+| 13 | Pass — after a page refresh the shell PID was unchanged (2888) and the running command continued |
+| 14 | Cap: pass via unit tests (backend trims oldest-first at exactly 5000 lines; the frontend keeps the newest 5000). Responsiveness under sustained heavy output: **not measured in a browser** — output is applied in 50ms batches for this reason, but no flood test was run |
+
+**Also checked**: ANSI colors and the stderr marker render in the output viewer; regex search
+highlights matches; the bottom panel and the Terminals page share one session.
+
+**Bugs found during validation and fixed** (see research.md "Findings during implementation"):
+a mistyped command reached Running on Windows; the ConPTY helper crash; replayed terminal
+queries injecting `ESC[?1;2c` into the shell; the Terminals page and bottom panel fighting over
+one terminal element; replay scrolling to the top; history durations not ticking while running;
+placeholder process/port counts in the status bar.
+
+**Security review**: the backend accepted cross-site requests and WebSocket handshakes from any
+website open in the browser — with real command execution that is remote code execution. Fixed
+with the Origin/Host guard (`contracts/actions-executions-api.md` → "Security"), covered by
+`tests/integration/origin-guard.test.ts`. Re-run also bypassed an action's "requires
+confirmation" setting; both Re-run buttons now ask first.

@@ -1,3 +1,5 @@
+import { asJson } from "./http";
+
 export interface Project {
   id: number;
   name: string;
@@ -42,14 +44,6 @@ export interface DetectResponse {
   directoryPath: string;
   candidates: DetectionCandidate[];
   git: GitInfo | null;
-}
-
-async function asJson<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error ?? `Request failed: ${res.status}`);
-  }
-  return res.json();
 }
 
 export async function listProjects(): Promise<Project[]> {

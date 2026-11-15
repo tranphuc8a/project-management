@@ -60,8 +60,26 @@ describe("Terminal sessions with a real PTY (US5)", () => {
     registry.open("s1", "conn-2", { cols: 120, rows: 40 });
 
     expect(registry.pidOf("s1")).toBe(pid);
-    // The buffered tail is replayed, so the new viewer sees what happened before it attached.
+    // The buffered tail is replayed, so the new viewer sees what happened before it attached —
+    // marked as a replay so the client does not answer old terminal queries into the live shell.
     expect(outputFor("conn-2")).toContain("ptymarker");
+    expect(received("conn-2")[0]).toMatchObject({ type: "terminal.output", replay: true });
+  }, 30_000);
+
+  it("a resize reaches the PTY itself, so the shell sees the new size", async () => {
+    createRegistry();
+    registry.open("s1", "conn-1", { cols: 80, rows: 24 });
+    registry.input("s1", "conn-1", COMPUTE_MARKER);
+    await waitFor(() => outputFor("conn-1").includes("ptymarker"), 20_000, "shell ready");
+
+    registry.resize("s1", "conn-1", 137, 41);
+    // As with the marker, the expected text only appears in the shell's answer, never in the typed command.
+    const [query, answer] =
+      process.platform === "win32"
+        ? ["Write-Output ('size=' + $Host.UI.RawUI.WindowSize.Width + 'x' + $Host.UI.RawUI.WindowSize.Height)\r", "size=137x41"]
+        : ['echo "size=$(stty size)"\r', "size=41 137"];
+    registry.input("s1", "conn-1", query);
+    await waitFor(() => outputFor("conn-1").includes(answer), 20_000, "shell reports the new size");
   }, 30_000);
 
   it("kills the shell when nobody reattaches within the grace period", async () => {

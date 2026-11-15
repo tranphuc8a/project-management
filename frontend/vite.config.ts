@@ -18,6 +18,8 @@ export default defineConfig({
       "/ws": {
         target: "ws://127.0.0.1:4317",
         ws: true,
+        // The backend only accepts its own Host header (DNS-rebinding guard).
+        changeOrigin: true,
       },
     },
   },

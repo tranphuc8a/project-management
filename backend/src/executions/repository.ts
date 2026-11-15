@@ -29,6 +29,8 @@ export interface ExecutionSummary extends Execution {
   actionName: string;
   projectId: number;
   projectName: string;
+  /** The action's current setting — re-running needs the same confirmation as running (FR-021). */
+  requiresConfirmation: boolean;
 }
 
 export interface OutputLine {
@@ -136,18 +138,22 @@ export class ExecutionRepository {
   listRecent(limit = 50): ExecutionSummary[] {
     const rows = this.db
       .prepare(
-        `SELECT e.*, a.name AS action_name, p.id AS project_id, p.name AS project_name
+        `SELECT e.*, a.name AS action_name, a.requires_confirmation AS requires_confirmation,
+                p.id AS project_id, p.name AS project_name
          FROM executions e
          JOIN actions a ON a.id = e.action_id
          JOIN projects p ON p.id = a.project_id
          ORDER BY e.id DESC LIMIT ?`,
       )
-      .all(limit) as unknown as Array<Row & { action_name: string; project_id: number; project_name: string }>;
+      .all(limit) as unknown as Array<
+      Row & { action_name: string; requires_confirmation: number; project_id: number; project_name: string }
+    >;
     return rows.map((row) => ({
       ...hydrate(row),
       actionName: row.action_name,
       projectId: row.project_id,
       projectName: row.project_name,
+      requiresConfirmation: Boolean(row.requires_confirmation),
     }));
   }
 

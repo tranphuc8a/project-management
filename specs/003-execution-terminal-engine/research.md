@@ -176,3 +176,44 @@
 - **Alternatives considered**: a hardcoded constant — rejected since the spec explicitly calls for
   it to be configurable (FR-008); a per-project limit — not asked for by spec.md, which scopes the
   limit at the engine level, not per project.
+
+## Findings during implementation
+
+Discovered while building and verifying on Windows; each changed the design above.
+
+### Resolve the executable before spawning (Windows)
+
+`cross-spawn` launches `.cmd` shims through `cmd.exe`, so a mistyped command did not fail at
+spawn time: `cmd.exe` started fine, the execution reached Running, and only then did `cmd` print
+"is not recognized". `ProcessHost.findExecutable` (`host/path-lookup.ts`) now resolves the
+command against `PATH` before spawning, and the engine fails the execution in Starting with a
+clear message if it is not found. On Windows only files with a `PATHEXT` extension count, matching
+Windows itself: npm installs an extensionless `npm` Bash script next to `npm.cmd`, and matching
+it would have resolved `npm` to a file Windows cannot execute.
+
+### ConPTY helper crash under node-pty
+
+With the system ConPTY, node-pty's console-list helper crashed with "AttachConsole failed"
+during the integration tests on this machine. The Windows adapter passes `useConptyDll: true`
+(the ConPTY build bundled with node-pty), after which spawn, input, resize, and kill all pass.
+Linux is unaffected (`useConptyDll: false`).
+
+### Replayed terminal queries
+
+Shells such as PowerShell send "report device attributes" (`ESC[c`) at startup. When the
+reconnect tail was replayed into a fresh xterm, xterm answered that query again and the answer
+(`ESC[?1;2c`) was forwarded as `terminal.input`, appearing as typed garbage that broke the next
+command. The server now marks the tail `replay: true`, and the client suppresses xterm's
+automatic replies while writing replayed data. Verified: same shell PID across a page refresh,
+no injected input.
+
+### Localhost is not a trust boundary against the browser
+
+Binding to `127.0.0.1` stops other machines, but any website open in the developer's browser can
+still reach `http://127.0.0.1:4317`: a cross-site WebSocket handshake (browsers do not apply CORS
+to WebSockets), a `text/plain` POST (no CORS preflight), or a DNS-rebinding hostname. With this
+phase the backend can run arbitrary commands and drive a real shell, so any of those would be
+remote code execution. `security/origin-guard.ts` rejects (`403`) any request whose `Host` is
+not this server or whose `Origin` is not the app's own (`ALLOWED_ORIGINS` adds more). Constitution
+V forbids exposing host execution through an unauthenticated interface; this guard is what keeps
+the localhost interface from being one.

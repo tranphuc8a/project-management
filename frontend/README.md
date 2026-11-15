@@ -1,4 +1,4 @@
-# Developer Workspace Portal — Frontend (Phase 1 + Phase 2)
+# Developer Workspace Portal — Frontend (Phases 1–3)
 
 React 18 + TypeScript + Vite. Proxies `/api` and `/ws` to the backend on `127.0.0.1:4317`.
 
@@ -47,5 +47,30 @@ npm run test:e2e  # Playwright tests (starts both the backend and frontend dev s
   `specs/002-project-environment-management/plan.md`).
 - `src/modules/settings/` — `SettingsScreen`, replacing the Phase 1 placeholder.
 
-See `../specs/001-foundation-design-system/` and `../specs/002-project-environment-management/`
-for the full specs, plans, and contracts.
+### Phase 3 — Execution & Terminal Engine
+
+- `src/modules/executions/` — `ActionsPanel` (on the project detail page: define, run, cancel,
+  re-run actions, with history and live output), `ExecutionCenterScreen` (all running, queued and
+  recent executions across projects), and `OutputViewer`. Actions marked "requires confirmation"
+  ask before both Run and Re-run.
+- `OutputViewer` renders execution output with xterm.js, the same engine as the terminals, so ANSI
+  colors render correctly. Search (substring or regex) and the stdout/stderr filter run in the
+  browser over the retained 5000 lines, the same cap the backend keeps.
+- `src/modules/terminals/` — terminal tabs backed by real shells (PTY). They appear in the bottom
+  panel and on the Terminals page; both views show the same sessions. Open sessions survive a page
+  refresh: the tab list is kept in `sessionStorage` and each tab reattaches to its running shell.
+- `src/state/executions.ts` — live execution state and output from the WebSocket. Output is applied
+  in 50ms batches so a chatty process cannot flood React with one update per line. After every
+  (re)connect the store re-reads recent executions, so state changes missed while disconnected are
+  recovered.
+- `src/state/terminalSessions.ts` — owns one xterm instance per session, independent of which view
+  shows it. When a reattach replays old output, xterm's automatic replies to terminal queries are
+  suppressed so they are not typed into the live shell.
+- `src/api/http.ts` — the shared fetch helpers; `ApiError` carries the HTTP status and body (e.g.
+  the conflicting execution id on a `409`).
+
+The Vite proxy forwards `/ws` with `changeOrigin: true`, so the backend's Host check sees its own
+address (see `../backend/README.md` → Security).
+
+See `../specs/001-foundation-design-system/`, `../specs/002-project-environment-management/` and
+`../specs/003-execution-terminal-engine/` for the full specs, plans, and contracts.

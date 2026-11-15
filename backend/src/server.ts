@@ -21,13 +21,15 @@ import { reconcileInterruptedExecutions } from "./executions/reconcile.js";
 import { registerExecutionRoutes } from "./executions/routes.js";
 import { TerminalSessionRegistry } from "./terminals/sessions.js";
 import { registerTerminalHandlers } from "./terminals/ws-handlers.js";
+import { registerOriginGuard } from "./security/origin-guard.js";
 
 const DEFAULT_PORT = 4317;
 
-export async function buildServer() {
+export async function buildServer(options: { port: number; extraOrigins?: string[] }) {
   const app = Fastify({
     logger: { level: process.env.LOG_LEVEL ?? "info" },
   });
+  registerOriginGuard(app, options);
 
   const db = initializeDatabase(host.fs);
   const configRepository = new ConfigRepository(db);
@@ -83,8 +85,10 @@ export async function buildServer() {
 }
 
 async function main() {
-  const app = await buildServer();
   const port = Number(process.env.PORT ?? DEFAULT_PORT);
+  // Comma-separated, for a frontend served from somewhere other than the defaults.
+  const extraOrigins = (process.env.ALLOWED_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
+  const app = await buildServer({ port, extraOrigins });
 
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {

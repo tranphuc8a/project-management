@@ -2,10 +2,22 @@
 
 Base URL: `http://127.0.0.1:<port>/api`.
 
+## Security (all endpoints, and the WebSocket handshake)
+
+Binding to `127.0.0.1` keeps other machines out but not other *websites* open in the
+developer's browser, which can send requests to localhost. Every request therefore passes an
+Origin/Host guard (`backend/src/security/origin-guard.ts`):
+
+- `Host` must be `127.0.0.1:<port>` or `localhost:<port>` — otherwise `403` (DNS rebinding).
+- `Origin`, when present, must be the app's own (`http://127.0.0.1:5173`, `http://localhost:5173`,
+  the backend's own origin, plus `ALLOWED_ORIGINS`) — otherwise `403`. This also covers a
+  cross-site `text/plain` POST, which browsers send without a CORS preflight.
+
 ## `GET /api/projects/:projectId/actions`
 
 **Response `200`**: list of actions (full shape, see `data-model.md`), each including
-`activeExecution` (the most recent non-terminal execution for that action, or `null`).
+`latestExecution` (its most recent execution in any state, or `null`) — enough to show both a
+running state and the last result without a second request.
 
 ## `POST /api/projects/:projectId/actions`
 
@@ -20,6 +32,11 @@ Standard partial update / delete. Deleting an action that another action referen
 `preActionIds`/`postActionIds` is allowed; the referencing action simply skips a pre/post step
 whose target no longer exists (logged as a warning in its execution output, not a hard failure —
 this phase does not implement reference-integrity enforcement across actions' step lists).
+
+Deleting an action that has an execution in progress is refused with
+`409 { error, conflictingExecutionId }` — the delete would cascade away the record of a process
+that is still running. The same rule makes `DELETE /api/projects/:id` return `409` while any of
+the project's actions is running.
 
 ## `POST /api/actions/:id/trigger`
 
@@ -48,6 +65,12 @@ a terminal state (FR-006/US3 Scenario 3 — handled gracefully, not an error).
 Creates a brand-new execution from the same action's *current* configuration (not a frozen copy of
 what it was at the time of the original run — re-running always reflects the action's latest
 saved settings). Same response shape as `trigger`.
+
+## `GET /api/executions?limit=N`
+
+Recent executions across all actions (newest first, `limit` 1–200, default 50), each with
+`actionName`, `projectId`, `projectName`, and the action's current `requiresConfirmation` — the
+Execution Center needs the last one so a Re-run asks for the same confirmation a Run would.
 
 ## `GET /api/actions/:id/executions`
 

@@ -7,10 +7,15 @@ socket (Phase 1 reserved exactly this extension point).
 ## Server → Client
 
 ### `execution.state`
-Sent whenever an execution's state changes.
+Sent whenever an execution's state changes. Carries the full execution record (same fields as
+`GET /api/executions/:id` minus `output`), so a client can update any list without refetching.
 ```json
-{ "type": "execution.state", "executionId": 42, "state": "running", "pid": 5821, "exitCode": null }
+{ "type": "execution.state", "executionId": 42, "id": 42, "actionId": 7, "parentExecutionId": null,
+  "retryOfExecutionId": null, "attemptNumber": 1, "state": "running", "pid": 5821, "exitCode": null,
+  "queuedAt": "…", "startedAt": "…", "endedAt": null, "cancelRequested": false }
 ```
+**Missed events**: the client re-reads `GET /api/executions` after every (re)connect, so state
+changes that happened while it was disconnected (or before the page loaded) are recovered.
 
 ### `execution.output`
 Sent for each new output line as it is produced (and persisted — `seq` matches the stored row).
@@ -25,10 +30,29 @@ Sent for each new output line as it is produced (and persisted — `seq` matches
 `data` is the raw string `node-pty`'s `onData` delivered — JSON string escaping handles control
 characters and Unicode; no base64/binary framing is used (research.md).
 
+On reattach the server sends the buffered tail as one `terminal.output` with **`"replay": true`**.
+The client must not answer terminal queries found in replayed data (e.g. "report device
+attributes", `ESC[c`): they were already answered when first sent, and xterm's automatic reply
+would otherwise be forwarded as `terminal.input` and land in the live command line as typed text
+(observed during browser verification, research.md "Replayed terminal queries").
+
 ### `terminal.exit`
 ```json
 { "type": "terminal.exit", "sessionId": "a1b2-...", "exitCode": 0, "signal": null }
 ```
+
+### `terminal.error`
+```json
+{ "type": "terminal.error", "sessionId": "a1b2-...", "message": "\"WSL\" uses a shell that is not available on this platform" }
+```
+Sent instead of starting a session when it cannot be opened (unknown terminal profile, a shell
+with no equivalent on this platform, an executable that fails to launch). No PTY is created.
+
+## Handshake security
+
+The WebSocket upgrade passes through the same Origin/Host guard as REST
+(`contracts/actions-executions-api.md` → "Security"): a handshake from a foreign `Origin`, or with
+a `Host` that is not this server, is refused with `403` before any session can exist.
 
 ## Client → Server
 

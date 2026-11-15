@@ -12,6 +12,7 @@ import { Button } from "../../design-system/button";
 import { Input } from "../../design-system/input";
 import { Badge } from "../../design-system/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../design-system/dialog";
+import { ActionsPanel } from "../executions/ActionsPanel";
 
 export function ProjectDetailScreen() {
   const { id } = useParams<{ id: string }>();
@@ -75,8 +76,8 @@ export function ProjectDetailScreen() {
   if (!project) return <div className="text-text-muted">Loading…</div>;
 
   return (
-    <div className="flex max-w-2xl flex-col gap-4">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-6">
+      <div className="flex max-w-2xl items-center justify-between">
         <h1 className="text-lg font-semibold text-text">{project.name}</h1>
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={runReDetect}>
@@ -91,6 +92,13 @@ export function ProjectDetailScreen() {
       {project.workingDirectoryMissing && (
         <Badge tone="danger">Working directory not found on disk</Badge>
       )}
+
+      <ActionsPanel projectId={project.id} />
+
+      <section className="flex max-w-2xl flex-col gap-4" aria-labelledby="details-heading">
+      <h2 id="details-heading" className="text-base font-semibold text-text">
+        Details
+      </h2>
 
       {reDetectResult && (
         <div className="rounded-md border border-canvas-border bg-canvas-subtle p-2 text-sm">
@@ -209,12 +217,14 @@ export function ProjectDetailScreen() {
           {saving ? "Saving…" : "Save changes"}
         </Button>
       </div>
+      </section>
 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent>
           <DialogTitle>Delete "{project.name}"?</DialogTitle>
           <DialogDescription>
-            This also deletes its environment profiles and terminal profiles. This cannot be undone.
+            This also deletes its actions, their execution history, its environment profiles, and its
+            terminal profiles. This cannot be undone.
           </DialogDescription>
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setDeleteOpen(false)}>

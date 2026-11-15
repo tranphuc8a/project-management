@@ -1,3 +1,5 @@
+import { asJson } from "./http";
+
 export type EnvironmentProfileKind = "development" | "testing" | "staging" | "production" | "custom";
 
 export interface EnvironmentProfile {
@@ -32,14 +34,6 @@ export interface ResolveResult {
 export interface ImportPreview {
   conflicts: Array<{ key: string; existingValue: string; incomingValue: string }>;
   additions: Array<{ key: string; value: string }>;
-}
-
-async function asJson<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error ?? `Request failed: ${res.status}`);
-  }
-  return res.json();
 }
 
 export async function listProfiles(projectId: number): Promise<EnvironmentProfile[]> {

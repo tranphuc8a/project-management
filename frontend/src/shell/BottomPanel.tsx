@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
+import { Link, useMatch } from "react-router-dom";
 import { useShellPreferences } from "../state/shellPreferences";
 import { Button } from "../design-system/button";
+import { TerminalTabs } from "../modules/terminals/TerminalTabs";
 
 const MIN_SIZE = 32;
 const COLLAPSED_SIZE = 32;
@@ -9,6 +11,9 @@ const EXPANDED_DEFAULT = 240;
 export function BottomPanel() {
   const size = useShellPreferences((s) => s.bottomPanelSize);
   const setBottomPanelSize = useShellPreferences((s) => s.setBottomPanelSize);
+  // Derived from the route during render — not set by the page in an effect —
+  // so the two views never both mount the same terminal element.
+  const workspaceOpen = useMatch("/terminals") !== null;
   const [dragging, setDragging] = useState(false);
   const dragStart = useRef<{ y: number; size: number } | null>(null);
 
@@ -46,9 +51,7 @@ export function BottomPanel() {
         className="h-1 w-full cursor-row-resize bg-transparent hover:bg-accent/40"
       />
       <div className="flex items-center justify-between px-3 py-1">
-        <span className="text-xs font-medium uppercase tracking-wide text-text-faint">
-          Terminal / Output
-        </span>
+        <span className="text-xs font-medium uppercase tracking-wide text-text-faint">Terminal</span>
         <Button
           variant="ghost"
           size="sm"
@@ -57,11 +60,17 @@ export function BottomPanel() {
           {collapsed ? "Expand" : "Collapse"}
         </Button>
       </div>
-      {!collapsed && (
-        <div className="flex-1 overflow-auto px-3 pb-2 text-sm text-text-muted">
-          No terminal sessions yet — the Terminal module ships in a later phase.
-        </div>
-      )}
+      {!collapsed &&
+        (workspaceOpen ? (
+          // A terminal can be shown in one place at a time; the full page has them now.
+          <div className="flex-1 px-3 pb-2 text-sm text-text-muted">
+            Terminals are open in the <Link to="/terminals" className="text-accent hover:underline">Terminal Workspace</Link>.
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1">
+            <TerminalTabs />
+          </div>
+        ))}
     </div>
   );
 }

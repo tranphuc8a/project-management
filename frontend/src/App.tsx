@@ -7,17 +7,24 @@ import { ProjectListScreen } from "./modules/projects/ProjectListScreen";
 import { ProjectDetailScreen } from "./modules/projects/ProjectDetailScreen";
 import { EnvironmentEditor } from "./modules/environments/EnvironmentEditor";
 import { SettingsScreen } from "./modules/settings/SettingsScreen";
+import { ExecutionCenterScreen } from "./modules/executions/ExecutionCenterScreen";
+import { TerminalWorkspace } from "./modules/terminals/TerminalWorkspace";
 import { useShellPreferences } from "./state/shellPreferences";
 import { useConnectionState } from "./state/connectionState";
 import { getConfig } from "./api/client";
+// Imported for their side effect: subscribing to realtime events from app start,
+// so no execution output or terminal data is missed before a screen mounts.
+import "./state/executions";
+import "./state/terminalSessions";
 
-// Phase 2 replaces the Projects, Environments, and Settings placeholders with
-// real screens; every other manifest destination stays a Phase 1 placeholder
-// until its own implementation phase.
+// Real screens replace their manifest placeholders as each phase lands; every
+// other destination stays a placeholder until its own phase.
 const SCREEN_OVERRIDES: Record<string, ReactNode> = {
   projects: <ProjectListScreen />,
   environments: <EnvironmentEditor />,
   settings: <SettingsScreen />,
+  executions: <ExecutionCenterScreen />,
+  terminals: <TerminalWorkspace />,
 };
 
 const router = createBrowserRouter([
