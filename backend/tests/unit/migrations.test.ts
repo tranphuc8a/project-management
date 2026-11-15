@@ -9,6 +9,9 @@ const EXPECTED_TABLES = [
   "environment_profiles",
   "environment_variables",
   "terminal_profiles",
+  "actions",
+  "executions",
+  "execution_output",
 ];
 
 describe("runMigrations", () => {
@@ -35,6 +38,18 @@ describe("runMigrations", () => {
       name: string;
     }>;
     expect(columns.some((c) => c.name === "default_terminal_profile_id")).toBe(true);
+    db.close();
+  });
+
+  it("adds max_concurrent_executions to app_configuration with a default of 4", () => {
+    const db = new DatabaseSync(":memory:");
+    runMigrations(db);
+    const columns = db.prepare("PRAGMA table_info(app_configuration)").all() as Array<{
+      name: string;
+      dflt_value: string | null;
+    }>;
+    const column = columns.find((c) => c.name === "max_concurrent_executions");
+    expect(column?.dflt_value).toBe("4");
     db.close();
   });
 

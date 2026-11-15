@@ -24,10 +24,14 @@ export function resolveEnvironment(
   repository: EnvironmentRepository,
   projectId: number,
   overrides?: Record<string, string>,
+  /** Use this profile instead of the project's active one (an Action's own profile choice). */
+  profileId?: number | null,
 ): ResolveResult {
   const projectDefaults = repository.getProjectDefaultVariables(projectId);
-  const activeProfile = repository.listProfiles(projectId).find((p) => p.isActive) ?? null;
-  const profileVars = activeProfile ? repository.getProfileVariables(activeProfile.id) : [];
+  const profiles = repository.listProfiles(projectId);
+  const profile =
+    profileId != null ? (profiles.find((p) => p.id === profileId) ?? null) : (profiles.find((p) => p.isActive) ?? null);
+  const profileVars = profile ? repository.getProfileVariables(profile.id) : [];
 
   const map = new Map<string, { value: string; source: VariableSource; isSecret: boolean }>();
 

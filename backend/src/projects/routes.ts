@@ -11,7 +11,11 @@ import { detectEcosystems } from "./detection/index.js";
 import { detectGit } from "./detection/git.js";
 import fs from "node:fs";
 
-export function registerProjectRoutes(app: FastifyInstance, repository: ProjectRepository): void {
+export function registerProjectRoutes(
+  app: FastifyInstance,
+  repository: ProjectRepository,
+  hasActiveExecutions: (projectId: number) => boolean = () => false,
+): void {
   app.get("/api/projects", async () => repository.list());
 
   app.get<{ Params: { id: string } }>("/api/projects/:id", async (request, reply) => {
@@ -48,6 +52,10 @@ export function registerProjectRoutes(app: FastifyInstance, repository: ProjectR
   );
 
   app.delete<{ Params: { id: string } }>("/api/projects/:id", async (request, reply) => {
+    // Deleting would cascade-delete the records of processes that are still running.
+    if (hasActiveExecutions(Number(request.params.id))) {
+      return reply.code(409).send({ error: "This project has running actions — cancel them first" });
+    }
     try {
       repository.delete(Number(request.params.id));
       return reply.code(204).send();

@@ -2,9 +2,7 @@
  * Cross-platform host abstraction (Constitution III: OS-specific behavior must sit
  * behind common interfaces, never scattered through business logic).
  *
- * Phase 1 only exercises FsHost and ShellDetector. ProcessHost, PtyHost, and PortHost
- * are defined now so later phases (3, 3, 5 respectively) implement against a stable
- * contract instead of inventing their own platform-detection code.
+ * PortHost is still a marker — its real shape is designed by the Port Management phase.
  */
 
 export type Platform = "windows" | "linux";
@@ -21,6 +19,11 @@ export type TerminalShellId =
   | "docker-exec"
   | "ssh-remote";
 
+export interface ShellCommand {
+  executable: string;
+  args: string[];
+}
+
 export interface ShellDetector {
   /** The current host platform, as reported to the frontend's status bar/settings. */
   detectPlatform(): Platform;
@@ -30,6 +33,10 @@ export interface ShellDetector {
    * anything). Used to flag, not block, a terminal profile (FR-017).
    */
   isShellAvailable(shell: TerminalShellId): boolean;
+  /** The executable/args that open the given shell on this platform, or null if it has none here. */
+  resolveShellExecutable(shell: TerminalShellId): ShellCommand | null;
+  /** The shell a terminal opens when no terminal profile is chosen. */
+  defaultShell(): ShellCommand;
 }
 
 export interface FsHost {
@@ -37,29 +44,55 @@ export interface FsHost {
   resolveConfigDir(): string;
 }
 
-/**
- * ProcessHost, PtyHost, and PortHost are intentionally a single marker method each.
- * Their real shape is designed by the phase that implements them (Execution &
- * Terminal Engine; Port Management) — defining a full speculative API now would be
- * guessing at requirements those phases haven't specified yet.
- */
+export interface SpawnOptions {
+  cwd: string;
+  env: Record<string, string>;
+}
+
+/** A live OS process this application started. Output arrives as raw chunks, not lines. */
+export interface ProcessHandle {
+  readonly pid: number | undefined;
+  onStdout(listener: (chunk: string) => void): void;
+  onStderr(listener: (chunk: string) => void): void;
+  onExit(listener: (code: number | null, signal: string | null) => void): void;
+  /** Fires instead of onExit when the process could not be started at all (e.g. ENOENT). */
+  onSpawnError(listener: (error: Error) => void): void;
+}
+
 export interface ProcessHost {
-  readonly capability: "process-exec-inspect-terminate";
+  /**
+   * The file `command` would run as, resolved the way this OS does (PATH, plus
+   * PATHEXT on Windows), or null. Checked before spawning so "not found" is
+   * reported the same way on every platform.
+   */
+  findExecutable(command: string, options: SpawnOptions): string | null;
+  /** Always an argv array — callers never pass a shell string (Constitution V). */
+  spawn(command: string, args: string[], options: SpawnOptions): ProcessHandle;
+  /** Terminates the process and every process it spawned. */
+  terminate(pid: number): Promise<void>;
+  isAlive(pid: number): boolean;
+}
+
+export interface PtySpawnOptions extends SpawnOptions {
+  cols: number;
+  rows: number;
+}
+
+export interface PtySession {
+  readonly pid: number;
+  onData(listener: (data: string) => void): void;
+  onExit(listener: (exitCode: number, signal: number | undefined) => void): void;
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  kill(): void;
 }
 
 export interface PtyHost {
-  readonly capability: "pty-session";
+  spawn(executable: string, args: string[], options: PtySpawnOptions): PtySession;
 }
 
 export interface PortHost {
   readonly capability: "port-inspection";
-}
-
-export class NotImplementedInPhaseError extends Error {
-  constructor(capability: string, owningPhase: string) {
-    super(`${capability} is not implemented in this phase; see ${owningPhase}.`);
-    this.name = "NotImplementedInPhaseError";
-  }
 }
 
 export interface HostAdapters {
