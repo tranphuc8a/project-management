@@ -33,11 +33,28 @@ Script PowerShell của Spec Kit bị chặn → làm tay: copy template, ghi `.
 | 1 | Foundation & Design System (`specs/001-*`) | Xong, đã kiểm chứng trên Windows |
 | 2 | Project & Environment Management (`specs/002-*`) | Xong — kiểm thử tay trên trình duyệt |
 | 3 | Execution & Terminal Engine (`specs/003-*`) | **Xong** — 62/62 task; BE 119 test, FE 27 unit + 5 E2E pass; kiểm chứng trên trình duyệt (Windows) |
-| 4–7 | Process/Port/Git, Workspace/Workflow, Monitoring, Polish | Chưa bắt đầu — tiếp theo là Phase 4 |
+| 4 | Process, Port & Git Management (`specs/004-*`) | **Đã có spec/plan/tasks (57 task), CHƯA code — chờ người dùng duyệt** |
+| 5–7 | Workspace/Workflow, Monitoring, Polish | Chưa bắt đầu |
 
 Phase 3 nằm trên nhánh `003-execution-terminal-engine`, **chưa merge vào `main`** (người dùng
-quyết định). Phase 1–2 đã lỡ commit thẳng lên `main` (trái CLAUDE.md; repo chưa có remote). Phase
-sau: tạo nhánh mới từ nhánh Phase 3 (hoặc từ `main` nếu người dùng đã merge).
+quyết định). Phase 4 nằm trên nhánh `004-process-port-git`, tách từ nhánh Phase 3. Phase 1–2 đã
+lỡ commit thẳng lên `main` (trái CLAUDE.md; repo chưa có remote).
+
+## Phase 4 — quyết định chính (chi tiết: `specs/004-*/research.md`)
+
+- Không thêm dependency. Windows: lấy thông tin process qua **một phiên PowerShell sống lâu**
+  (`Get-CimInstance Win32_Process`, tự tắt sau 30s rảnh) — `wmic` đã bị Microsoft bỏ, `tasklist`
+  thiếu PPID/command line. Linux: đọc `/proc`. Port: `netstat -ano` (Windows, nhận diện LISTEN bằng
+  địa chỉ `0.0.0.0:0`/`[::]:0` vì chữ "LISTENING" bị dịch theo ngôn ngữ), `/proc/net/tcp*` (Linux).
+- **Cổng chặn (T004)**: chưa đo được chi phí truy vấn PowerShell (phiên này không được chạy
+  `powershell.exe`). Test tích hợp T004 chạy đầu tiên; fail hoặc >1s thì dừng, báo lại.
+- Định danh process = PID + thời điểm khởi động (chống PID bị tái sử dụng). Thêm cột
+  `executions.process_pid`, `process_started_at`, `orphan_check`; `actions.expected_ports_json`.
+- Chỉ quét process/port khi có màn hình đang xem (subscribe qua WebSocket, 3s/lần).
+- Kill process không do portal quản lý: chỉ từ màn Ports, có xác nhận riêng.
+- Git: dùng `git` CLI (≥2.25), argv + `--`, `GIT_TERMINAL_PROMPT=0`; thao tác phá huỷ trả `428`
+  kèm danh sách thứ sẽ mất, client gửi lại với `confirm: true`; force push dùng
+  `--force-with-lease=<branch>:<sha>`.
 
 ## Phase 3 đã làm gì (chi tiết: `specs/003-*/quickstart.md` mục "Validation results")
 
@@ -85,6 +102,8 @@ sau: tạo nhánh mới từ nhánh Phase 3 (hoặc từ `main` nếu người d
 ## Bước tiếp theo
 
 1. Người dùng quyết định merge nhánh `003-execution-terminal-engine` vào `main`.
-2. Phase 4 (Process Manager, Port Manager, Git — xem `prompt.md` mục 8): chạy speckit-specify →
-   plan → tasks, chờ duyệt rồi mới code. `PortHost` trong host abstraction vẫn là stub.
-3. Cập nhật lại file này sau khi xong.
+2. Người dùng duyệt spec/plan/tasks Phase 4 (và có thể chạy lệnh đo PowerShell trong
+   `specs/004-*/quickstart.md`).
+3. Thực hiện `specs/004-process-port-git/tasks.md`: T002–T004 (cổng chặn) trước, rồi US1 → US2 →
+   US3; Git (US4–US6) độc lập, làm song song được.
+4. Cập nhật lại file này sau khi xong.
