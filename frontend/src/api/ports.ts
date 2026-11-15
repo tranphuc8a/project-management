@@ -1,4 +1,5 @@
-import type { ProcessOwner } from "./processes";
+import { ApiError, asJson, jsonRequest } from "./http";
+import type { ProcessOwner, ProcessTarget } from "./processes";
 
 export interface PortSocket {
   family: 4 | 6;
@@ -32,4 +33,46 @@ export interface PortEntry {
   expectedBy: PortExpectation[];
   /** For ports on a loopback or wildcard address. */
   url: string | null;
+}
+
+export interface PortCheck {
+  port: number;
+  free: boolean;
+  entry: PortEntry | null;
+  suggestions: number[];
+}
+
+/** The body of a `409 port-conflict` from starting an action (FR-017). */
+export interface PortConflictReport {
+  error: string;
+  conflicts: Array<{ port: number; entry: PortEntry }>;
+  suggestions: Record<string, number[]>;
+}
+
+export async function checkPort(port: number): Promise<PortCheck> {
+  return asJson(await fetch(`/api/ports/${port}`));
+}
+
+/**
+ * Stops the process holding `port`. A process the portal did not start is only
+ * terminated with `authorizeUnmanaged` — the developer's explicit go-ahead.
+ */
+export async function terminatePortHolder(
+  port: number,
+  holder: ProcessTarget,
+  authorizeUnmanaged = false,
+): Promise<{ terminated: number }> {
+  return asJson(
+    await fetch(
+      `/api/ports/${port}/terminate`,
+      jsonRequest("POST", { pid: holder.pid, startedAt: holder.startedAt, confirm: true, authorizeUnmanaged }),
+    ),
+  );
+}
+
+export function portConflictOf(error: unknown): PortConflictReport | null {
+  if (error instanceof ApiError && error.status === 409 && error.body.code === "port-conflict") {
+    return error.body as unknown as PortConflictReport;
+  }
+  return null;
 }

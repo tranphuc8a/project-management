@@ -9,6 +9,8 @@ import {
 } from "../../api/processes";
 import { restartExecution } from "../../api/executions";
 import { ApiError } from "../../api/http";
+import { portConflictOf, type PortConflictReport } from "../../api/ports";
+import { PortConflictDialog } from "../ports/PortConflictDialog";
 import { useMonitor, useMonitorSubscription } from "../../state/monitor";
 import { Badge } from "../../design-system/badge";
 import { Button } from "../../design-system/button";
@@ -32,6 +34,7 @@ export function ProcessesScreen() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [intent, setIntent] = useState<Intent | null>(null);
   const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
+  const [portConflict, setPortConflict] = useState<{ report: PortConflictReport; startAnyway: () => void } | null>(null);
   const [, setTick] = useState(0);
 
   // Uptimes tick between snapshots.
@@ -53,11 +56,11 @@ export function ProcessesScreen() {
     });
   }
 
-  async function carryOut({ kind, process }: Intent) {
+  async function carryOut({ kind, process }: Intent, ignorePortConflicts = false) {
     setNotice(null);
     try {
       if (kind === "restart" && process.owner.kind === "execution") {
-        await restartExecution(process.owner.executionId);
+        await restartExecution(process.owner.executionId, { ignorePortConflicts });
         setNotice({ tone: "success", text: `Restarted "${process.owner.actionName}".` });
       } else {
         const { terminated } = await stopProcess(process, kind === "kill");
@@ -67,6 +70,12 @@ export function ProcessesScreen() {
         });
       }
     } catch (err) {
+      const report = portConflictOf(err);
+      if (report) {
+        // The old run is stopped by now; only the new one is waiting on the port.
+        setPortConflict({ report, startAnyway: () => carryOut({ kind, process }, true) });
+        return;
+      }
       const message = err instanceof ApiError && err.body.code === "process-gone" ? "That process had already exited." : (err as Error).message;
       setNotice({ tone: "danger", text: message });
     }
@@ -128,6 +137,11 @@ export function ProcessesScreen() {
         danger={intent?.kind !== "restart"}
         onConfirm={() => intent && carryOut(intent)}
         onOpenChange={(open) => !open && setIntent(null)}
+      />
+      <PortConflictDialog
+        report={portConflict?.report ?? null}
+        onStartAnyway={() => portConflict?.startAnyway()}
+        onClose={() => setPortConflict(null)}
       />
     </div>
   );

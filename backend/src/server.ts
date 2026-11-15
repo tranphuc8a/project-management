@@ -27,6 +27,8 @@ import { ProcessControl } from "./processes/control.js";
 import { MonitorSampler } from "./processes/sampler.js";
 import { registerProcessRoutes } from "./processes/routes.js";
 import { registerMonitorHandlers } from "./monitor/ws-handlers.js";
+import { PortService } from "./ports/ports.js";
+import { registerPortRoutes } from "./ports/routes.js";
 
 const DEFAULT_PORT = 4317;
 
@@ -74,8 +76,10 @@ export async function buildServer(options: { port: number; extraOrigins?: string
     projects: projectRepository,
   });
   const processControl = new ProcessControl({ processes, processHost: host.process, engine, terminals });
+  const ports = new PortService({ portHost: host.ports, processes, actions: actionRepository });
   const sampler = new MonitorSampler({
     processes,
+    ports: (view) => ports.entries(view),
     send: (connectionId, event) => hub.sendTo(connectionId, event),
     log: (message, error) => app.log.error({ err: error }, message),
   });
@@ -98,8 +102,12 @@ export async function buildServer(options: { port: number; extraOrigins?: string
   registerEnvironmentRoutes(app, environmentRepository, projectRepository);
   registerTerminalProfileRoutes(app, terminalProfileRepository, host);
   registerActionRoutes(app, actionRepository, projectRepository, executionRepository);
-  registerExecutionRoutes(app, engine, executionRepository);
+  registerExecutionRoutes(app, engine, executionRepository, async (actionId) => {
+    const action = actionRepository.find(actionId);
+    return action ? ports.conflicts(action.expectedPorts) : null;
+  });
   registerProcessRoutes(app, processes, processControl);
+  registerPortRoutes(app, ports, host.ports, processControl);
 
   app.addHook("onClose", async () => {
     sampler.stop();

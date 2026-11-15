@@ -11,6 +11,8 @@ import {
 } from "../../api/actions";
 import { cancelExecution, isActive, rerunExecution, type Execution } from "../../api/executions";
 import { ApiError } from "../../api/http";
+import { portConflictOf, type PortConflictReport } from "../../api/ports";
+import { PortConflictDialog } from "../ports/PortConflictDialog";
 import { useExecutions } from "../../state/executions";
 import { Button } from "../../design-system/button";
 import { ConfirmDialog } from "../../design-system/confirm-dialog";
@@ -46,6 +48,7 @@ export function ActionsPanel({ projectId }: { projectId: number }) {
   const [confirmRun, setConfirmRun] = useState<Action | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Action | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [portConflict, setPortConflict] = useState<{ report: PortConflictReport; startAnyway: () => void } | null>(null);
   const live = useExecutions((s) => s.executions);
 
   async function refresh() {
@@ -77,24 +80,28 @@ export function ActionsPanel({ projectId }: { projectId: number }) {
     }
   }
 
-  async function run(action: Action) {
+  async function run(action: Action, ignorePortConflicts = false) {
     setNotice(null);
     try {
-      const { executionId } = await triggerAction(action.id);
+      const { executionId } = await triggerAction(action.id, { ignorePortConflicts });
       setSelectedActionId(action.id);
       setSelectedExecutionId(executionId);
     } catch (error) {
-      showStartError(error);
+      const report = portConflictOf(error);
+      if (report) setPortConflict({ report, startAnyway: () => run(action, true) });
+      else showStartError(error);
     }
   }
 
-  async function rerun(executionId: number) {
+  async function rerun(executionId: number, ignorePortConflicts = false) {
     setNotice(null);
     try {
-      const result = await rerunExecution(executionId);
+      const result = await rerunExecution(executionId, { ignorePortConflicts });
       setSelectedExecutionId(result.executionId);
     } catch (error) {
-      showStartError(error);
+      const report = portConflictOf(error);
+      if (report) setPortConflict({ report, startAnyway: () => rerun(executionId, true) });
+      else showStartError(error);
     }
   }
 
@@ -295,6 +302,11 @@ export function ActionsPanel({ projectId }: { projectId: number }) {
         danger
         onConfirm={() => confirmDelete && remove(confirmDelete)}
         onOpenChange={(open) => !open && setConfirmDelete(null)}
+      />
+      <PortConflictDialog
+        report={portConflict?.report ?? null}
+        onStartAnyway={() => portConflict?.startAnyway()}
+        onClose={() => setPortConflict(null)}
       />
     </section>
   );

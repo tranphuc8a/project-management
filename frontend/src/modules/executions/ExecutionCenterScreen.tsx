@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { clsx } from "clsx";
 import { cancelExecution, isActive, listRecentExecutions, rerunExecution, type ExecutionSummary } from "../../api/executions";
 import { ApiError } from "../../api/http";
+import { portConflictOf, type PortConflictReport } from "../../api/ports";
 import { useExecutions } from "../../state/executions";
+import { PortConflictDialog } from "../ports/PortConflictDialog";
 import { Button } from "../../design-system/button";
 import { ConfirmDialog } from "../../design-system/confirm-dialog";
 import { ExecutionStateBadge, formatDuration } from "./ExecutionStateBadge";
@@ -47,21 +49,27 @@ export function ExecutionCenterScreen() {
 
   const selected = rows.find((r) => r.id === selectedId);
   const [confirmRerun, setConfirmRerun] = useState<ExecutionSummary | null>(null);
+  const [portConflict, setPortConflict] = useState<{ report: PortConflictReport; startAnyway: () => void } | null>(null);
 
-  async function act(action: () => Promise<unknown>) {
+  async function act(action: () => Promise<unknown>, startAnyway?: () => void) {
     setNotice(null);
     try {
       await action();
     } catch (err) {
-      setNotice(err instanceof ApiError ? err.message : (err as Error).message);
+      const report = portConflictOf(err);
+      if (report && startAnyway) setPortConflict({ report, startAnyway });
+      else setNotice(err instanceof ApiError ? err.message : (err as Error).message);
     }
   }
 
-  function rerun(executionId: number) {
-    void act(async () => {
-      const { executionId: next } = await rerunExecution(executionId);
-      setSelectedId(next);
-    });
+  function rerun(executionId: number, ignorePortConflicts = false) {
+    void act(
+      async () => {
+        const { executionId: next } = await rerunExecution(executionId, { ignorePortConflicts });
+        setSelectedId(next);
+      },
+      () => rerun(executionId, true),
+    );
   }
 
   if (error) return <p className="text-status-danger">Could not load executions: {error}</p>;
@@ -120,6 +128,11 @@ export function ExecutionCenterScreen() {
         confirmLabel="Run"
         onConfirm={() => confirmRerun && rerun(confirmRerun.id)}
         onOpenChange={(open) => !open && setConfirmRerun(null)}
+      />
+      <PortConflictDialog
+        report={portConflict?.report ?? null}
+        onStartAnyway={() => portConflict?.startAnyway()}
+        onClose={() => setPortConflict(null)}
       />
     </div>
   );

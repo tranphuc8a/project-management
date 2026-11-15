@@ -65,11 +65,17 @@ export async function cancelExecution(id: number): Promise<{ cancelled: boolean 
   return asJson(await fetch(`/api/executions/${id}/cancel`, jsonRequest("POST")));
 }
 
-export async function rerunExecution(id: number): Promise<{ executionId: number; state: string }> {
-  return asJson(await fetch(`/api/executions/${id}/rerun`, jsonRequest("POST")));
+export async function rerunExecution(
+  id: number,
+  options: { ignorePortConflicts?: boolean } = {},
+): Promise<{ executionId: number; state: string }> {
+  return asJson(await fetch(`/api/executions/${id}/rerun`, jsonRequest("POST", options)));
 }
 
 /** Stops the run if it is still going, then runs the action again. */
-export async function restartExecution(id: number): Promise<{ executionId: number; state: string }> {
-  return asJson(await fetch(`/api/executions/${id}/restart`, jsonRequest("POST", { confirm: true })));
+export async function restartExecution(
+  id: number,
+  options: { ignorePortConflicts?: boolean } = {},
+): Promise<{ executionId: number; state: string }> {
+  return asJson(await fetch(`/api/executions/${id}/restart`, jsonRequest("POST", { confirm: true, ...options })));
 }

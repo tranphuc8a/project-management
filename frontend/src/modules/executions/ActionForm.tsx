@@ -33,6 +33,7 @@ const EMPTY: ActionInput = {
   retryCount: 0,
   retryDelayMs: 0,
   requiresConfirmation: false,
+  expectedPorts: [],
 };
 
 // Arguments are one per line, never a single shell string (FR-024): an argument
@@ -68,6 +69,7 @@ export function ActionForm({ open, projectId, action, siblings, onOpenChange, on
   const [overridesText, setOverridesText] = useState("");
   const [timeoutSeconds, setTimeoutSeconds] = useState("");
   const [exitCodesText, setExitCodesText] = useState("0");
+  const [portsText, setPortsText] = useState("");
   const [profiles, setProfiles] = useState<EnvironmentProfile[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,6 +82,7 @@ export function ActionForm({ open, projectId, action, siblings, onOpenChange, on
     setOverridesText(overridesToText(source.envOverrides));
     setTimeoutSeconds(source.timeoutMs ? String(source.timeoutMs / 1000) : "");
     setExitCodesText(source.successExitCodes.join(", "));
+    setPortsText((source.expectedPorts ?? []).join(", "));
     setError(null);
     listProfiles(projectId)
       .then(setProfiles)
@@ -114,6 +117,15 @@ export function ActionForm({ open, projectId, action, siblings, onOpenChange, on
       setError("Timeout must be a positive number of seconds, or empty for none");
       return;
     }
+    const ports = portsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map(Number);
+    if (ports.some((p) => !Number.isInteger(p) || p < 1 || p > 65_535) || new Set(ports).size !== ports.length) {
+      setError("Expected ports must be distinct port numbers (1–65535), separated by commas");
+      return;
+    }
 
     setBusy(true);
     setError(null);
@@ -124,6 +136,7 @@ export function ActionForm({ open, projectId, action, siblings, onOpenChange, on
         envOverrides: textToOverrides(overridesText),
         timeoutMs: seconds === null ? null : Math.round(seconds * 1000),
         successExitCodes: exitCodes,
+        expectedPorts: ports,
       });
       onOpenChange(false);
     } catch (err) {
@@ -240,6 +253,16 @@ export function ActionForm({ open, projectId, action, siblings, onOpenChange, on
           <label>
             Success exit codes
             <Input value={exitCodesText} onChange={(e) => setExitCodesText(e.target.value)} className={field} />
+          </label>
+          <label>
+            Expected ports
+            <Input
+              value={portsText}
+              onChange={(e) => setPortsText(e.target.value)}
+              placeholder="e.g. 3000, 5173"
+              title="Checked before the action starts; if one is taken you are warned and offered free ports"
+              className={`${field} font-mono`}
+            />
           </label>
           <div className="grid grid-cols-2 gap-2">
             <label>

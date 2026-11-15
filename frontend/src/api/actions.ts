@@ -40,6 +40,8 @@ export interface Action {
   retryCount: number;
   retryDelayMs: number;
   requiresConfirmation: boolean;
+  /** Checked before the action starts; a taken port is reported instead of starting. */
+  expectedPorts: number[];
   latestExecution: Execution | null;
 }
 
@@ -62,6 +64,9 @@ export async function deleteAction(id: number): Promise<void> {
   if (!res.ok) await asJson(res);
 }
 
-export async function triggerAction(id: number): Promise<{ executionId: number; state: string }> {
-  return asJson(await fetch(`/api/actions/${id}/trigger`, jsonRequest("POST", {})));
+export async function triggerAction(
+  id: number,
+  options: { ignorePortConflicts?: boolean } = {},
+): Promise<{ executionId: number; state: string }> {
+  return asJson(await fetch(`/api/actions/${id}/trigger`, jsonRequest("POST", options)));
 }

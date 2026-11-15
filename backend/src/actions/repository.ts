@@ -22,9 +22,22 @@ export interface Action {
   retryCount: number;
   retryDelayMs: number;
   requiresConfirmation: boolean;
+  /** Ports the action's process is expected to listen on — checked before it starts (FR-017). */
+  expectedPorts: number[];
 }
 
 export type ActionInput = Omit<Action, "id" | "projectId">;
+
+/** One action's claim on a port, for associating ports with projects (FR-018). */
+export interface PortExpectation {
+  port: number;
+  actionId: number;
+  actionName: string;
+  projectId: number;
+  projectName: string;
+}
+
+export const MAX_EXPECTED_PORTS = 20;
 
 export class NotFoundError extends Error {}
 export class DuplicateNameError extends Error {}
@@ -49,6 +62,7 @@ interface Row {
   retry_count: number;
   retry_delay_ms: number;
   requires_confirmation: number;
+  expected_ports_json: string;
 }
 
 const DEFAULTS: Omit<ActionInput, "name" | "category" | "command"> = {
@@ -65,6 +79,7 @@ const DEFAULTS: Omit<ActionInput, "name" | "category" | "command"> = {
   retryCount: 0,
   retryDelayMs: 0,
   requiresConfirmation: false,
+  expectedPorts: [],
 };
 
 export class ActionRepository {
@@ -88,6 +103,26 @@ export class ActionRepository {
     return row ? hydrate(row) : null;
   }
 
+  /** Every port any action expects, with the action and project it belongs to. */
+  listPortExpectations(): PortExpectation[] {
+    const rows = this.db
+      .prepare(
+        `SELECT a.id, a.name, a.expected_ports_json, p.id AS project_id, p.name AS project_name
+         FROM actions a JOIN projects p ON p.id = a.project_id
+         WHERE a.expected_ports_json != '[]'`,
+      )
+      .all() as Array<{ id: number; name: string; expected_ports_json: string; project_id: number; project_name: string }>;
+    return rows.flatMap((row) =>
+      (JSON.parse(row.expected_ports_json) as number[]).map((port) => ({
+        port,
+        actionId: row.id,
+        actionName: row.name,
+        projectId: row.project_id,
+        projectName: row.project_name,
+      })),
+    );
+  }
+
   create(projectId: number, input: Partial<ActionInput>): Action {
     const merged = { ...DEFAULTS, ...input } as ActionInput;
     validate(merged);
@@ -100,12 +135,12 @@ export class ActionRepository {
           project_id, name, description, category, command, arguments_json, working_directory,
           environment_profile_id, env_overrides_json, timeout_ms, allow_concurrent,
           pre_action_ids_json, post_action_ids_json, success_exit_codes_json, retry_count,
-          retry_delay_ms, requires_confirmation, created_at, updated_at
+          retry_delay_ms, requires_confirmation, expected_ports_json, created_at, updated_at
         ) VALUES (
           @projectId, @name, @description, @category, @command, @argumentsJson, @workingDirectory,
           @environmentProfileId, @envOverridesJson, @timeoutMs, @allowConcurrent,
           @preActionIdsJson, @postActionIdsJson, @successExitCodesJson, @retryCount,
-          @retryDelayMs, @requiresConfirmation, @createdAt, @updatedAt
+          @retryDelayMs, @requiresConfirmation, @expectedPortsJson, @createdAt, @updatedAt
         )`,
       )
       .run({ ...toParams(merged), projectId, createdAt: now, updatedAt: now });
@@ -129,7 +164,7 @@ export class ActionRepository {
           pre_action_ids_json = @preActionIdsJson, post_action_ids_json = @postActionIdsJson,
           success_exit_codes_json = @successExitCodesJson, retry_count = @retryCount,
           retry_delay_ms = @retryDelayMs, requires_confirmation = @requiresConfirmation,
-          updated_at = @updatedAt
+          expected_ports_json = @expectedPortsJson, updated_at = @updatedAt
         WHERE id = @id`,
       )
       .run({ ...toParams(merged), updatedAt: new Date().toISOString(), id });
@@ -190,6 +225,15 @@ function validate(input: ActionInput): void {
   if (!Number.isInteger(input.retryDelayMs) || input.retryDelayMs < 0) {
     throw new ValidationError("retryDelayMs must be a non-negative integer");
   }
+  const ports = input.expectedPorts;
+  if (
+    !Array.isArray(ports) ||
+    ports.length > MAX_EXPECTED_PORTS ||
+    !ports.every((p) => Number.isInteger(p) && p >= 1 && p <= 65_535) ||
+    new Set(ports).size !== ports.length
+  ) {
+    throw new ValidationError(`expectedPorts must be up to ${MAX_EXPECTED_PORTS} distinct port numbers (1–65535)`);
+  }
 }
 
 function toParams(input: ActionInput) {
@@ -210,6 +254,7 @@ function toParams(input: ActionInput) {
     retryCount: input.retryCount,
     retryDelayMs: input.retryDelayMs,
     requiresConfirmation: input.requiresConfirmation ? 1 : 0,
+    expectedPortsJson: JSON.stringify(input.expectedPorts),
   };
 }
 
@@ -233,5 +278,6 @@ function hydrate(row: Row): Action {
     retryCount: row.retry_count,
     retryDelayMs: row.retry_delay_ms,
     requiresConfirmation: Boolean(row.requires_confirmation),
+    expectedPorts: JSON.parse(row.expected_ports_json),
   };
 }

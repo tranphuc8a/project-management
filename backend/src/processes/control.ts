@@ -56,11 +56,26 @@ export class ProcessControl {
     }
     if (node.status === "running" && node.role === "terminal-shell" && node.owner.kind === "terminal") {
       this.deps.terminals.terminate(node.owner.sessionId);
-      await this.terminate(subtree.slice(1), options.force);
+      await this.terminate(subtree.slice(1).map((n) => n.info.pid), options.force);
       return { terminated: subtree.length };
     }
-    await this.terminate(subtree, options.force);
+    await this.terminate(subtree.map((n) => n.info.pid), options.force);
     return { terminated: subtree.length };
+  }
+
+  /**
+   * A process the portal did not start — only from the port view, after the
+   * developer explicitly authorized it by name (FR-020). Exactly that process:
+   * the authorization never extends to processes nobody named.
+   */
+  async terminateUnmanaged(target: ProcessTarget): Promise<{ terminated: number }> {
+    const view = await this.deps.processes.inspect();
+    if (view.managed.has(identityKey(target))) return this.stop(target, { force: false });
+    if (!view.snapshot.some((p) => p.pid === target.pid && p.startedAt === target.startedAt)) {
+      throw new ProcessGoneError();
+    }
+    await this.terminate([target.pid], false);
+    return { terminated: 1 };
   }
 
   /** Throws ProcessGoneError / NotManagedError unless the target is alive and the portal's. */
@@ -72,12 +87,9 @@ export class ProcessControl {
     throw alive ? new NotManagedError() : new ProcessGoneError();
   }
 
-  private async terminate(nodes: ManagedNode[], force: boolean): Promise<void> {
-    if (nodes.length === 0) return;
-    const remaining = await this.deps.processHost.terminateProcesses(
-      nodes.map((n) => n.info.pid),
-      { force },
-    );
+  private async terminate(pids: number[], force: boolean): Promise<void> {
+    if (pids.length === 0) return;
+    const remaining = await this.deps.processHost.terminateProcesses(pids, { force });
     if (remaining.length > 0) throw new TerminateFailedError(remaining);
   }
 }
