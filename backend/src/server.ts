@@ -102,6 +102,7 @@ export async function buildServer(options: { port: number; extraOrigins?: string
   registerWebSocketGateway(app, hub);
   registerTerminalHandlers(hub, terminals);
   registerMonitorHandlers(hub, sampler);
+  hub.onConnect(() => processes.warmUp());
   registerProjectRoutes(app, projectRepository, (projectId) => executionRepository.hasActiveForProject(projectId));
   registerEnvironmentRoutes(app, environmentRepository, projectRepository);
   registerTerminalProfileRoutes(app, terminalProfileRepository, host);

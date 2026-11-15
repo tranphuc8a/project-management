@@ -76,8 +76,28 @@ export class CimSession {
   private queue: Promise<unknown> = Promise.resolve();
   private nextId = 1;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private holds = 0;
 
   constructor(private readonly options: CimSessionOptions) {}
+
+  /**
+   * Keeps the session ready while something may need a snapshot at short notice
+   * — a process the portal is running might be cancelled any moment, and its
+   * children are found through a snapshot. Starts the session (with one look,
+   * which is what takes seconds) if it is not running. Returns the release.
+   */
+  hold(): () => void {
+    this.holds++;
+    this.clearIdle();
+    if (!this.child) void this.snapshot().catch(() => {});
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.holds--;
+      if (this.holds === 0 && !this.pending) this.scheduleIdle();
+    };
+  }
 
   /** PID of the PowerShell session while it runs — for tests and diagnostics. */
   get sessionPid(): number | undefined {
@@ -116,7 +136,7 @@ export class CimSession {
       child.stdin.write(requestLine(id) + "\n");
     }).finally(() => {
       if (this.child) setReferenced(this.child, false);
-      this.scheduleIdle();
+      if (this.holds === 0) this.scheduleIdle();
     });
   }
 
@@ -190,7 +210,8 @@ export class CimSession {
 
   private scheduleIdle(): void {
     this.clearIdle();
-    this.idleTimer = setTimeout(() => this.dispose(), this.options.idleMs ?? 30_000);
+    // Starting again costs seconds, so a quiet session is kept for a while (it uses no CPU while idle).
+    this.idleTimer = setTimeout(() => this.dispose(), this.options.idleMs ?? 5 * 60_000);
     this.idleTimer.unref();
   }
 

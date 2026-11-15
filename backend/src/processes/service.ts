@@ -41,10 +41,34 @@ export interface ProcessView {
 export class ProcessService {
   /** Owners of processes seen in earlier snapshots, kept while those processes live. */
   private lineage = new Map<string, ProcessOwner>();
+  private lastLook = 0;
+  private looking = false;
 
   constructor(private readonly deps: ProcessServiceDependencies) {}
 
+  /**
+   * One look in the background — when someone opens the portal — so the first
+   * process view does not wait for the OS's process information to start up
+   * (several seconds on Windows). A single look, never repeated on its own.
+   */
+  warmUp(): void {
+    if (this.looking || Date.now() - this.lastLook < 60_000) return;
+    void this.inspect().catch(() => {
+      // The view itself reports problems when someone opens it.
+    });
+  }
+
   async inspect(): Promise<ProcessView> {
+    this.looking = true;
+    try {
+      return await this.look();
+    } finally {
+      this.looking = false;
+      this.lastLook = Date.now();
+    }
+  }
+
+  private async look(): Promise<ProcessView> {
     const takenAt = Date.now();
     const snapshot = await this.deps.processHost.snapshot();
     const { trees, settled } = buildManagedTrees(

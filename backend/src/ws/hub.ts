@@ -30,6 +30,7 @@ type MessageHandler = (connectionId: string, message: ClientMessage) => void;
 export class WsHub {
   private readonly connections = new Map<string, HubSocket>();
   private readonly handlers = new Map<string, MessageHandler>();
+  private readonly connectListeners: Array<(connectionId: string) => void> = [];
   private readonly disconnectListeners: Array<(connectionId: string) => void> = [];
 
   constructor(private readonly log: (message: string, error?: unknown) => void = () => {}) {}
@@ -37,6 +38,7 @@ export class WsHub {
   attach(socket: HubSocket): string {
     const connectionId = randomUUID();
     this.connections.set(connectionId, socket);
+    for (const listener of this.connectListeners) listener(connectionId);
 
     socket.on("message", (raw) => this.dispatch(connectionId, raw));
     socket.on("close", () => {
@@ -64,6 +66,10 @@ export class WsHub {
 
   registerHandler(type: string, handler: MessageHandler): void {
     this.handlers.set(type, handler);
+  }
+
+  onConnect(listener: (connectionId: string) => void): void {
+    this.connectListeners.push(listener);
   }
 
   onDisconnect(listener: (connectionId: string) => void): void {

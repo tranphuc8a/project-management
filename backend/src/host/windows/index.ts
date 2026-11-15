@@ -206,7 +206,12 @@ const processHost: ProcessHost = {
     const pid = child.pid;
     if (pid !== undefined) {
       spawnedAt.set(pid, before);
-      child.once("close", () => spawnedAt.delete(pid));
+      // Cancelling it must not wait seconds for process information to start up.
+      const release = cim.hold();
+      child.once("close", () => {
+        spawnedAt.delete(pid);
+        release();
+      });
     }
     return toProcessHandle(child);
   },
