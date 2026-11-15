@@ -29,6 +29,9 @@ import { registerProcessRoutes } from "./processes/routes.js";
 import { registerMonitorHandlers } from "./monitor/ws-handlers.js";
 import { PortService } from "./ports/ports.js";
 import { registerPortRoutes } from "./ports/routes.js";
+import { GitRunner } from "./git/runner.js";
+import { GitService } from "./git/service.js";
+import { registerGitRoutes } from "./git/routes.js";
 
 const DEFAULT_PORT = 4317;
 
@@ -77,6 +80,7 @@ export async function buildServer(options: { port: number; extraOrigins?: string
   });
   const processControl = new ProcessControl({ processes, processHost: host.process, engine, terminals });
   const ports = new PortService({ portHost: host.ports, processes, actions: actionRepository });
+  const git = new GitService(new GitRunner(host.process), projectRepository, (event) => hub.broadcast(event));
   const sampler = new MonitorSampler({
     processes,
     ports: (view) => ports.entries(view),
@@ -108,6 +112,7 @@ export async function buildServer(options: { port: number; extraOrigins?: string
   });
   registerProcessRoutes(app, processes, processControl);
   registerPortRoutes(app, ports, host.ports, processControl);
+  registerGitRoutes(app, git);
 
   app.addHook("onClose", async () => {
     sampler.stop();
