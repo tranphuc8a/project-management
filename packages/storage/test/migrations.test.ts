@@ -1,0 +1,57 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, describe, expect, it } from 'vitest';
+import { applyMigrations, openDatabase } from '../src/database';
+
+const temporaryDirectories: string[] = [];
+
+afterEach(() => {
+  for (const directory of temporaryDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+describe('SQLite migrations', () => {
+  it('creates the application data directory and applies each migration once', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'dwp-storage-'));
+    temporaryDirectories.push(directory);
+    const databasePath = join(directory, 'nested', 'app.db');
+
+    const database = openDatabase(databasePath);
+
+    expect(database.prepare('SELECT key FROM app_settings').all()).toEqual([]);
+    expect(database.prepare('SELECT name FROM schema_migrations').all()).toEqual([
+      { name: '0001-initial-schema.sql' },
+    ]);
+    database.close();
+
+    const reopened = openDatabase(databasePath);
+    expect(reopened.prepare('SELECT name FROM schema_migrations').all()).toHaveLength(1);
+    reopened.close();
+  });
+
+  it('rolls back a failed migration without recording it as applied', () => {
+    const database = new DatabaseSync(':memory:');
+
+    expect(() =>
+      applyMigrations(database, [
+        {
+          name: '0001-valid.sql',
+          sql: 'CREATE TABLE valid_probe (id INTEGER PRIMARY KEY);',
+        },
+        {
+          name: '0002-invalid.sql',
+          sql: 'CREATE TABLE rolled_back_probe (id INTEGER PRIMARY KEY); INSERT INTO missing_table VALUES (1);',
+        },
+      ]),
+    ).toThrow();
+
+    expect(database.prepare('SELECT name FROM schema_migrations').all()).toEqual([
+      { name: '0001-valid.sql' },
+    ]);
+    expect(() => database.prepare('SELECT * FROM rolled_back_probe').all()).toThrow();
+    database.close();
+  });
+});

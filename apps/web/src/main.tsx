@@ -1,0 +1,53 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import 'antd/dist/reset.css';
+import { ThemeProvider } from './design-system/ThemeProvider';
+import {
+  dwpCssVars,
+  resolvedMode,
+  type Density,
+  type ThemePreference,
+} from './design-system/theme';
+import './design-system/global.css';
+import App from './App';
+
+function prepareThemeBeforeFirstPaint(): void {
+  let preference: ThemePreference = 'system';
+  let density: Density = 'compact';
+  try {
+    const saved = window.localStorage.getItem('dwp.ui.theme');
+    if (saved === 'dark' || saved === 'light' || saved === 'system') preference = saved;
+    density = window.localStorage.getItem('dwp.ui.density') === 'comfortable'
+      ? 'comfortable'
+      : 'compact';
+  } catch {
+    // Continue with operating-system appearance and compact density.
+  }
+  const mode = resolvedMode(
+    preference,
+    window.matchMedia('(prefers-color-scheme: dark)').matches,
+  );
+  document.documentElement.lang = 'vi';
+  document.documentElement.dataset.theme = mode;
+  document.documentElement.dataset.density = density;
+  for (const [name, value] of Object.entries(dwpCssVars(mode, density))) {
+    if (typeof value === 'string') document.documentElement.style.setProperty(name, value);
+  }
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (themeColor) themeColor.content = document.documentElement.style.getPropertyValue('--dwp-meta-theme-color');
+}
+
+prepareThemeBeforeFirstPaint();
+
+const mountNode = document.getElementById('root');
+if (!mountNode) {
+  throw new Error('Missing #root mount element');
+}
+
+createRoot(mountNode).render(
+  <React.StrictMode>
+    <ThemeProvider>
+      <App />
+    </ThemeProvider>
+  </React.StrictMode>,
+);
