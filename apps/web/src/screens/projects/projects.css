@@ -1,0 +1,238 @@
+.dwp-projects-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-projects-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-projects-toolbar-spacer {
+  flex: 1 1 auto;
+}
+
+.dwp-projects-search {
+  flex: 1 1 240px;
+  max-width: 360px;
+  min-width: 160px;
+}
+
+.dwp-projects-select {
+  min-width: 140px;
+}
+
+.dwp-projects-select-narrow {
+  min-width: 110px;
+}
+
+.dwp-project-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-4);
+  min-width: 0;
+}
+
+.dwp-project-group-title.ant-typography {
+  margin: 0 0 var(--dwp-space-2);
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-project-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dwp-project-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-project-name.ant-btn {
+  height: auto;
+  padding: 0;
+  font-weight: 600;
+}
+
+.dwp-project-path.ant-typography {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-project-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-project-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-project-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-project-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+  min-width: 0;
+}
+
+.dwp-project-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-project-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+/* Import and detail screens */
+.dwp-project-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-2);
+  align-items: flex-start;
+}
+
+.dwp-project-form-row .ant-input {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.dwp-project-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  padding: var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+  min-width: 0;
+}
+
+.dwp-project-panel + .dwp-project-panel {
+  margin-top: var(--dwp-space-3);
+}
+
+.dwp-project-output {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--dwp-space-2) var(--dwp-space-3);
+  overflow: auto;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+  color: var(--dwp-text);
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dwp-project-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--dwp-space-3);
+}
+
+@media (max-width: 768px) {
+  .dwp-projects-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .dwp-projects-select {
+    flex: 1 1 140px;
+  }
+}
+
+.dwp-import-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  margin: 0;
+  padding: var(--dwp-space-2) var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  min-width: 0;
+}
+
+.dwp-import-fieldset legend {
+  padding: 0 var(--dwp-space-1);
+  font-size: var(--dwp-font-size-body);
+  font-weight: 600;
+}
+
+.dwp-import-fieldset code {
+  overflow-wrap: anywhere;
+}
+
+.dwp-import-warnings {
+  margin: 0;
+  padding-left: var(--dwp-space-4);
+}
+
+.dwp-import-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-project-section-title.ant-typography {
+  margin: 0;
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-project-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-project-action-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-projects-select .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}

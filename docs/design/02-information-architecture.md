@@ -56,7 +56,7 @@ Thứ tự theo tần suất dùng (từ nghiên cứu persona P1). Sidebar spec
 ```
 
 ### 2.1 Sidebar (antd `Layout.Sider` + `Menu` inline)
-- Rộng 208px (expanded) / 48px (collapsed, chỉ icon + Tooltip). `Ctrl+B` toggle. `<1024px` mặc định collapsed; `<768px` thành Drawer overlay.
+- Rộng 208px (expanded) / 48px (collapsed, chỉ icon + Tooltip). `Ctrl+B` toggle. `≤1024px` mặc định collapsed; `≤768px` thành Drawer overlay.
 - Item cao 32px; active: nền `colorPrimaryBg` + thanh trái 2px `colorPrimary`; badge số: Executions (đang chạy), Ports (conflict, màu error), Processes (orphan, màu warning).
 - Keyboard: `↑↓` di chuyển, `Enter` mở; phím chuyển nhanh `g` rồi chữ (chuỗi kiểu GitHub): `g o` Overview, `g p` Projects, `g w` Workspaces, `g e` Executions, `g t` Terminals, `g r` Repositories, `g n` Environments, `g s` Settings. (Đề xuất; gán lại được.)
 

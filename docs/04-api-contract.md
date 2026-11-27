@@ -13,9 +13,10 @@ Mã chính: `VALIDATION_FAILED`(400) `UNAUTHORIZED`(401) `FORBIDDEN_PATH`(403) `
 | Nhóm | Endpoint |
 |---|---|
 | System | `GET /system/health` · `GET /system/info` (OS, shells, tools) · `GET /system/metrics` · `GET/PUT /settings` |
-| Projects | `GET/POST /projects` · `GET/PATCH/DELETE /projects/:id` · `POST /projects/detect {path}` (gợi ý) · `POST /projects/import {path, accept[]}` · `POST /projects/:id/favorite` · `GET/POST /projects/:id/modules` |
-| Actions | `GET/POST /projects/:id/actions` · `PATCH/DELETE /actions/:id` · `POST /actions/:id/run {envOverrides?, profileId?}` · `POST /actions/:id/duplicate` |
-| Executions | `GET /executions?project&state&from&to` · `GET /executions/:id` · `POST /executions/:id/cancel` · `POST /executions/:id/rerun` · `GET /executions/:id/output?stream&afterSeq` · `GET /executions/:id/log` (download) · `POST /executions` (ad-hoc) · `GET /executions/queue` |
+| Projects | `GET/POST /projects` · `GET/PATCH/DELETE /projects/:id` · `POST /projects/detect {path}` (gợi ý) · `POST /projects/import {path, accept[]}` · `POST /projects/:id/favorite|pin|archive` · `GET/POST/PATCH/DELETE /projects/:id/modules` · `GET /projects/:id/actions` |
+|  | _Ghi chú:_ mỗi phần tử của `GET /projects` kèm `actions: [{id, category, name}]` (không có executable/args/cwd) để màn Projects hiển thị Build/Run/Stop một chạm; chi tiết action lấy qua `GET /projects/:id/actions`. Execution/Actions chi tiết: xem `docs/14-executions-contract.md` (US2). |
+| Actions | `GET/POST /projects/:projectId/actions` · `PATCH/DELETE /actions/:id` · `POST /actions/:id/run {mode?, groupKey?}` → 202 `ExecutionDto` (409 nếu action đang queued/running). `workingDirectory` phải nằm trong project (403 `PATH_NOT_ALLOWED`, kể cả symlink); `ProjectActionDto` có `timeoutMs`, `maxAttempts`. _(Chưa làm: `duplicate`, `envOverrides/profileId`.)_ |
+| Executions | `GET /executions?projectId&actionId&state&limit&offset` (`{data,nextCursor}`, mới nhất trước) · `GET /executions/queue` (`{queued,running}`) · `GET /executions/:id` (`ExecutionDetailDto`: `attempts`, `environment` đã che secret, không còn `output`) · `GET /executions/:id/output?afterSeq&stream&limit` (`{entries,truncated,lastSeq}`) · `GET /executions/:id/log` (tải `text/plain`) · `POST /executions/:id/cancel` (→ detail) · `POST /executions/:id/rerun` → 202, `rerunOf` = id gốc (409 nếu chưa kết thúc). _(Chưa làm: `POST /executions` ad-hoc, lọc `from/to`.)_ |
 | Terminals | `GET/POST /terminals` (profileId, cwd, cols, rows) · `PATCH /terminals/:id` (rename) · `DELETE /terminals/:id` · `POST /terminals/:id/resize` · `GET/POST/PATCH/DELETE /terminal-profiles` · `GET /terminal-profiles/detect` |
 | Processes | `GET /processes` · `GET /processes/:pid/tree` · `POST /processes/:pid/stop|kill|restart` (`acknowledgeUnmanaged`) · `GET /processes/orphans` |
 | Ports | `GET /ports` · `GET /ports/check?port=` · `GET /ports/suggest?from=` · `POST /ports/:port/release` (managed only) · `GET/POST/DELETE /port-bindings` |
@@ -35,7 +36,7 @@ Envelope: `{ "v":1, "seq":123, "ts":1732..., "topic":"execution:01H..", "type":"
 Client → server: `subscribe {topics[]}` · `unsubscribe` · `resume {topic, afterSeq}` · `terminal.input {id, data}` · `terminal.resize {id, cols, rows}` · `ping`.
 
 Server → client events:
-- `execution.state {id, state, exitCode?, attempt}` · `execution.output {id, stream:'stdout'|'stderr', chunk(base64|utf8), seq}` (batch ≤50ms)
+- Topic `execution:<id>`: `execution.state {execution: ExecutionDto}` · `execution.output {executionId, entries: [{seq, at, stream, text}]}` (batch ≤50ms). Topic `executions`: `executions.changed {id, projectId, state}` (client refetch list/queue). Chi tiết: `docs/14-executions-contract.md`.
 - `terminal.output {id, data}` · `terminal.exit {id, code}` · `terminal.snapshot {id, scrollback}`
 - `process.update {pid,...}` · `port.update {...}` · `metrics {cpu,mem,disk,procs,ports}`
 - `workflow.node {runId, nodeId, state}` · `workflow.run {runId, state}`

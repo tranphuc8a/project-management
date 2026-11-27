@@ -1,16 +1,27 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildServer } from '../../src/server';
 import type { FastifyInstance } from 'fastify';
 
 describe('local session security', () => {
   let server: FastifyInstance;
+  let dataDirectory: string;
 
   beforeEach(async () => {
-    server = await buildServer({ port: 7800, webPort: 5180, devUiPorts: [] });
+    dataDirectory = await mkdtemp(join(tmpdir(), 'dwp-server-security-'));
+    server = await buildServer({
+      port: 7800,
+      webPort: 5180,
+      devUiPorts: [],
+      dataDirectory,
+    });
   });
 
   afterEach(async () => {
     await server.close();
+    await rm(dataDirectory, { recursive: true, force: true });
   });
 
   it('creates a strict HttpOnly cookie from a trusted loopback origin', async () => {
@@ -95,6 +106,10 @@ describe('local session security', () => {
       },
     });
 
-    expect(authorizedRequest.statusCode).toBe(404);
+    expect(authorizedRequest.statusCode).toBe(200);
+    expect(authorizedRequest.json()).toMatchObject({
+      data: [],
+      nextCursor: null,
+    });
   });
 });

@@ -65,8 +65,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   const [reducedMotion, setReducedMotion] = useState(readReducedMotion);
   const [systemDark, setSystemDark] = useState(
     () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches,
+      typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches,
   );
   const mode = resolvedMode(preference, systemDark);
 
@@ -110,10 +109,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
     }
   }, [density, mode, preference, reducedMotion]);
 
-  const variables = useMemo(
-    () => dwpCssVars(mode, density),
-    [density, mode],
-  );
+  const variables = useMemo(() => dwpCssVars(mode, density), [density, mode]);
   useEffect(() => {
     const root = document.documentElement;
     for (const [name, value] of Object.entries(variables)) {

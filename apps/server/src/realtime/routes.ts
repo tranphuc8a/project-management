@@ -1,10 +1,11 @@
 import { RealtimeClientMessageSchema } from '@dwp/contracts';
 import type { FastifyInstance } from 'fastify';
 
-function isAllowedTopic(topic: string): boolean {
+export function isAllowedTopic(topic: string): boolean {
   return (
     topic === 'system' ||
     topic === 'notifications' ||
+    topic === 'executions' ||
     /^(execution|terminal|workflow):[a-zA-Z0-9._-]+$/.test(topic)
   );
 }

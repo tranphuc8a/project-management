@@ -10,13 +10,18 @@ export type EmptyStateProps = {
 
 export function EmptyState({ title, description, action, compact = false }: EmptyStateProps) {
   return (
-    <div className={compact ? 'dwp-state-panel dwp-state-panel-compact' : 'dwp-state-panel'} role="status">
+    <div
+      className={compact ? 'dwp-state-panel dwp-state-panel-compact' : 'dwp-state-panel'}
+      role="status"
+    >
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
         description={
           <div className="dwp-state-copy">
             <Typography.Text strong>{title}</Typography.Text>
-            {description ? <Typography.Paragraph type="secondary">{description}</Typography.Paragraph> : null}
+            {description ? (
+              <Typography.Paragraph type="secondary">{description}</Typography.Paragraph>
+            ) : null}
             {action ? <div className="dwp-state-action">{action}</div> : null}
           </div>
         }
@@ -51,11 +56,13 @@ export function ErrorState({
           {code ? <code className="dwp-error-code">{code}</code> : null}
         </>
       }
-      extra={onRetry ? (
-        <button className="dwp-text-action" type="button" onClick={onRetry}>
-          {retryLabel}
-        </button>
-      ) : undefined}
+      extra={
+        onRetry ? (
+          <button className="dwp-text-action" type="button" onClick={onRetry}>
+            {retryLabel}
+          </button>
+        ) : undefined
+      }
       role="alert"
     />
   );
@@ -85,9 +92,13 @@ export function InlineError({
       showIcon
       message={title}
       description={description}
-      action={onRetry ? (
-        <button className="dwp-text-action" type="button" onClick={onRetry}>Thử lại</button>
-      ) : undefined}
+      action={
+        onRetry ? (
+          <button className="dwp-text-action" type="button" onClick={onRetry}>
+            Thử lại
+          </button>
+        ) : undefined
+      }
       role="alert"
     />
   );

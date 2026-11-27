@@ -282,7 +282,7 @@
   }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 768px) {
   .dwp-topbar {
     gap: var(--dwp-space-2);
     padding-inline: var(--dwp-space-2);

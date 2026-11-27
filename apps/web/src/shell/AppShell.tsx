@@ -58,8 +58,8 @@ function useResponsiveShell() {
   }, []);
 
   return {
-    mobile: width < 768,
-    narrow: width < 1024,
+    mobile: width <= 768,
+    narrow: width <= 1024,
   };
 }
 

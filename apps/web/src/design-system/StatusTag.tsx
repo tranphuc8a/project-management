@@ -54,7 +54,14 @@ export function StatusTag<K extends StatusKind>({
   const { mode, reducedMotion } = useDwpTheme();
   const collection = statusTokens[mode][kind] as Record<
     string,
-    { color: string; label: string; icon?: keyof typeof icons; spin?: boolean; pulse?: boolean; strike?: boolean }
+    {
+      color: string;
+      label: string;
+      icon?: keyof typeof icons;
+      spin?: boolean;
+      pulse?: boolean;
+      strike?: boolean;
+    }
   >;
   const config = (collection[state] ?? collection.Unknown)!;
   const resolvedLabel = label ?? config.label;
@@ -64,13 +71,23 @@ export function StatusTag<K extends StatusKind>({
     '--dwp-status-color': config.color,
     '--dwp-status-tint': statusTint(mode, config.color),
   } as CSSProperties;
-  const labelText = typeof resolvedLabel === 'string' ? resolvedLabel : `Trạng thái ${String(state)}`;
+  const labelText =
+    typeof resolvedLabel === 'string' ? resolvedLabel : `Trạng thái ${String(state)}`;
 
   if (variant === 'icon') {
     return (
       <Tooltip title={`${labelText}${detail ? ` · ${detail}` : ''}`}>
-        <span className={`dwp-status-icon${shouldPulse ? ' is-pulsing' : ''}`} style={style} role="img" aria-label={`Trạng thái: ${labelText}`}>
-          {Icon ? <Icon spin={Boolean(config.spin && !reducedMotion)} aria-hidden="true" /> : <span className="dwp-status-dot" />}
+        <span
+          className={`dwp-status-icon${shouldPulse ? ' is-pulsing' : ''}`}
+          style={style}
+          role="img"
+          aria-label={`Trạng thái: ${labelText}`}
+        >
+          {Icon ? (
+            <Icon spin={Boolean(config.spin && !reducedMotion)} aria-hidden="true" />
+          ) : (
+            <span className="dwp-status-dot" />
+          )}
         </span>
       </Tooltip>
     );
@@ -95,9 +112,11 @@ export function StatusTag<K extends StatusKind>({
       className={`dwp-status dwp-status-tag dwp-status-${size}${shouldPulse ? ' is-pulsing' : ''}${config.strike ? ' is-struck' : ''}`}
       style={style}
       icon={
-        Icon
-          ? <Icon spin={Boolean(config.spin && !reducedMotion)} aria-hidden="true" />
-          : <span className="dwp-status-dot" aria-hidden="true" />
+        Icon ? (
+          <Icon spin={Boolean(config.spin && !reducedMotion)} aria-hidden="true" />
+        ) : (
+          <span className="dwp-status-dot" aria-hidden="true" />
+        )
       }
       aria-label={`Trạng thái: ${labelText}${detail ? `, ${detail}` : ''}`}
     >

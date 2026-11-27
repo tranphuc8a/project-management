@@ -4,12 +4,19 @@
 
 **Báo cáo lịch sử 2026-11-22:** Phase 0, UX-0, Phase 1 (Wave 1 + UX-1), Phase 2 backend, Phase 2 web (Wave 2b) và WP-F được ghi là hoàn tất; UX gate PASS có điều kiện. Phase 3 được ghi là bước kế tiếp.
 
-## Foundation — T001–T012 hoàn tất; T013 chờ UX-owner gate
+## Foundation — T001–T013 hoàn tất; UX gate PASS
 - Workspace npm/TypeScript, contracts, SQLite migration runner, host boundaries, Fastify localhost security/session, realtime hub và React/Ant Design 6 shell đã được tạo.
-- `npm test`: 3 file / 9 test pass. `npm run typecheck`, `npm run lint`, `npm run build`: pass. Build cảnh báo chunk JS `849.92 kB` minified (`269.87 kB` gzip).
-- `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`: 5/5 pass. Dark/light × 1280/1024/768/390 không tràn ngang; axe WCAG 2.0 A/AA, 2.1 A/AA, 2.2 AA: **0 violations ở mọi mức** cho 8 tổ hợp và gallery. Kiểm tra palette, `g p`, bottom panel, đổi theme, mobile navigation; không có console error.
-- Sáu ảnh shell bắt buộc lưu tại `docs/ux-reviews/assets/t013/`; báo cáo và điểm rubric sẽ được ghi tại `docs/ux-reviews/t013-foundation.md`. **Chưa đánh dấu T013 done cho tới khi ui-ux-owner kết luận.**
+- `npm test`: 3 file / 9 test pass. `npm run typecheck`, `npm run lint`, `npm run build`: pass. Build cảnh báo initial JS chunk `822.77 kB` minified (`262.09 kB` gzip); gallery lazy chunk `30.11 kB` (`10.46 kB` gzip).
+- `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`: 6/6 pass trên production preview Ubuntu/Chrome với `VITE_DS=1`. Dark/light × 1280/1024/768/390 không tràn ngang; axe WCAG 2.0 A/AA, 2.1 A/AA, 2.2 AA: **0 violations** cho 8 trạng thái shell, gallery và confirmation dialog. Cold-load FCP trung vị 564 ms (5 context mới).
+- 6 ảnh shell và 1 ảnh gallery được lưu tại `docs/ux-reviews/assets/t013/`; review/evidence và rubric score nằm trong `docs/ux-reviews/t013-foundation.md`. `ui-ux-owner` re-review: **PASS**, cả 8 tiêu chí ≥4/5; T013 đã được đánh dấu hoàn tất. Bundle ban đầu vẫn là debt cần theo dõi.
 - `node:sqlite` hiện phát `ExperimentalWarning` trên Node `22.22.1`; đây là trạng thái runtime đã biết.
+
+## US1 — Projects (T014–T022) hoàn tất; UX gate PASS (2026-11-27)
+- Backend T014–T018 (detect/import/CRUD/modules/actions/run/stop, execution trong bộ nhớ) + web T019–T021: màn `/projects` (bảng ≥769px, thẻ ≤768px; tìm/lọc/sắp xếp/nhóm client-side tối đa 200 project; yêu thích/ghim/lưu trữ; Build/Run/Stop một chạm), `/projects/import` (phát hiện chỉ đọc, không tick sẵn, duplicate/conflict/unknown có lối đi, tạo thủ công không action), `/projects/:id` (modules, actions, output, Stop, xóa record có xác nhận và bị chặn khi đang chạy).
+- `GET /projects` trả thêm `actions:[{id,category,name}]`. API client tự `POST /session` đúng một lần khi gặp 401 rồi thử lại một lần.
+- Kiểm chứng: typecheck/eslint/prettier sạch; vitest 47/47; Playwright (Chrome Ubuntu) 26 test gồm hành trình thật SC-001 (5 thao tác) và ma trận axe/overflow. Chi tiết: `docs/ux-reviews/projects.md`.
+- **Playwright config** giờ chạy API+Vite cô lập (cổng 7806/5186, data dir tạm `DWP_E2E_DATA_DIR`); dùng `DWP_PORT`/`DWP_WEB_PORT` để đổi. Chrome ghi 1 dòng console cho 401 bootstrap — test lọc dòng này.
+- **Còn nợ:** backlog UX-7 trong `projects.md`; polling execution tải cả output mỗi giây (xử lý ở US2); execution mất khi backend restart; chưa kiểm Windows; initial bundle vẫn lớn (màn Projects đã lazy).
 
 ## Cách chạy trên Ubuntu
 - `npm install` — cài workspaces; yêu cầu Node.js `>=22`.
@@ -39,6 +46,7 @@ Docs: `docs/01…10`, `docs/design/*`, `docs/ux-reviews/uxl-prototypes.md` (UX g
 Node/TS modular monolith · Fastify+ws · node:sqlite · @lydell/node-pty · React+Vite+Ant Design 6 · npm workspaces · Git qua CLI · log ra file · process sống sau backend restart (re-adopt). Agent `ui-ux-owner` (`.claude/agents/`) sở hữu design system + UX gate (rubric `docs/08`).
 
 ## Việc tiếp theo
+0. **US2 (T023+):** engine thực thi, lịch sử, output realtime.
 1. **Wave 2b (web Phase 2):** Project Explorer/Detail, Action Config, Environment Manager, Settings (terminal/UI profile, editors) nối API thật; `ui-ux-owner` làm blueprint + gate.
 2. **Phase 3:** engine thực thi + terminal thật (ProcessRunner → FSM → scheduler → WS output; PTY session).
 3. Đồng bộ theme/density với server (`AppSettings`); thêm mã `FORBIDDEN_ORIGIN`; hub cần "retire topic".

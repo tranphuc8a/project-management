@@ -155,9 +155,9 @@ select {
   }
 }
 
-[data-motion="reduced"] *,
-[data-motion="reduced"] *::before,
-[data-motion="reduced"] *::after {
+[data-motion='reduced'] *,
+[data-motion='reduced'] *::before,
+[data-motion='reduced'] *::after {
   animation: none !important;
   scroll-behavior: auto !important;
   transition: none !important;

@@ -6,10 +6,7 @@ export { KeyHint, VisuallyHidden, type KeyHintProps } from './KeyHint';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { EmptyState, ErrorState, InlineError, LoadingState } from './StatePanel';
 export { StatusTag, type StatusTagProps } from './StatusTag';
-export {
-  ThemeProvider,
-  useDwpTheme,
-} from './ThemeProvider';
+export { ThemeProvider, useDwpTheme } from './ThemeProvider';
 export {
   buildTheme,
   dwpCssVars,

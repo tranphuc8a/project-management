@@ -4,7 +4,10 @@ import { StatusTag } from './StatusTag';
 
 export type ConnectionState = 'connected' | 'reconnecting' | 'resyncing' | 'offline';
 
-const copy: Record<ConnectionState, { label: string; detail: string; kind: 'service' | 'process'; state: string }> = {
+const copy: Record<
+  ConnectionState,
+  { label: string; detail: string; kind: 'service' | 'process'; state: string }
+> = {
   connected: {
     label: 'Đã kết nối',
     detail: 'Kết nối hoạt động.',
@@ -31,19 +34,17 @@ const copy: Record<ConnectionState, { label: string; detail: string; kind: 'serv
   },
 };
 
-export function ConnectionIndicator({
-  state,
-  label,
-}: {
-  state: ConnectionState;
-  label?: string;
-}) {
+export function ConnectionIndicator({ state, label }: { state: ConnectionState; label?: string }) {
   const { reducedMotion } = useDwpTheme();
   const stateCopy = copy[state];
 
   return (
     <Tooltip title={stateCopy.detail}>
-      <span className="dwp-connection-indicator" aria-live="polite" aria-label={`${label ?? 'Kết nối'}: ${stateCopy.label}`}>
+      <span
+        className="dwp-connection-indicator"
+        aria-live="polite"
+        aria-label={`${label ?? 'Kết nối'}: ${stateCopy.label}`}
+      >
         <StatusTag
           kind={stateCopy.kind}
           state={stateCopy.state}

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@dwp/contracts": "*",
+    "@dwp/core": "*",
     "@dwp/modules": "*",
     "@fastify/cookie": "^11.0.2",
     "@fastify/websocket": "^11.3.7",

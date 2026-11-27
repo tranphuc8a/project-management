@@ -31,7 +31,7 @@
 - [x] T010 Implement local session creation, Host/Origin validation, request IDs, typed error responses, and default `127.0.0.1` binding in `apps/server/src/auth/session.ts`, `apps/server/src/plugins/security.ts`, and `apps/server/src/config.ts`.
 - [x] T011 [P] Write realtime tests for per-topic sequence numbers, resume/replay, gap detection, and snapshot fallback in `apps/server/test/realtime/hub.test.ts`.
 - [x] T012 Implement the WebSocket hub, topic authorization, sequence/resume behavior, health endpoint, and backend boot identity in `apps/server/src/realtime/hub.ts`, `apps/server/src/routes/health.ts`, and `apps/server/src/main.ts`.
-- [ ] T013 Implement the React/Vite app shell and Ant Design 6 token-based design system under `apps/web/src/shell/` and `apps/web/src/design-system/`; meet `docs/08-ux-governance.md` and obtain the `ui-ux-owner` gate before marking this task done.
+- [x] T013 Implement the React/Vite app shell and Ant Design 6 token-based design system under `apps/web/src/shell/` and `apps/web/src/design-system/`; meet `docs/08-ux-governance.md` and obtain the `ui-ux-owner` gate before marking this task done.
 
 **Checkpoint**: Root quality scripts run; shared contracts compile; database migration/rollback tests pass; host operations are behind adapters; local access controls and realtime recovery are tested; the UX-approved shell starts on Ubuntu.
 
@@ -41,15 +41,15 @@
 
 **Independent Test**: Import a supported temporary project, review detector suggestions, run an accepted action, inspect state/output, stop it, and verify deleting the portal record leaves the directory intact.
 
-- [ ] T014 [P] [US1] Write project detection tests for supported manifests, conflicting/unknown stacks, duplicate paths, and suggest-only behavior in `packages/core/test/projects/detect.test.ts`.
-- [ ] T015 [P] [US1] Write project/module/action repository tests for CRUD, archive/favorite/pin, search/filter/grouping, and preserving project files on record deletion in `packages/storage/test/projects/repository.test.ts`; write a real-process basic action run/stop test in `packages/modules/test/projects/run-stop.test.ts`.
-- [ ] T016 [US1] Implement bounded-depth project detection and non-destructive import suggestions in `packages/core/src/projects/detect.ts` and `packages/modules/src/projects/detector.ts`.
-- [ ] T017 [US1] Implement project/module/action persistence plus a minimal real local run/stop lifecycle using executable-plus-args and managed process-tree cleanup; deleting a record must not delete project files, in `packages/modules/src/projects/service.ts`, `packages/storage/src/repositories/projects.ts`, `packages/modules/src/executions/basic-runner.ts`, and `packages/host/src/process/runner.ts`.
-- [ ] T018 [US1] Implement project CRUD, list/search/filter/sort, detection/import, module, and basic action run/stop APIs per `specs/001-developer-workspace-portal/contracts/api.md` in `apps/server/src/routes/projects.ts`, `apps/server/src/routes/detect.ts`, and `apps/server/src/routes/actions.ts`.
-- [ ] T019 [US1] Implement project listing, grouping, search/filter/sort, favorite/pin/archive controls, and one-action Build/Run/Stop controls from the project listing in `apps/web/src/screens/projects/` and `apps/web/src/api/projects.ts`; verify SC-002 allows at most three actions from other primary screens.
-- [ ] T020 [US1] Implement detector review/import, action selection, and project detail run/stop flows with loading/empty/error states in `apps/web/src/screens/projects/import/` and `apps/web/src/screens/projects/detail/`.
-- [ ] T021 [US1] Add a real-server Playwright journey for detect → review → import → successful run → stop → delete-record-with-files-preserved; assert SC-001 completes in <60 seconds and ≤8 deliberate interactions, and SC-002 uses ≤1 action from the listing and ≤3 from other primary screens, in `apps/web/e2e/projects.spec.ts`.
-- [ ] T022 [US1] Record verified project-management behavior, Ubuntu results, and remaining platform limitations in `docs/STATUS.md`.
+- [x] T014 [P] [US1] Write project detection tests for supported manifests, conflicting/unknown stacks, duplicate paths, and suggest-only behavior in `packages/core/test/projects/detect.test.ts`.
+- [x] T015 [P] [US1] Write project/module/action repository tests for CRUD, archive/favorite/pin, search/filter/grouping, and preserving project files on record deletion in `packages/storage/test/projects/repository.test.ts`; write a real-process basic action run/stop test in `packages/modules/test/projects/run-stop.test.ts`.
+- [x] T016 [US1] Implement bounded-depth project detection and non-destructive import suggestions in `packages/core/src/projects/detect.ts` and `packages/modules/src/projects/detector.ts`.
+- [x] T017 [US1] Implement project/module/action persistence plus a minimal real local run/stop lifecycle using executable-plus-args and managed process-tree cleanup; deleting a record must not delete project files, in `packages/modules/src/projects/service.ts`, `packages/storage/src/repositories/projects.ts`, `packages/modules/src/executions/basic-runner.ts`, and `packages/host/src/process/runner.ts`.
+- [x] T018 [US1] Implement project CRUD, list/search/filter/sort, detection/import, module, and basic action run/stop APIs per `specs/001-developer-workspace-portal/contracts/api.md` in `apps/server/src/routes/projects.ts`, `apps/server/src/routes/detect.ts`, and `apps/server/src/routes/actions.ts`.
+- [x] T019 [US1] Implement project listing, grouping, search/filter/sort, favorite/pin/archive controls, and one-action Build/Run/Stop controls from the project listing in `apps/web/src/screens/projects/` and `apps/web/src/api/projects.ts`; verify SC-002 allows at most three actions from other primary screens.
+- [x] T020 [US1] Implement detector review/import, action selection, and project detail run/stop flows with loading/empty/error states in `apps/web/src/screens/projects/import/` and `apps/web/src/screens/projects/detail/`.
+- [x] T021 [US1] Add a real-server Playwright journey for detect → review → import → successful run → stop → delete-record-with-files-preserved; assert SC-001 completes in <60 seconds and ≤8 deliberate interactions, and SC-002 uses ≤1 action from the listing and ≤3 from other primary screens, in `apps/web/e2e/projects.spec.ts`.
+- [x] T022 [US1] Record verified project-management behavior, Ubuntu results, and remaining platform limitations in `docs/STATUS.md`.
 
 ## Phase 4: User Story 2 — Configure and track command executions (Priority: P1)
 

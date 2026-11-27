@@ -24,11 +24,13 @@ describe('SQLite migrations', () => {
     expect(database.prepare('SELECT key FROM app_settings').all()).toEqual([]);
     expect(database.prepare('SELECT name FROM schema_migrations').all()).toEqual([
       { name: '0001-initial-schema.sql' },
+      { name: '0002-projects.sql' },
+      { name: '0003-executions.sql' },
     ]);
     database.close();
 
     const reopened = openDatabase(databasePath);
-    expect(reopened.prepare('SELECT name FROM schema_migrations').all()).toHaveLength(1);
+    expect(reopened.prepare('SELECT name FROM schema_migrations').all()).toHaveLength(3);
     reopened.close();
   });
 

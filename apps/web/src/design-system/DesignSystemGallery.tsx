@@ -2,12 +2,14 @@ import {
   Alert,
   Button,
   Divider,
+  Modal,
   Segmented,
   Space,
   Tag,
   Typography,
   theme as antdTheme,
 } from 'antd';
+import { useState } from 'react';
 import { useDwpTheme } from './ThemeProvider';
 import { EmptyState, ErrorState, LoadingState } from './StatePanel';
 import { KeyHint } from './KeyHint';
@@ -15,6 +17,8 @@ import { StatusTag } from './StatusTag';
 import { componentSpecs } from './component-specs';
 
 export function DesignSystemGallery() {
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const [recoveryAvailable, setRecoveryAvailable] = useState(false);
   const { mode, preference, density, reducedMotion, setPreference, setDensity, setReducedMotion } =
     useDwpTheme();
   const { token } = antdTheme.useToken();
@@ -175,6 +179,46 @@ export function DesignSystemGallery() {
             Tab để kiểm tra focus ring
           </span>
         </div>
+      </section>
+
+      <section className="dwp-gallery-section" aria-labelledby="gallery-recovery-heading">
+        <Typography.Title level={2} id="gallery-recovery-heading">
+          Prevention và recovery
+        </Typography.Title>
+        <Typography.Text type="secondary">
+          Ví dụ tương tác này chỉ minh họa confirm và undo; không thay đổi dữ liệu.
+        </Typography.Text>
+        <div className="dwp-gallery-actions">
+          <Button danger onClick={() => setConfirmationOpen(true)}>
+            Mô phỏng thao tác cần xác nhận
+          </Button>
+          {recoveryAvailable ? (
+            <Alert
+              type="success"
+              showIcon
+              title="Ví dụ đã xác nhận; có thể hoàn tác trạng thái minh họa."
+              action={
+                <Button size="small" onClick={() => setRecoveryAvailable(false)}>
+                  Hoàn tác
+                </Button>
+              }
+            />
+          ) : null}
+        </div>
+        <Modal
+          title="Xác nhận ví dụ"
+          open={confirmationOpen}
+          okText="Xác nhận"
+          cancelText="Hủy"
+          cancelButtonProps={{ autoFocus: true }}
+          onCancel={() => setConfirmationOpen(false)}
+          onOk={() => {
+            setConfirmationOpen(false);
+            setRecoveryAvailable(true);
+          }}
+        >
+          Ví dụ này không thay đổi dữ liệu thật. Hãy kiểm tra hệ quả trước khi xác nhận.
+        </Modal>
       </section>
 
       <section className="dwp-gallery-section" aria-labelledby="gallery-specs-heading">

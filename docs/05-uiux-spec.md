@@ -58,7 +58,7 @@ xterm.js (WebGL renderer, fallback canvas), scrollback mặc định 10k (cấu 
 Mọi list: Skeleton → Empty (CTA rõ) → Error (retry). Hành động bất đồng bộ: nút loading/disabled + toast kết quả. Nguy hiểm (kill, reset --hard, xóa): ConfirmDialog nêu rõ hệ quả.
 
 ## 9. Accessibility & Responsive
-Contrast ≥ 4.5:1, focus ring rõ, điều hướng bàn phím đầy đủ, `aria-*` cho tabs/dialog/menu, tôn trọng `prefers-reduced-motion`. Layout tối ưu ≥1280px; thu gọn sidebar < 1024px; tối thiểu 768px.
+Contrast ≥ 4.5:1, focus ring rõ, điều hướng bàn phím đầy đủ, `aria-*` cho tabs/dialog/menu, tôn trọng `prefers-reduced-motion`. Layout tối ưu ≥1280px; thu gọn sidebar ở ≤1024px; chuyển sidebar thành Drawer ở ≤768px.
 
 ## 10. Quy trình UI QA mỗi màn hình
 Checklist: hierarchy → usability → consistency → loading/empty/error → responsive → a11y → chạy luồng thật bằng Playwright + screenshot, sửa trước khi đóng.

@@ -53,8 +53,7 @@ const palettes = {
     colorPrimaryHover: '#79b3ff',
     colorPrimaryActive: '#3b87e6',
     colorLink: '#4c9aff',
-    boxShadowSecondary:
-      '0 8px 24px rgba(1, 4, 9, 0.6), 0 0 0 1px #2d333b',
+    boxShadowSecondary: '0 8px 24px rgba(1, 4, 9, 0.6), 0 0 0 1px #2d333b',
   },
   light: {
     colorPrimary: '#0969da',
@@ -251,22 +250,23 @@ export function buildTheme(
 ): ThemeConfig {
   const palette = palettes[mode];
   const baseAlgorithm = mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm;
-  const restoreDwpTokens: MappingAlgorithm = (_seedTokens, derivedTokens) => ({
-    ...(derivedTokens ?? {}),
-    ...palette,
-    ...commonTokens,
-    fontSize: density === 'compact' ? 13 : 14,
-    fontSizeSM: density === 'compact' ? 12 : 13,
-    fontSizeLG: density === 'compact' ? 14 : 16,
-    lineHeight: density === 'compact' ? 1.5 : 1.5,
-    controlHeight: density === 'compact' ? 28 : 32,
-    controlHeightSM: density === 'compact' ? 24 : 28,
-    controlHeightLG: density === 'compact' ? 32 : 40,
-    motion: !reducedMotion,
-    motionDurationFast: reducedMotion ? '0s' : commonTokens.motionDurationFast,
-    motionDurationMid: reducedMotion ? '0s' : commonTokens.motionDurationMid,
-    motionDurationSlow: reducedMotion ? '0s' : commonTokens.motionDurationSlow,
-  } as ReturnType<typeof theme.darkAlgorithm>);
+  const restoreDwpTokens: MappingAlgorithm = (_seedTokens, derivedTokens) =>
+    ({
+      ...(derivedTokens ?? {}),
+      ...palette,
+      ...commonTokens,
+      fontSize: density === 'compact' ? 13 : 14,
+      fontSizeSM: density === 'compact' ? 12 : 13,
+      fontSizeLG: density === 'compact' ? 14 : 16,
+      lineHeight: density === 'compact' ? 1.5 : 1.5,
+      controlHeight: density === 'compact' ? 28 : 32,
+      controlHeightSM: density === 'compact' ? 24 : 28,
+      controlHeightLG: density === 'compact' ? 32 : 40,
+      motion: !reducedMotion,
+      motionDurationFast: reducedMotion ? '0s' : commonTokens.motionDurationFast,
+      motionDurationMid: reducedMotion ? '0s' : commonTokens.motionDurationMid,
+      motionDurationSlow: reducedMotion ? '0s' : commonTokens.motionDurationSlow,
+    }) as ReturnType<typeof theme.darkAlgorithm>;
   const algorithms: MappingAlgorithm[] = [baseAlgorithm];
   if (density === 'compact') algorithms.push(theme.compactAlgorithm);
   algorithms.push(restoreDwpTokens);

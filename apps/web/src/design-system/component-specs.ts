@@ -16,7 +16,8 @@ export const componentSpecs: ComponentSpec[] = [
     props: 'pathname, title, description?, children, showPageHeader?',
     states: 'desktop expanded/collapsed; mobile navigation drawer; panel đóng/mở; offline.',
     variants: '1280px expanded; 1024px compact; dưới 768px overlay navigation.',
-    accessibility: 'Skip link; header/nav/main/footer landmarks; menu bàn phím; focus nhìn thấy; trạng thái kết nối live.',
+    accessibility:
+      'Skip link; header/nav/main/footer landmarks; menu bàn phím; focus nhìn thấy; trạng thái kết nối live.',
     gallery: true,
   },
   {
@@ -34,7 +35,8 @@ export const componentSpecs: ComponentSpec[] = [
     props: 'kind, state, label?, detail?, variant?, size?, pulse?',
     states: 'mọi state đã biết; fallback Unknown; reduced-motion.',
     variants: 'tag/dot/icon; sm/md.',
-    accessibility: 'Nhãn không phụ thuộc màu; icon trang trí được ẩn; icon-only có role và tên truy cập.',
+    accessibility:
+      'Nhãn không phụ thuộc màu; icon trang trí được ẩn; icon-only có role và tên truy cập.',
     gallery: true,
   },
   {
@@ -52,7 +54,8 @@ export const componentSpecs: ComponentSpec[] = [
     props: 'open, commands, onClose.',
     states: 'closed, idle, typing, filtered results, empty.',
     variants: 'query thường; lệnh có shortcut.',
-    accessibility: 'Modal giữ/trả focus; combobox/listbox; active descendant; Esc đóng; số kết quả live.',
+    accessibility:
+      'Modal giữ/trả focus; combobox/listbox; active descendant; Esc đóng; số kết quả live.',
     gallery: true,
   },
   {

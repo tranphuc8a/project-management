@@ -1,0 +1,317 @@
+import { useState } from 'react';
+import { ArrowLeftOutlined, BorderOutlined, DeleteOutlined } from '@ant-design/icons';
+import { Alert, App as AntdApp, Button, Descriptions, Modal, Tag, Typography } from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  deleteProjectRecord,
+  getProject,
+  listActions,
+  listModules,
+  projectKeys,
+} from '../../api/projects';
+import { ApiClientError } from '../../api/client';
+import { executionKeys, executionLogUrl, type ActionDto } from '../../api/executions';
+import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import { navigateTo } from '../../shell/navigation';
+import { ActionsPanel } from '../actions/ActionsPanel';
+import { isActiveState, isTerminalState, stateLabel } from '../executions/execution-state';
+import { OutputViewer } from '../executions/OutputViewer';
+import { useExecutionOutput } from '../executions/useExecutionOutput';
+import { useProjectExecution, type ProjectExecutionControls } from './executions';
+import { ExecutionStatus } from './ExecutionStatus';
+import './projects.css';
+
+function ExecutionPanel({
+  controls,
+  actions,
+}: {
+  controls: ProjectExecutionControls;
+  actions: ActionDto[];
+}) {
+  const queryClient = useQueryClient();
+  const trackedAction = actions.find((action) => action.id === controls.tracked?.actionId);
+  const execution = controls.lost ? undefined : controls.execution;
+  const live = isActiveState(execution?.state);
+  const executionId = execution?.id;
+  const { output, loading, error, reload } = useExecutionOutput(executionId, live, () => {
+    if (executionId) {
+      void queryClient.invalidateQueries({ queryKey: executionKeys.state(executionId) });
+    }
+  });
+
+  return (
+    <section className="dwp-project-panel" aria-labelledby="execution-heading">
+      <div className="dwp-project-form-row">
+        <Typography.Title level={3} id="execution-heading" className="dwp-project-section-title">
+          Thực thi
+        </Typography.Title>
+        {execution ? <ExecutionStatus state={execution.state} /> : null}
+        {trackedAction ? (
+          <Typography.Text type="secondary">{trackedAction.name}</Typography.Text>
+        ) : null}
+        {controls.running ? (
+          <Button
+            danger
+            icon={<BorderOutlined aria-hidden="true" />}
+            loading={controls.stopping}
+            onClick={controls.stop}
+          >
+            Stop
+          </Button>
+        ) : null}
+        <span className="dwp-projects-toolbar-spacer" />
+        {execution ? (
+          <Button
+            type="link"
+            onClick={() => navigateTo(`/executions/${encodeURIComponent(execution.id)}`)}
+          >
+            Chi tiết &amp; lịch sử
+          </Button>
+        ) : null}
+      </div>
+      {controls.lost ? (
+        <InlineError
+          title="Không đọc được execution"
+          description="Execution không còn tồn tại hoặc backend không trả lời; xem lịch sử trong màn hình Executions."
+        />
+      ) : null}
+      {execution ? (
+        <>
+          {isTerminalState(execution.state) ? (
+            <Typography.Text type="secondary" role="status">
+              Kết thúc: {stateLabel(execution.state)}
+              {execution.exitCode !== null ? ` · exit code ${execution.exitCode}` : ''}
+              {execution.signal ? ` · tín hiệu ${execution.signal}` : ''}. Log được lưu và xem lại
+              được trong màn hình Executions.
+            </Typography.Text>
+          ) : (
+            <Typography.Text type="secondary" role="status">
+              {execution.state === 'queued'
+                ? 'Đang chờ tới lượt chạy.'
+                : 'Đang chạy; output cập nhật trực tiếp.'}
+            </Typography.Text>
+          )}
+          <OutputViewer
+            output={output}
+            loading={loading}
+            error={error}
+            onRetry={reload}
+            live={live}
+            logUrl={executionLogUrl(execution.id)}
+          />
+        </>
+      ) : controls.lost ? null : (
+        <Typography.Text type="secondary">
+          Chưa có lần chạy nào. Chọn Run ở một action bên trên.
+        </Typography.Text>
+      )}
+    </section>
+  );
+}
+
+function ActionsAndExecution({
+  projectId,
+  workingDirectory,
+  controls,
+  actions,
+}: {
+  projectId: string;
+  workingDirectory: string;
+  controls: ProjectExecutionControls;
+  actions: ActionDto[];
+}) {
+  return (
+    <>
+      <ActionsPanel
+        projectId={projectId}
+        projectWorkingDirectory={workingDirectory}
+        controls={controls}
+        actions={actions}
+      />
+      <ExecutionPanel controls={controls} actions={actions} />
+    </>
+  );
+}
+
+export function ProjectDetailScreen({ projectId }: { projectId: string }) {
+  const queryClient = useQueryClient();
+  const { message } = AntdApp.useApp();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  // Owned here so the delete confirmation can see a running execution.
+  const controls = useProjectExecution(projectId);
+
+  const project = useQuery({
+    queryKey: projectKeys.detail(projectId),
+    queryFn: () => getProject(projectId),
+  });
+  const modules = useQuery({
+    queryKey: projectKeys.modules(projectId),
+    queryFn: () => listModules(projectId),
+    enabled: project.isSuccess,
+  });
+  const actions = useQuery({
+    queryKey: projectKeys.actions(projectId),
+    queryFn: () => listActions(projectId),
+    enabled: project.isSuccess,
+  });
+
+  const remove = useMutation({
+    mutationFn: () => deleteProjectRecord(projectId),
+    onSuccess: async () => {
+      setConfirmOpen(false);
+      await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
+      void message.success('Đã xóa record project. File trong thư mục project vẫn còn nguyên.');
+      navigateTo('/projects');
+    },
+  });
+
+  const back = (
+    <Button
+      type="link"
+      icon={<ArrowLeftOutlined aria-hidden="true" />}
+      onClick={() => navigateTo('/projects')}
+    >
+      Quay lại danh sách
+    </Button>
+  );
+
+  if (project.isPending) return <LoadingState label="Đang tải project" />;
+  if (project.isError) {
+    const missing = project.error instanceof ApiClientError && project.error.status === 404;
+    return (
+      <div className="dwp-projects-screen">
+        {back}
+        {missing ? (
+          <EmptyState
+            title="Không tìm thấy project"
+            description="Project có thể đã bị xóa record."
+          />
+        ) : (
+          <ErrorState
+            title="Không tải được project"
+            description={project.error.message}
+            onRetry={() => void project.refetch()}
+          />
+        )}
+      </div>
+    );
+  }
+
+  const data = project.data;
+  return (
+    <div className="dwp-projects-screen">
+      <div className="dwp-project-form-row">
+        {back}
+        <span className="dwp-projects-toolbar-spacer" />
+        <Button
+          danger
+          icon={<DeleteOutlined aria-hidden="true" />}
+          onClick={() => setConfirmOpen(true)}
+        >
+          Xóa record project
+        </Button>
+      </div>
+
+      <section className="dwp-project-panel" aria-labelledby="project-heading">
+        <Typography.Title level={2} id="project-heading" className="dwp-project-section-title">
+          {data.name}
+        </Typography.Title>
+        <Descriptions
+          size="small"
+          column={{ xs: 1, md: 2 }}
+          items={[
+            { key: 'path', label: 'Đường dẫn', children: <code>{data.path}</code> },
+            {
+              key: 'cwd',
+              label: 'Thư mục làm việc',
+              children: <code>{data.workingDirectory}</code>,
+            },
+            { key: 'language', label: 'Ngôn ngữ', children: data.language ?? '—' },
+            { key: 'framework', label: 'Framework', children: data.framework ?? '—' },
+            { key: 'port', label: 'Cổng mặc định', children: data.defaultPort ?? '—' },
+            {
+              key: 'tags',
+              label: 'Tags',
+              children: data.tags.length ? data.tags.map((tag) => <Tag key={tag}>{tag}</Tag>) : '—',
+            },
+          ]}
+        />
+      </section>
+
+      <section className="dwp-project-panel" aria-labelledby="modules-heading">
+        <Typography.Title level={3} id="modules-heading" className="dwp-project-section-title">
+          Modules ({modules.data?.length ?? 0})
+        </Typography.Title>
+        {modules.isPending ? (
+          <LoadingState label="Đang tải modules" />
+        ) : modules.isError ? (
+          <InlineError
+            title="Không tải được modules"
+            description={modules.error.message}
+            onRetry={() => void modules.refetch()}
+          />
+        ) : modules.data.length === 0 ? (
+          <Typography.Text type="secondary">Project này chưa có module.</Typography.Text>
+        ) : (
+          <ul className="dwp-project-action-list">
+            {modules.data.map((module) => (
+              <li key={module.id} className="dwp-project-action-item">
+                <span>
+                  <strong>{module.name}</strong> <Tag>{module.kind}</Tag> <code>{module.path}</code>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {actions.isPending ? (
+        <LoadingState label="Đang tải actions" />
+      ) : actions.isError ? (
+        <InlineError
+          title="Không tải được actions"
+          description={actions.error.message}
+          onRetry={() => void actions.refetch()}
+        />
+      ) : (
+        <ActionsAndExecution
+          projectId={projectId}
+          workingDirectory={data.workingDirectory}
+          controls={controls}
+          actions={actions.data}
+        />
+      )}
+
+      <Modal
+        open={confirmOpen}
+        title="Xóa record project?"
+        okText="Xóa record"
+        cancelText="Hủy"
+        okButtonProps={{ danger: true, loading: remove.isPending, disabled: controls.running }}
+        onOk={() => remove.mutate()}
+        onCancel={() => {
+          setConfirmOpen(false);
+          remove.reset();
+        }}
+      >
+        <Typography.Paragraph>
+          Record <strong>{data.name}</strong> cùng module và action đã lưu sẽ bị xóa khỏi portal.
+        </Typography.Paragraph>
+        <Typography.Paragraph>
+          Thư mục và file tại <code>{data.path}</code> <strong>không bị xóa</strong>.
+        </Typography.Paragraph>
+        {controls.running ? (
+          <Alert
+            type="warning"
+            showIcon
+            title="Đang có action chạy"
+            description="Hãy Stop action trước khi xóa record; nếu không tiến trình vẫn chạy mà không còn project nào để dừng nó."
+          />
+        ) : null}
+        {remove.isError ? (
+          <InlineError title="Không xóa được record" description={remove.error.message} />
+        ) : null}
+      </Modal>
+    </div>
+  );
+}

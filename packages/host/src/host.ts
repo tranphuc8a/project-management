@@ -15,8 +15,22 @@ export interface ManagedProcessIdentity {
   commandHash: string;
 }
 
+export interface ProcessExitResult {
+  exitCode: number | null;
+  signal: string | null;
+}
+
+export type OutputStream = 'stdout' | 'stderr';
+
+/**
+ * `stream` is always supplied by drivers; it is optional in the type only so that
+ * existing forwarders that call a handler with a single argument keep compiling.
+ */
+export type ProcessOutputHandler = (chunk: string, stream?: OutputStream) => void;
+
 export interface ProcessDriver {
-  start(command: ProcessCommand): Promise<ManagedProcessIdentity>;
+  start(command: ProcessCommand, onOutput?: ProcessOutputHandler): Promise<ManagedProcessIdentity>;
+  waitForExit(identity: ManagedProcessIdentity): Promise<ProcessExitResult>;
   stop(identity: ManagedProcessIdentity, gracePeriodMs: number): Promise<void>;
   inspect(): Promise<readonly ManagedProcessIdentity[]>;
 }

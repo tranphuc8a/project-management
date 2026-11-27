@@ -21,11 +21,9 @@ export type CommandPaletteProps = {
 function matches(command: PaletteCommand, query: string): boolean {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;
-  const haystack = [
-    command.title,
-    command.description ?? '',
-    ...(command.keywords ?? []),
-  ].join(' ').toLocaleLowerCase();
+  const haystack = [command.title, command.description ?? '', ...(command.keywords ?? [])]
+    .join(' ')
+    .toLocaleLowerCase();
   return terms.every((term) => haystack.includes(term));
 }
 
@@ -93,7 +91,9 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
           aria-label="Tìm màn hình hoặc lệnh"
           aria-expanded={open}
           aria-controls="dwp-command-results"
-          aria-activedescendant={results[activeIndex] ? `dwp-command-${results[activeIndex].id}` : undefined}
+          aria-activedescendant={
+            results[activeIndex] ? `dwp-command-${results[activeIndex].id}` : undefined
+          }
         />
         <div className="dwp-command-result-count" aria-live="polite">
           {results.length} kết quả
@@ -121,7 +121,9 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
               >
                 <span className="dwp-command-option-copy">
                   <Typography.Text strong>{command.title}</Typography.Text>
-                  {command.description ? <Typography.Text type="secondary">{command.description}</Typography.Text> : null}
+                  {command.description ? (
+                    <Typography.Text type="secondary">{command.description}</Typography.Text>
+                  ) : null}
                 </span>
                 {command.shortcut ? <KeyHint keys={command.shortcut} /> : null}
               </button>
@@ -135,9 +137,15 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
           />
         )}
         <div className="dwp-command-footer">
-          <span><KeyHint keys={['↑', '↓']} /> chọn</span>
-          <span><KeyHint keys={['Enter']} /> mở</span>
-          <span><KeyHint keys={['Esc']} /> đóng</span>
+          <span>
+            <KeyHint keys={['↑', '↓']} /> chọn
+          </span>
+          <span>
+            <KeyHint keys={['Enter']} /> mở
+          </span>
+          <span>
+            <KeyHint keys={['Esc']} /> đóng
+          </span>
         </div>
       </div>
     </Modal>

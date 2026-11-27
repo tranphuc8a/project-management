@@ -1,0 +1,93 @@
+import type { ApiErrorCode, ApiErrorResponse } from '@dwp/contracts';
+
+const API_BASE = '/api/v1';
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: ApiErrorCode;
+  readonly details: Record<string, unknown> | undefined;
+  readonly requestId: string | undefined;
+
+  constructor(
+    status: number,
+    code: ApiErrorCode,
+    message: string,
+    details?: Record<string, unknown>,
+    requestId?: string,
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+    this.requestId = requestId;
+  }
+}
+
+let sessionBootstrap: Promise<void> | null = null;
+
+/** Creates the local session cookie; concurrent callers share one in-flight request. */
+function bootstrapSession(): Promise<void> {
+  sessionBootstrap ??= fetch(`${API_BASE}/session`, {
+    method: 'POST',
+    credentials: 'same-origin',
+  })
+    .then((response) => {
+      if (!response.ok) {
+        throw new ApiClientError(
+          response.status,
+          'UNAUTHORIZED',
+          'Không thể tạo phiên làm việc cục bộ.',
+        );
+      }
+    })
+    .finally(() => {
+      sessionBootstrap = null;
+    });
+  return sessionBootstrap;
+}
+
+function send(path: string, init: RequestInit): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined && init.body !== null && !headers.has('content-type')) {
+    headers.set('content-type', 'application/json');
+  }
+  return fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'same-origin' });
+}
+
+async function toError(response: Response): Promise<ApiClientError> {
+  try {
+    const body = (await response.json()) as Partial<ApiErrorResponse>;
+    if (body.error) {
+      return new ApiClientError(
+        response.status,
+        body.error.code,
+        body.error.message,
+        body.error.details,
+        body.error.requestId,
+      );
+    }
+  } catch {
+    // fall through to the generic error
+  }
+  return new ApiClientError(
+    response.status,
+    'INTERNAL_ERROR',
+    `Yêu cầu thất bại (HTTP ${response.status}).`,
+  );
+}
+
+/**
+ * Same-origin JSON request. A 401 bootstraps the local session once and retries once;
+ * every other non-2xx status is surfaced as an `ApiClientError`.
+ */
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response = await send(path, init);
+  if (response.status === 401) {
+    await bootstrapSession();
+    response = await send(path, init);
+  }
+  if (!response.ok) throw await toError(response);
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}

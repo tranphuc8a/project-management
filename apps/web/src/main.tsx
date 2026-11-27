@@ -1,4 +1,5 @@
 import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot } from 'react-dom/client';
 import 'antd/dist/reset.css';
 import { ThemeProvider } from './design-system/ThemeProvider';
@@ -17,16 +18,12 @@ function prepareThemeBeforeFirstPaint(): void {
   try {
     const saved = window.localStorage.getItem('dwp.ui.theme');
     if (saved === 'dark' || saved === 'light' || saved === 'system') preference = saved;
-    density = window.localStorage.getItem('dwp.ui.density') === 'comfortable'
-      ? 'comfortable'
-      : 'compact';
+    density =
+      window.localStorage.getItem('dwp.ui.density') === 'comfortable' ? 'comfortable' : 'compact';
   } catch {
     // Continue with operating-system appearance and compact density.
   }
-  const mode = resolvedMode(
-    preference,
-    window.matchMedia('(prefers-color-scheme: dark)').matches,
-  );
+  const mode = resolvedMode(preference, window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.lang = 'vi';
   document.documentElement.dataset.theme = mode;
   document.documentElement.dataset.density = density;
@@ -34,10 +31,16 @@ function prepareThemeBeforeFirstPaint(): void {
     if (typeof value === 'string') document.documentElement.style.setProperty(name, value);
   }
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (themeColor) themeColor.content = document.documentElement.style.getPropertyValue('--dwp-meta-theme-color');
+  if (themeColor)
+    themeColor.content = document.documentElement.style.getPropertyValue('--dwp-meta-theme-color');
 }
 
 prepareThemeBeforeFirstPaint();
+
+// Retries stay off so API failures remain visible to the user instead of being masked.
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+});
 
 const mountNode = document.getElementById('root');
 if (!mountNode) {
@@ -46,8 +49,10 @@ if (!mountNode) {
 
 createRoot(mountNode).render(
   <React.StrictMode>
-    <ThemeProvider>
-      <App />
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>
+    </QueryClientProvider>
   </React.StrictMode>,
 );
