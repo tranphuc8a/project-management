@@ -57,15 +57,15 @@
 
 **Independent Test**: Run two real actions with separate stdout/stderr, verify scheduling and histories, cancel a long-running process tree, and rerun a completed execution.
 
-- [ ] T023 [P] [US2] Write execution state-machine, invalid-transition, command-construction, scheduler concurrency/queue, and environment-snapshot unit tests in `packages/core/test/executions/state-machine.test.ts`, `packages/core/test/executions/command.test.ts`, and `packages/core/test/executions/scheduler.test.ts`.
-- [ ] T024 [P] [US2] Write real-process integration tests for stdout/stderr separation, timeout, cancellation, child-process cleanup, and retained log retrieval in `packages/host/test/process/runner.test.ts`.
-- [ ] T025 [US2] Implement the execution state machine and safe executable-plus-arguments command builder; allow shell use only when explicitly configured in `packages/core/src/executions/state-machine.ts` and `packages/core/src/executions/command.ts`.
-- [ ] T026 [US2] Implement sequential/concurrent scheduling, configurable concurrency limits, duplicate-start protection, timeout, retry-attempt history, and rerun planning in `packages/core/src/executions/scheduler.ts`.
-- [ ] T027 [US2] Extend the US1 basic runner with execution timeouts, separate stdout/stderr channels, duration/exit results, output batching, managed process-tree cancellation integration, and bounded rotating file logs in `packages/host/src/process/runner.ts` and `packages/modules/src/executions/log-store.ts`.
-- [ ] T028 [US2] Implement action/execution CRUD, queue/history/output/cancel/rerun routes and sequenced live-output events per the REST/realtime contracts in `apps/server/src/routes/actions.ts`, `apps/server/src/routes/executions.ts`, and `apps/server/src/realtime/executions.ts`.
-- [ ] T029 [US2] Implement action configuration, queued/running/history views, and a responsive output viewer that preserves channel identity and bounds rendered output in `apps/web/src/screens/actions/`, `apps/web/src/screens/executions/`, and `apps/web/src/api/executions.ts`.
-- [ ] T030 [US2] Add real-server Playwright coverage for action configuration, concurrent/sequential runs, cancellation, output channels, history, and rerun in `apps/web/e2e/executions.spec.ts`.
-- [ ] T031 [US2] Record verified execution behavior, output-retention limits, and Ubuntu results in `docs/STATUS.md`.
+- [x] T023 [P] [US2] Write execution state-machine, invalid-transition, command-construction, scheduler concurrency/queue, and environment-snapshot unit tests in `packages/core/test/executions/state-machine.test.ts`, `packages/core/test/executions/command.test.ts`, and `packages/core/test/executions/scheduler.test.ts`.
+- [x] T024 [P] [US2] Write real-process integration tests for stdout/stderr separation, timeout, cancellation, child-process cleanup, and retained log retrieval in `packages/host/test/process/runner.test.ts`.
+- [x] T025 [US2] Implement the execution state machine and safe executable-plus-arguments command builder; allow shell use only when explicitly configured in `packages/core/src/executions/state-machine.ts` and `packages/core/src/executions/command.ts`.
+- [x] T026 [US2] Implement sequential/concurrent scheduling, configurable concurrency limits, duplicate-start protection, timeout, retry-attempt history, and rerun planning in `packages/core/src/executions/scheduler.ts`.
+- [x] T027 [US2] Extend the US1 basic runner with execution timeouts, separate stdout/stderr channels, duration/exit results, output batching, managed process-tree cancellation integration, and bounded rotating file logs in `packages/host/src/process/runner.ts` and `packages/modules/src/executions/log-store.ts`.
+- [x] T028 [US2] Implement action/execution CRUD, queue/history/output/cancel/rerun routes and sequenced live-output events per the REST/realtime contracts in `apps/server/src/routes/actions.ts`, `apps/server/src/routes/executions.ts`, and `apps/server/src/realtime/executions.ts`.
+- [x] T029 [US2] Implement action configuration, queued/running/history views, and a responsive output viewer that preserves channel identity and bounds rendered output in `apps/web/src/screens/actions/`, `apps/web/src/screens/executions/`, and `apps/web/src/api/executions.ts`.
+- [x] T030 [US2] Add real-server Playwright coverage for action configuration, concurrent/sequential runs, cancellation, output channels, history, and rerun in `apps/web/e2e/executions.spec.ts`.
+- [x] T031 [US2] Record verified execution behavior, output-retention limits, and Ubuntu results in `docs/STATUS.md`.
 
 ## Phase 5: User Story 3 — Work in an interactive terminal (Priority: P1)
 
@@ -86,13 +86,13 @@
 
 **Independent Test**: Start a managed listener, observe it in process and port views, create a conflict, and prove an unmanaged process cannot be stopped without explicit acknowledgement.
 
-- [ ] T038 [P] [US4] Write real-host integration tests for process identity, parent/child trees, adoption/orphan states, port inspection, and confirmation-gated unmanaged termination in `packages/host/test/process/inspector.test.ts` and `packages/host/test/ports/inspector.test.ts`.
-- [ ] T039 [US4] Implement process inspection, managed-identity verification, safe re-adoption, orphan/lost reporting, and explicit acknowledgement for unmanaged termination in `packages/host/src/process/inspector.ts` and `packages/modules/src/processes/service.ts`.
-- [ ] T040 [US4] Implement TCP availability checks, binding associations, conflict detection, and safe alternative suggestions without stopping the port owner in `packages/host/src/ports/inspector.ts` and `packages/modules/src/ports/service.ts`.
-- [ ] T041 [US4] Implement process/port list, detail, check, binding, and confirmation-gated stop APIs in `apps/server/src/routes/processes.ts` and `apps/server/src/routes/ports.ts`.
-- [ ] T042 [US4] Implement process tree and port screens with managed/unmanaged identity, conflict explanation, and explicit consequence confirmation in `apps/web/src/screens/processes/` and `apps/web/src/screens/ports/`.
-- [ ] T043 [US4] Add real-server Playwright tests for a managed listener, occupied-port preflight, suggested alternative, unmanaged-stop acknowledgement, and SC-005 conflict resolution in ≤2 interactions in `apps/web/e2e/processes-ports.spec.ts`.
-- [ ] T044 [US4] Record process identity and port behavior verified on Ubuntu, plus Windows gaps, in `docs/STATUS.md`.
+- [x] T038 [P] [US4] Write real-host integration tests for process identity, parent/child trees, adoption/orphan states, port inspection, and confirmation-gated unmanaged termination in `packages/host/test/process/inspector.test.ts` and `packages/host/test/ports/inspector.test.ts`.
+- [x] T039 [US4] Implement process inspection, managed-identity verification, safe re-adoption, orphan/lost reporting, and explicit acknowledgement for unmanaged termination in `packages/host/src/process/inspector.ts` and `packages/modules/src/processes/service.ts`.
+- [x] T040 [US4] Implement TCP availability checks, binding associations, conflict detection, and safe alternative suggestions without stopping the port owner in `packages/host/src/ports/inspector.ts` and `packages/modules/src/ports/service.ts`.
+- [x] T041 [US4] Implement process/port list, detail, check, binding, and confirmation-gated stop APIs in `apps/server/src/routes/processes.ts` and `apps/server/src/routes/ports.ts`.
+- [x] T042 [US4] Implement process tree and port screens with managed/unmanaged identity, conflict explanation, and explicit consequence confirmation in `apps/web/src/screens/processes/` and `apps/web/src/screens/ports/`.
+- [x] T043 [US4] Add real-server Playwright tests for a managed listener, occupied-port preflight, suggested alternative, unmanaged-stop acknowledgement, and SC-005 conflict resolution in ≤2 interactions in `apps/web/e2e/processes-ports.spec.ts`.
+- [x] T044 [US4] Record process identity and port behavior verified on Ubuntu, plus Windows gaps, in `docs/STATUS.md`.
 
 ## Phase 7: User Story 5 — Manage repositories and environment profiles safely (Priority: P2)
 
@@ -100,13 +100,13 @@
 
 **Independent Test**: Use a temporary Git repository with uncommitted changes and two layered profiles; verify destructive confirmations, resolution precedence, stable execution snapshots, and secret masking.
 
-- [ ] T045 [P] [US5] Write core environment-precedence/cycle/missing-required/secret-mask tests and real temporary-repository Git safety tests in `packages/core/test/environments/resolver.test.ts` and `packages/modules/test/git/safety.test.ts`.
-- [ ] T046 [US5] Implement environment profile inheritance, variable validation, required values, spawn-time immutable snapshots, encrypted secret persistence, and masked history/export in `packages/core/src/environments/resolver.ts`, `packages/modules/src/environments/service.ts`, and `packages/storage/src/repositories/environments.ts`.
-- [ ] T047 [US5] Implement real local Git status/history/diff/branch/remote and documented operations; require confirmation for destructive or history-rewriting commands in `packages/modules/src/git/service.ts` and `packages/host/src/git/cli.ts`.
-- [ ] T048 [US5] Implement environment profile and Git APIs, typed conflict/confirmation errors, and explicit audited secret reveal in `apps/server/src/routes/environments.ts` and `apps/server/src/routes/git.ts`.
-- [ ] T049 [US5] Implement environment profile editing/resolution/history/secret masking and Git status/diff/operation screens with consequence confirmations in `apps/web/src/screens/environments/`, `apps/web/src/screens/git/`, and `apps/web/src/api/environments.ts`.
-- [ ] T050 [US5] Add real-server Playwright coverage for layered values, execution snapshot stability, secret-safe history/export, Git diff, destructive-operation confirmation, and SC-006 stage/commit in ≤4 interactions in `apps/web/e2e/environments-git.spec.ts`.
-- [ ] T051 [US5] Record measured environment and Git safety results, including Ubuntu temporary-repository tests, in `docs/STATUS.md`.
+- [x] T045 [P] [US5] Write core environment-precedence/cycle/missing-required/secret-mask tests and real temporary-repository Git safety tests in `packages/core/test/environments/resolver.test.ts` and `packages/modules/test/git/safety.test.ts`.
+- [x] T046 [US5] Implement environment profile inheritance, variable validation, required values, spawn-time immutable snapshots, encrypted secret persistence, and masked history/export in `packages/core/src/environments/resolver.ts`, `packages/modules/src/environments/service.ts`, and `packages/storage/src/repositories/environments.ts`.
+- [x] T047 [US5] Implement real local Git status/history/diff/branch/remote and documented operations; require confirmation for destructive or history-rewriting commands in `packages/modules/src/git/service.ts` and `packages/host/src/git/cli.ts`.
+- [x] T048 [US5] Implement environment profile and Git APIs, typed conflict/confirmation errors, and explicit audited secret reveal in `apps/server/src/routes/environments.ts` and `apps/server/src/routes/git.ts`.
+- [x] T049 [US5] Implement environment profile editing/resolution/history/secret masking and Git status/diff/operation screens with consequence confirmations in `apps/web/src/screens/environments/`, `apps/web/src/screens/git/`, and `apps/web/src/api/environments.ts`.
+- [x] T050 [US5] Add real-server Playwright coverage for layered values, execution snapshot stability, secret-safe history/export, Git diff, destructive-operation confirmation, and SC-006 stage/commit in ≤4 interactions in `apps/web/e2e/environments-git.spec.ts`.
+- [x] T051 [US5] Record measured environment and Git safety results, including Ubuntu temporary-repository tests, in `docs/STATUS.md`.
 
 ## Phase 8: User Story 6 — Orchestrate related projects (Priority: P2)
 
@@ -114,12 +114,12 @@
 
 **Independent Test**: Create dependent and independent services, force one startup failure, verify visible running/blocked states and reverse-order stop, then run a workflow with conditions and a local script step.
 
-- [ ] T052 [P] [US6] Write acyclic dependency-graph/topological-order tests and workflow graph/condition/retry/timeout/cancel/output-passing tests, including rejection of remote targets, in `packages/core/test/workspaces/dependency-graph.test.ts` and `packages/core/test/workflows/engine.test.ts`.
-- [ ] T053 [US6] Implement workspace/member/dependency persistence, graph validation (same-workspace members, no self-reference, acyclic graph), readiness checks, partial-failure reporting, and reverse-order stop in `packages/modules/src/workspaces/service.ts` and `packages/storage/src/repositories/workspaces.ts`.
-- [ ] T054 [US6] Implement acyclic workflow execution with sequential/parallel action and local script nodes, conditions, retry, timeout, cancellation, output passing, and the existing action safety rules in `packages/core/src/workflows/engine.ts` and `packages/modules/src/workflows/service.ts`.
-- [ ] T055 [US6] Implement workspace dependency editor/status and workflow graph/run-detail screens, including partial-failure and blocked-node states, in `apps/web/src/screens/workspaces/` and `apps/web/src/screens/workflows/`.
-- [ ] T056 [US6] Add real-server Playwright tests for dependency-ordered start, partial failure, reverse stop, local workflow action/script execution, and SC-003 five-service startup-state visibility within one second in `apps/web/e2e/workspaces-workflows.spec.ts`.
-- [ ] T057 [US6] Record verified workspace/workflow behavior and confirm no remote workflow target exists in `docs/STATUS.md`.
+- [x] T052 [P] [US6] Write acyclic dependency-graph/topological-order tests and workflow graph/condition/retry/timeout/cancel/output-passing tests, including rejection of remote targets, in `packages/core/test/workspaces/dependency-graph.test.ts` and `packages/core/test/workflows/engine.test.ts`.
+- [x] T053 [US6] Implement workspace/member/dependency persistence, graph validation (same-workspace members, no self-reference, acyclic graph), readiness checks, partial-failure reporting, and reverse-order stop in `packages/modules/src/workspaces/service.ts` and `packages/storage/src/repositories/workspaces.ts`.
+- [x] T054 [US6] Implement acyclic workflow execution with sequential/parallel action and local script nodes, conditions, retry, timeout, cancellation, output passing, and the existing action safety rules in `packages/core/src/workflows/engine.ts` and `packages/modules/src/workflows/service.ts`.
+- [x] T055 [US6] Implement workspace dependency editor/status and workflow graph/run-detail screens, including partial-failure and blocked-node states, in `apps/web/src/screens/workspaces/` and `apps/web/src/screens/workflows/`.
+- [x] T056 [US6] Add real-server Playwright tests for dependency-ordered start, partial failure, reverse stop, local workflow action/script execution, and SC-003 five-service startup-state visibility within one second in `apps/web/e2e/workspaces-workflows.spec.ts`.
+- [x] T057 [US6] Record verified workspace/workflow behavior and confirm no remote workflow target exists in `docs/STATUS.md`.
 
 ## Phase 9: User Story 7 — Observe, edit, and back up work (Priority: P3)
 
@@ -127,23 +127,23 @@
 
 **Independent Test**: Trigger a failed action and port conflict, inspect dashboard/events, edit an allowed text file and recover its prior copy, verify a path escape is rejected, then export and restore valid/invalid snapshots.
 
-- [ ] T058 [P] [US7] Write tests for filesystem traversal/symlink rejection, pre-write file recovery, notification permission denial, secret-free exports, invalid snapshots, and rollback-safe snapshot replacement in `packages/host/test/files/guard.test.ts`, `packages/modules/test/backup/restore.test.ts`, and `packages/modules/test/notifications/delivery.test.ts`.
-- [ ] T059 [US7] Implement system/project/execution/process/port/workspace summaries, retained metrics, event history, in-app notifications, and opt-in browser notification delivery without claiming delivery when permission is denied in `packages/modules/src/monitoring/`, `packages/modules/src/notifications/`, and `apps/server/src/routes/analytics.ts`.
-- [ ] T060 [US7] Implement allowed-root file browse/search/read/write, symlink/traversal protection, per-write recoverable copies, and validated external-editor launching in `packages/host/src/files/file-system-guard.ts`, `packages/modules/src/files/service.ts`, and `packages/modules/src/files/editor.ts`.
-- [ ] T061 [US7] Implement schema-versioned configuration import/export and validated, explicitly confirmed snapshot-replacement backup/restore; default exports omit secrets and failed restores preserve prior state in `packages/modules/src/backup/service.ts` and `packages/storage/src/repositories/backups.ts`.
-- [ ] T062 [US7] Implement application profile creation/switching, external-editor configuration, and unavailable-tool reporting without silent substitution in `packages/modules/src/profiles/` and `apps/server/src/routes/profiles.ts`.
-- [ ] T063 [US7] Implement dashboard, event/notification center, safe file editor, backup/restore, and settings/profile screens with loading/empty/error/offline/unavailable states and recovery actions in `apps/web/src/screens/overview/`, `apps/web/src/screens/files/`, `apps/web/src/screens/notifications/`, and `apps/web/src/screens/settings/`.
-- [ ] T064 [US7] Add real-server Playwright coverage for dashboard alerts, browser permission denial, safe file recovery/path rejection, secret-free export, invalid backup rejection, and confirmed replacement restore; assert SC-004 alert-to-error in ≤2 actions/5 seconds and SC-009 snapshot restoration plus 100% secret exclusion from default exports in `apps/web/e2e/monitoring-files-backup.spec.ts`.
-- [ ] T065 [US7] Record verified monitoring, file safety, notification, import/export, and restore behavior in `docs/STATUS.md`.
+- [x] T058 [P] [US7] Write tests for filesystem traversal/symlink rejection, pre-write file recovery, notification permission denial, secret-free exports, invalid snapshots, and rollback-safe snapshot replacement in `packages/host/test/files/guard.test.ts`, `packages/modules/test/backup/restore.test.ts`, and `packages/modules/test/notifications/delivery.test.ts`.
+- [x] T059 [US7] Implement system/project/execution/process/port/workspace summaries, retained metrics, event history, in-app notifications, and opt-in browser notification delivery without claiming delivery when permission is denied in `packages/modules/src/monitoring/`, `packages/modules/src/notifications/`, and `apps/server/src/routes/analytics.ts`.
+- [x] T060 [US7] Implement allowed-root file browse/search/read/write, symlink/traversal protection, per-write recoverable copies, and validated external-editor launching in `packages/host/src/files/file-system-guard.ts`, `packages/modules/src/files/service.ts`, and `packages/modules/src/files/editor.ts`.
+- [x] T061 [US7] Implement schema-versioned configuration import/export and validated, explicitly confirmed snapshot-replacement backup/restore; default exports omit secrets and failed restores preserve prior state in `packages/modules/src/backup/service.ts` and `packages/storage/src/repositories/backups.ts`.
+- [x] T062 [US7] Implement application profile creation/switching, external-editor configuration, and unavailable-tool reporting without silent substitution in `packages/modules/src/profiles/` and `apps/server/src/routes/profiles.ts`.
+- [x] T063 [US7] Implement dashboard, event/notification center, safe file editor, backup/restore, and settings/profile screens with loading/empty/error/offline/unavailable states and recovery actions in `apps/web/src/screens/overview/`, `apps/web/src/screens/files/`, `apps/web/src/screens/notifications/`, and `apps/web/src/screens/settings/`.
+- [x] T064 [US7] Add real-server Playwright coverage for dashboard alerts, browser permission denial, safe file recovery/path rejection, secret-free export, invalid backup rejection, and confirmed replacement restore; assert SC-004 alert-to-error in ≤2 actions/5 seconds and SC-009 snapshot restoration plus 100% secret exclusion from default exports in `apps/web/e2e/monitoring-files-backup.spec.ts`.
+- [x] T065 [US7] Record verified monitoring, file safety, notification, import/export, and restore behavior in `docs/STATUS.md`.
 
 ## Phase 10: Polish and Cross-Cutting Quality
 
 **Purpose**: Verify the full product against the success criteria and supported platforms without overstating unverified behavior.
 
-- [ ] T066 Add Ubuntu/Linux and Windows CI jobs for install, typecheck, lint, unit/integration tests, and supported-platform integration suites in `.github/workflows/ci.yml`.
+- [x] T066 Add Ubuntu/Linux and Windows CI jobs for install, typecheck, lint, unit/integration tests, and supported-platform integration suites in `.github/workflows/ci.yml`.
 - [ ] T067 Add measurable tests for 10,000 output lines/second, one-million-line output search/copy/download without UI lockup, SC-007 usable search latency (95% ≤1 second), and SC-008/NFR-008 managed-process state recovery within two seconds after refresh without stopping the process in `packages/modules/test/performance/output.test.ts` and `apps/web/e2e/performance.spec.ts`.
 - [ ] T068 Verify primary screens in light/dark themes at 768/1,024/1,280-pixel widths; confirm keyboard/contrast/accessibility criteria, zero critical or serious automated accessibility findings, and every UX rubric criterion scores ≥4/5; obtain final `ui-ux-owner` approval and record evidence in `docs/ux-reviews/phase-acceptance.md`.
-- [ ] T069 Update the runnable Ubuntu/Windows setup, validation commands, native PTY constraints, security boundaries, and measured limitations in `specs/001-developer-workspace-portal/quickstart.md` and `docs/13-ci-and-platform-notes.md`.
+- [x] T069 Update the runnable Ubuntu/Windows setup, validation commands, native PTY constraints, security boundaries, and measured limitations in `specs/001-developer-workspace-portal/quickstart.md` and `docs/13-ci-and-platform-notes.md`.
 - [ ] T070 Run root typecheck, lint, unit/integration, and Playwright suites on Ubuntu and Windows; reconcile FR/NFR evidence and verified/partial/not-implemented status in `docs/STATUS.md`.
 - [ ] T071 Prepare and conduct moderated usability sessions with 3–5 developers who regularly use local projects; test five journeys (project import/run, execution cancel/rerun, interactive terminal, workspace/workflow orchestration, and Git/environment safety), record unaided completion evidence, and verify SC-010 ≥80% completion in `docs/ux-reviews/usability-test-plan.md` and `docs/ux-reviews/usability-results.md`.
 
