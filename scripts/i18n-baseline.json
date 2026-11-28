@@ -1,6 +1,6 @@
 {
   "note": "Lines with hard-coded Vietnamese text per file; may only decrease (npm run check:i18n -- --update).",
-  "total": 3210,
+  "total": 3195,
   "files": {
     "apps/web/src/api/client.ts": 2,
     "apps/web/src/api/terminal-stream.ts": 13,
@@ -66,7 +66,7 @@
     "apps/web/src/screens/projects/ProjectImportScreen.tsx": 34,
     "apps/web/src/screens/projects/ProjectModulesPanel.tsx": 28,
     "apps/web/src/screens/projects/ProjectQuickActions.tsx": 3,
-    "apps/web/src/screens/projects/ProjectsScreen.tsx": 49,
+    "apps/web/src/screens/projects/ProjectsScreen.tsx": 34,
     "apps/web/src/screens/repositories/AddRepositoryModal.tsx": 31,
     "apps/web/src/screens/repositories/advanced/advanced-model.ts": 47,
     "apps/web/src/screens/repositories/advanced/AdvancedHarness.tsx": 5,
