@@ -1,0 +1,447 @@
+import { useEffect, useId, useMemo, useState } from 'react';
+import { App as AntdApp, Alert, Button, Checkbox, Input, Modal, Typography } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import type { GitConflictFile, GitConflicts } from '@dwp/contracts';
+import { getConflicts, gitAdvancedKeys, resolveConflictGit } from '../../../api/git-advanced';
+import type { GitTarget } from '../../../api/git-target';
+import { EmptyState, ErrorState, LoadingState } from '../../../design-system';
+import { registerNavigationGuard } from '../../../shell/navigation';
+import { describeGitError } from '../git-model';
+import { GitFailureAlert } from '../GitFailureAlert';
+import { conflictKindText, stepText, type AdvancedTabProps } from './advanced-model';
+import {
+  canEditManually,
+  canMarkResolved,
+  findConflictMarkers,
+  markLines,
+  markerText,
+  pickLabel,
+  sideUnavailable,
+  type SideKey,
+} from './conflict-model';
+import { RepoStateBanner } from './RepoStateBanner';
+import { useAdvancedAction } from './useAdvancedAction';
+import './advanced.css';
+
+const SIDE_TITLES: Record<SideKey, string> = {
+  base: 'Base (tổ tiên chung)',
+  ours: 'Ours',
+  theirs: 'Theirs',
+};
+
+/**
+ * Text-level three-way conflict resolver: the conflicted files, and for the selected one the base,
+ * ours and theirs side by side plus the result. Choose ours, theirs or edit by hand; a file is only
+ * marked resolved when no conflict markers remain (unless explicitly confirmed). Nothing here ever
+ * aborts: Skip and Abort live in the state banner with their consequences stated.
+ */
+export function ConflictsTab({ target }: AdvancedTabProps) {
+  const conflicts = useQuery({
+    queryKey: gitAdvancedKeys.conflicts(target),
+    queryFn: () => getConflicts(target),
+  });
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  /** Unsaved manual edits, kept per file so switching files never loses them. */
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [leaving, setLeaving] = useState<{ stay: () => void; leave: () => void } | null>(null);
+
+  const files = useMemo(() => conflicts.data?.files ?? [], [conflicts.data]);
+  const dirtyPaths = useMemo(
+    () =>
+      Object.keys(drafts).filter((path) => {
+        const file = files.find((item) => item.path === path);
+        return file !== undefined && drafts[path] !== (file.merged.content ?? '');
+      }),
+    [drafts, files],
+  );
+  const dirty = dirtyPaths.length > 0;
+
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const handler = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!dirty) return undefined;
+    return registerNavigationGuard(
+      () =>
+        new Promise<boolean>((resolve) => {
+          setLeaving({ leave: () => resolve(true), stay: () => resolve(false) });
+        }),
+    );
+  }, [dirty]);
+
+  useEffect(() => {
+    if (files.length === 0) {
+      if (selectedPath !== null) setSelectedPath(null);
+      return;
+    }
+    if (!selectedPath || !files.some((file) => file.path === selectedPath)) {
+      setSelectedPath(files[0]?.path ?? null);
+    }
+  }, [files, selectedPath]);
+
+  const selected = files.find((file) => file.path === selectedPath) ?? null;
+  const data = conflicts.data;
+
+  return (
+    <div className="dwp-adv-tab">
+      {/* Already on the Conflicts tab: the banner needs no link to it. */}
+      <RepoStateBanner target={target} />
+      {conflicts.isPending ? (
+        <LoadingState label="Đang tải danh sách xung đột" />
+      ) : conflicts.isError ? (
+        <ErrorState
+          title="Không tải được danh sách xung đột"
+          description={describeGitError(conflicts.error).description}
+          onRetry={() => void conflicts.refetch()}
+        />
+      ) : data && data.count === 0 ? (
+        <EmptyState
+          compact
+          title="Không có xung đột"
+          description={
+            data.repoState.state === 'idle'
+              ? 'Repository đang ở trạng thái bình thường.'
+              : 'Đã giải quyết hết xung đột. Dùng nút Tiếp tục ở khung trạng thái phía trên để hoàn tất.'
+          }
+        />
+      ) : data ? (
+        <>
+          <ProgressLine data={data} unresolved={files.length} />
+          <div className="dwp-adv-split is-conflicts">
+            <nav className="dwp-adv-left" aria-label="File xung đột">
+              <ul className="dwp-adv-conflict-list">
+                {files.map((file) => (
+                  <li key={file.path}>
+                    <button
+                      type="button"
+                      className={`dwp-adv-file${file.path === selectedPath ? ' is-selected' : ''}`}
+                      aria-current={file.path === selectedPath ? 'true' : undefined}
+                      onClick={() => setSelectedPath(file.path)}
+                    >
+                      <span className="dwp-adv-kind is-conflict" aria-hidden="true">
+                        !
+                      </span>
+                      <span className="dwp-adv-file-path">{file.path}</span>
+                      <span className="dwp-adv-kind-label">
+                        {conflictKindText[file.kind]} ({file.code})
+                        {dirtyPaths.includes(file.path) ? ' · có bản nháp chưa lưu' : ''}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {data.count > files.length ? (
+                <Typography.Text type="secondary">
+                  Hiển thị {files.length} / {data.count} file. Giải quyết các file này rồi tải lại
+                  để xem tiếp.
+                </Typography.Text>
+              ) : null}
+            </nav>
+            <div className="dwp-adv-right">
+              {selected ? (
+                <ConflictResolver
+                  key={selected.path}
+                  target={target}
+                  file={selected}
+                  data={data}
+                  draft={drafts[selected.path]}
+                  onDraft={(value) =>
+                    setDrafts((current) => {
+                      const next = { ...current };
+                      if (value === undefined) delete next[selected.path];
+                      else next[selected.path] = value;
+                      return next;
+                    })
+                  }
+                />
+              ) : null}
+            </div>
+          </div>
+        </>
+      ) : null}
+      <Modal
+        open={leaving !== null}
+        title="Rời khỏi và bỏ bản nháp?"
+        onCancel={() => {
+          leaving?.stay();
+          setLeaving(null);
+        }}
+        mask={{ closable: false }}
+        footer={
+          <>
+            <Button
+              autoFocus
+              onClick={() => {
+                leaving?.stay();
+                setLeaving(null);
+              }}
+            >
+              Ở lại
+            </Button>
+            <Button
+              danger
+              type="primary"
+              onClick={() => {
+                leaving?.leave();
+                setLeaving(null);
+              }}
+            >
+              Rời đi và bỏ bản nháp
+            </Button>
+          </>
+        }
+      >
+        <p>Các file sau có chỉnh sửa chưa lưu và sẽ mất nếu bạn rời đi:</p>
+        <ul className="dwp-git-file-list" aria-label="File có bản nháp chưa lưu">
+          {dirtyPaths.map((path) => (
+            <li key={path}>
+              <code>{path}</code>
+            </li>
+          ))}
+        </ul>
+      </Modal>
+    </div>
+  );
+}
+
+function ProgressLine({ data, unresolved }: { data: GitConflicts; unresolved: number }) {
+  const step = stepText(data.repoState);
+  return (
+    <Typography.Text role="status">
+      Còn {data.count} file xung đột
+      {unresolved !== data.count ? ` (hiển thị ${unresolved})` : ''}
+      {step ? ` · ${data.repoState.state === 'rebasing' ? 'rebase' : 'thao tác'} ${step}` : ''}.
+      “ours” = {data.repoState.oursLabel}; “theirs” = {data.repoState.theirsLabel}.
+    </Typography.Text>
+  );
+}
+
+function SidePane({ file, sideKey }: { file: GitConflictFile; sideKey: SideKey }) {
+  const data = file[sideKey];
+  const unavailable = sideUnavailable(data);
+  return (
+    <div className="dwp-adv-side">
+      <Typography.Text strong>{SIDE_TITLES[sideKey]}</Typography.Text>
+      {unavailable ? (
+        <Typography.Text type="secondary">{unavailable}</Typography.Text>
+      ) : (
+        <pre
+          className="dwp-adv-pre"
+          tabIndex={0}
+          aria-label={`Nội dung ${SIDE_TITLES[sideKey]} của ${file.path}`}
+        >
+          {data.content}
+        </pre>
+      )}
+      {data.truncated ? (
+        <Typography.Text type="warning">Nội dung bị cắt (quá 256 KB).</Typography.Text>
+      ) : null}
+    </div>
+  );
+}
+
+function ConflictResolver({
+  target,
+  file,
+  data,
+  draft,
+  onDraft,
+}: {
+  target: GitTarget;
+  file: GitConflictFile;
+  data: GitConflicts;
+  draft: string | undefined;
+  onDraft: (value: string | undefined) => void;
+}) {
+  const id = useId();
+  const { message } = AntdApp.useApp();
+  const actions = useAdvancedAction(target);
+  const [confirmMarkers, setConfirmMarkers] = useState(false);
+  const editable = canEditManually(file);
+  const editing = draft !== undefined;
+  const text = draft ?? '';
+  const markers = useMemo(() => (editing ? findConflictMarkers(text) : []), [editing, text]);
+  const marked = useMemo(() => (editing ? markLines(text) : []), [editing, text]);
+  const gate = canMarkResolved(text, confirmMarkers);
+
+  const resolve = async (
+    label: string,
+    request: Parameters<typeof resolveConflictGit>[1],
+    done?: () => void,
+  ) => {
+    const result = await actions.run(label, () => resolveConflictGit(target, request));
+    if (result) {
+      done?.();
+      void message.success(`Đã giải quyết ${file.path}`);
+    }
+  };
+
+  return (
+    <section className="dwp-adv-detail" aria-label={`Giải quyết xung đột ${file.path}`}>
+      <Typography.Title level={3} className="dwp-adv-panel-title">
+        {file.path}
+      </Typography.Title>
+      <Typography.Text type="secondary">
+        {conflictKindText[file.kind]} ({file.code}). “ours” = {data.repoState.oursLabel}; “theirs” ={' '}
+        {data.repoState.theirsLabel}.
+      </Typography.Text>
+      <div className="dwp-adv-sides">
+        <SidePane file={file} sideKey="base" />
+        <SidePane file={file} sideKey="ours" />
+        <SidePane file={file} sideKey="theirs" />
+      </div>
+
+      <div className="dwp-adv-actions">
+        <Button
+          disabled={actions.busy}
+          loading={actions.pending === 'ours'}
+          onClick={() =>
+            void resolve('ours', { path: file.path, resolution: 'ours', markResolved: true }, () =>
+              onDraft(undefined),
+            )
+          }
+        >
+          {pickLabel(file, 'ours')}
+        </Button>
+        <Button
+          disabled={actions.busy}
+          loading={actions.pending === 'theirs'}
+          onClick={() =>
+            void resolve(
+              'theirs',
+              { path: file.path, resolution: 'theirs', markResolved: true },
+              () => onDraft(undefined),
+            )
+          }
+        >
+          {pickLabel(file, 'theirs')}
+        </Button>
+        {!editing ? (
+          <Button
+            type="primary"
+            disabled={!editable || actions.busy}
+            onClick={() => {
+              setConfirmMarkers(false);
+              onDraft(file.merged.content ?? '');
+            }}
+          >
+            Sửa tay
+          </Button>
+        ) : null}
+        {!editable ? (
+          <Typography.Text type="secondary" className="dwp-adv-hint">
+            File nhị phân hoặc quá lớn: chỉ có thể lấy ours hoặc theirs.
+          </Typography.Text>
+        ) : null}
+      </div>
+
+      {editing ? (
+        <div className="dwp-adv-form">
+          <label htmlFor={`${id}-result`}>Kết quả (sửa tay)</label>
+          <Input.TextArea
+            id={`${id}-result`}
+            className="dwp-adv-editor"
+            spellCheck={false}
+            autoSize={{ minRows: 8, maxRows: 24 }}
+            value={text}
+            onChange={(event) => onDraft(event.target.value)}
+          />
+          {markers.length > 0 ? (
+            <Alert
+              type="warning"
+              showIcon
+              role="alert"
+              title={`Còn ${markers.length} dòng đánh dấu xung đột`}
+              description={`Dòng ${markers.map((marker) => marker.line).join(', ')}. Xóa các dòng <<<<<<<, ======= và >>>>>>> (giữ phần bạn muốn) trước khi đánh dấu đã giải quyết.`}
+            />
+          ) : (
+            <Typography.Text role="status" type="secondary">
+              Không còn dấu xung đột trong kết quả.
+            </Typography.Text>
+          )}
+          {markers.length > 0 ? (
+            <Checkbox
+              checked={confirmMarkers}
+              onChange={(event) => setConfirmMarkers(event.target.checked)}
+            >
+              Tôi hiểu file vẫn còn dấu xung đột và muốn đánh dấu đã giải quyết như vậy
+            </Checkbox>
+          ) : null}
+          <details className="dwp-adv-preview">
+            <summary>Xem trước với dấu xung đột được đánh dấu</summary>
+            <pre
+              className="dwp-adv-pre"
+              tabIndex={0}
+              aria-label="Xem trước kết quả với dấu xung đột được đánh dấu"
+            >
+              {marked.map((line) => (
+                <span
+                  key={line.no}
+                  className={`dwp-adv-pline${line.marker ? ' is-marker' : ''}${line.region ? ` is-${line.region}` : ''}`}
+                >
+                  <span className="dwp-adv-pno" aria-hidden="true">
+                    {line.no}
+                  </span>
+                  <span className="dwp-adv-ptag" aria-hidden="true">
+                    {line.marker
+                      ? '!'
+                      : line.region === 'ours'
+                        ? 'O'
+                        : line.region === 'theirs'
+                          ? 'T'
+                          : line.region === 'base'
+                            ? 'B'
+                            : ' '}
+                  </span>
+                  {line.marker ? (
+                    <span className="dwp-visually-hidden">{`Dấu xung đột: ${markerText[line.marker]}. `}</span>
+                  ) : null}
+                  {line.text}
+                  {'\n'}
+                </span>
+              ))}
+            </pre>
+          </details>
+          <div className="dwp-adv-actions">
+            <Button
+              type="primary"
+              disabled={!gate.ok || actions.busy}
+              loading={actions.pending === 'manual'}
+              onClick={() =>
+                void resolve(
+                  'manual',
+                  { path: file.path, resolution: 'manual', content: text, markResolved: true },
+                  () => onDraft(undefined),
+                )
+              }
+            >
+              Đánh dấu đã giải quyết
+            </Button>
+            <Button
+              disabled={actions.busy}
+              onClick={() =>
+                void resolve(
+                  'save',
+                  { path: file.path, resolution: 'manual', content: text, markResolved: false },
+                  () => undefined,
+                )
+              }
+            >
+              Chỉ lưu vào file (chưa đánh dấu)
+            </Button>
+            <Button disabled={actions.busy} onClick={() => onDraft(undefined)}>
+              Bỏ bản nháp
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {actions.failure ? (
+        <GitFailureAlert failure={actions.failure} onClose={actions.clear} />
+      ) : null}
+    </section>
+  );
+}
