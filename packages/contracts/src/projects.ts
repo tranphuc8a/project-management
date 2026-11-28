@@ -37,6 +37,19 @@ export const ImportProjectSchema = z.object({
   accept: z.array(z.string().min(1).max(4096)).max(200),
 });
 
+/**
+ * Duplicates a project record (metadata, modules, actions) for another existing directory. No
+ * files are copied or created; `path` must differ from the source project's path.
+ */
+export const DuplicateProjectSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  path: z.string().trim().min(1).max(4096),
+  includeModules: z.boolean().default(true),
+  includeActions: z.boolean().default(true),
+  includeTags: z.boolean().default(true),
+  includeEnvProfileLink: z.boolean().default(false),
+});
+
 export const ProjectPathSchema = z.object({
   path: z.string().trim().min(1).max(4096),
 });
@@ -65,6 +78,7 @@ export type ProjectListQuery = z.infer<typeof ProjectListQuerySchema>;
 export type CreateProjectRequest = z.infer<typeof CreateProjectSchema>;
 export type UpdateProjectRequest = z.infer<typeof UpdateProjectSchema>;
 export type ImportProjectRequest = z.infer<typeof ImportProjectSchema>;
+export type DuplicateProjectRequest = z.input<typeof DuplicateProjectSchema>;
 
 export type ProjectActionCategory = 'build' | 'run' | 'test' | (string & {});
 
@@ -174,4 +188,18 @@ export interface ProjectImportDto {
   project: ProjectDto;
   modules: ProjectModuleDto[];
   actions: ProjectActionDto[];
+}
+
+/** Something that was not copied by a project duplication, with the reason. */
+export interface ProjectDuplicateSkippedDto {
+  kind: 'project' | 'module' | 'action';
+  name: string;
+  reason: string;
+}
+
+export interface ProjectDuplicateDto {
+  project: ProjectDto;
+  modules: ProjectModuleDto[];
+  actions: ProjectActionDto[];
+  skipped: ProjectDuplicateSkippedDto[];
 }

@@ -238,4 +238,51 @@ describe('ProjectsRepository', () => {
       expect(() => repository.createAction({ ...base, port })).toThrow(/port/);
     }
   });
+
+  it('links created actions to modules by index and rolls back when the hook throws', () => {
+    const created = repository.createProjectWithRelations(
+      { name: 'Linked', path: projectPath },
+      [{ name: 'web', path: 'web', kind: 'node' }],
+      [
+        {
+          category: 'run',
+          name: 'dev',
+          executable: 'npm',
+          workingDirectory: projectPath,
+          moduleIndex: 0,
+        },
+        { category: 'test', name: 'all', executable: 'npm', workingDirectory: projectPath },
+      ],
+    );
+    expect(created.actions.map(({ moduleId }) => moduleId)).toEqual([created.modules[0]?.id, null]);
+
+    const otherPath = join(directory, 'other');
+    expect(() =>
+      repository.createProjectWithRelations(
+        { name: 'Broken', path: otherPath },
+        [{ name: 'web', path: 'web', kind: 'node' }],
+        [],
+        () => {
+          throw new Error('hook failed');
+        },
+      ),
+    ).toThrow('hook failed');
+    expect(repository.hasProjectPath(otherPath)).toBe(false);
+    expect(() =>
+      repository.createProjectWithRelations(
+        { name: 'Bad index', path: otherPath },
+        [],
+        [
+          {
+            category: 'run',
+            name: 'x',
+            executable: 'npm',
+            workingDirectory: otherPath,
+            moduleIndex: 3,
+          },
+        ],
+      ),
+    ).toThrow(RangeError);
+    expect(repository.hasProjectPath(otherPath)).toBe(false);
+  });
 });

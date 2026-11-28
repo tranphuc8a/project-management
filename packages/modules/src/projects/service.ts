@@ -39,6 +39,8 @@ import type {
   ActionRecord,
   CreateActionInput,
   CreateProjectInput,
+  CreateProjectModuleInput,
+  NewProjectAction,
   ProjectRecord,
   ProjectModuleRecord,
 } from '@dwp/storage';
@@ -61,6 +63,7 @@ import { TerminalsService, type TerminalServiceEvent } from '../terminals/servic
 import { WorkflowsService, type WorkflowEvent } from '../workflows/service';
 import { WorkspacesService } from '../workspaces/service';
 import type { WorkspaceEvent } from '../workspaces/types';
+import { findForbiddenPathReason } from '../repos/paths';
 import { ProjectDetector } from './detector';
 
 export interface ImportProjectRequest {
@@ -103,13 +106,75 @@ export class ProjectPathConflictError extends Error {
   }
 }
 
+export interface DuplicateProjectRequest {
+  name: string;
+  /** Existing directory the copy points at; must differ from the source project's path. */
+  path: string;
+  includeModules?: boolean;
+  includeActions?: boolean;
+  includeTags?: boolean;
+  includeEnvProfileLink?: boolean;
+}
+
+export interface DuplicateSkipped {
+  kind: 'project' | 'module' | 'action';
+  name: string;
+  reason: string;
+}
+
+export interface DuplicateProjectResult {
+  project: ProjectRecord;
+  modules: ProjectModuleRecord[];
+  actions: ActionRecord[];
+  skipped: DuplicateSkipped[];
+}
+
+export type ProjectDuplicateErrorCode = 'SAME_PATH' | 'NOT_A_DIRECTORY' | 'PATH_NOT_ALLOWED';
+
+/** The target of a duplication is unusable (same folder as the source, not a folder, forbidden). */
+export class ProjectDuplicateError extends Error {
+  readonly code: ProjectDuplicateErrorCode;
+
+  constructor(code: ProjectDuplicateErrorCode, message: string) {
+    super(message);
+    this.name = 'ProjectDuplicateError';
+    this.code = code;
+  }
+}
+
+export interface ProjectsServiceOptions {
+  /** Folders (and everything below them) a duplicated project must not point at. */
+  deniedPaths?: readonly string[];
+  /** Needed to re-link the environment profile of actions (`includeEnvProfileLink`). */
+  environments?: EnvironmentsRepository;
+}
+
+function isInside(root: string, candidate: string): boolean {
+  const rel = relative(root, candidate);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 export class ProjectsService {
   private readonly repository: ProjectsRepository;
   private readonly detector: ProjectDetector;
+  private readonly options: ProjectsServiceOptions;
 
-  constructor(repository: ProjectsRepository, detector: ProjectDetector) {
+  constructor(
+    repository: ProjectsRepository,
+    detector: ProjectDetector,
+    options: ProjectsServiceOptions = {},
+  ) {
     this.repository = repository;
     this.detector = detector;
+    this.options = options;
   }
 
   detect(path: string): Promise<ProjectDetection> {
@@ -157,6 +222,161 @@ export class ProjectsService {
 
   deleteProject(projectId: string): boolean {
     return this.repository.deleteProject(projectId);
+  }
+
+  /**
+   * Copies the configuration record of a project (metadata, modules, actions) to a new record
+   * for another existing directory, for example a clone or a worktree of the same repository.
+   * Nothing on disk is created or changed and no execution history is copied. Directories are
+   * mapped relative to the new path; modules, actions and the working directory whose
+   * counterpart does not exist there are skipped (and reported), never stored as broken
+   * references. Everything is written in one transaction.
+   */
+  async duplicateProject(
+    sourceId: string,
+    request: DuplicateProjectRequest,
+  ): Promise<DuplicateProjectResult> {
+    const source = this.repository.getProject(sourceId);
+    if (!source) throw new ProjectNotFoundError(sourceId);
+
+    const path = await realpath(request.path);
+    if (!(await stat(path)).isDirectory()) {
+      throw new ProjectDuplicateError(
+        'NOT_A_DIRECTORY',
+        `The duplicate must point at a folder: ${path}`,
+      );
+    }
+    const forbidden = findForbiddenPathReason(path, {
+      deniedPaths: this.options.deniedPaths ?? [],
+    });
+    if (forbidden) {
+      throw new ProjectDuplicateError('PATH_NOT_ALLOWED', `${path} is ${forbidden}.`);
+    }
+    const sourcePath = await realpath(source.path).catch(() => source.path);
+    if (path === source.path || path === sourcePath) {
+      throw new ProjectDuplicateError(
+        'SAME_PATH',
+        'Duplicating a project record needs a different folder than the source project (for example a clone or worktree); a folder can have only one project record.',
+      );
+    }
+    if (this.repository.hasProjectPath(path)) throw new ProjectPathConflictError(path);
+
+    const includeModules = request.includeModules ?? true;
+    const includeActions = request.includeActions ?? true;
+    const includeTags = request.includeTags ?? true;
+    const includeEnvProfileLink = request.includeEnvProfileLink ?? false;
+    const skipped: DuplicateSkipped[] = [];
+
+    /** The same location below the new path, when it exists there as a folder inside it. */
+    const mapDirectory = async (directory: string): Promise<string | null> => {
+      const rel = relative(source.path, resolve(source.path, directory));
+      if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
+      const target = resolve(path, rel);
+      if (!(await isDirectory(target))) return null;
+      const real = await realpath(target);
+      return isInside(path, real) ? target : null;
+    };
+
+    let workingDirectory = path;
+    if (resolve(source.workingDirectory) !== resolve(source.path)) {
+      const mapped = await mapDirectory(source.workingDirectory);
+      if (mapped === null) {
+        skipped.push({
+          kind: 'project',
+          name: 'workingDirectory',
+          reason: `Folder ${relative(source.path, source.workingDirectory)} does not exist in the new folder; the project root is used.`,
+        });
+      } else {
+        workingDirectory = mapped;
+      }
+    }
+
+    const modules: CreateProjectModuleInput[] = [];
+    const moduleIndexById = new Map<string, number>();
+    if (includeModules) {
+      for (const module of this.repository.listModules(source.id)) {
+        const mapped = await mapDirectory(module.path);
+        if (mapped === null) {
+          skipped.push({
+            kind: 'module',
+            name: module.name,
+            reason: `Folder ${module.path} does not exist in the new folder.`,
+          });
+          continue;
+        }
+        moduleIndexById.set(module.id, modules.length);
+        modules.push({
+          name: module.name,
+          // keeps the form of the original (relative to the project, or absolute)
+          path: isAbsolute(module.path) ? mapped : relative(path, mapped) || '.',
+          kind: module.kind,
+          defaultPort: module.defaultPort,
+        });
+      }
+    }
+
+    const actions: NewProjectAction[] = [];
+    const sourceActionIds: string[] = [];
+    if (includeActions) {
+      for (const action of this.repository.listActions(source.id)) {
+        const mapped = await mapDirectory(action.workingDirectory);
+        if (mapped === null) {
+          skipped.push({
+            kind: 'action',
+            name: action.name,
+            reason: `Working directory ${action.workingDirectory} has no counterpart in the new folder.`,
+          });
+          continue;
+        }
+        const moduleIndex =
+          action.moduleId === null ? undefined : moduleIndexById.get(action.moduleId);
+        sourceActionIds.push(action.id);
+        actions.push({
+          category: action.category,
+          name: action.name,
+          description: action.description,
+          executable: action.executable,
+          args: action.args,
+          useShell: action.useShell,
+          workingDirectory: mapped,
+          timeoutMs: action.timeoutMs,
+          maxAttempts: action.maxAttempts,
+          port: action.port,
+          ...(moduleIndex === undefined ? {} : { moduleIndex }),
+        });
+      }
+    }
+
+    const environments = this.options.environments;
+    const created = this.repository.createProjectWithRelations(
+      {
+        name: request.name,
+        path,
+        description: source.description,
+        projectType: source.projectType,
+        language: source.language,
+        framework: source.framework,
+        workingDirectory,
+        defaultPort: source.defaultPort,
+        tags: includeTags ? source.tags : [],
+      },
+      modules,
+      actions,
+      !includeEnvProfileLink || !environments
+        ? undefined
+        : (records) => {
+            records.actions.forEach((action, index) => {
+              const sourceActionId = sourceActionIds[index];
+              const profileId =
+                sourceActionId === undefined
+                  ? null
+                  : environments.getSelectedProfileId(sourceActionId);
+              if (profileId === null) return;
+              environments.selectProfileForAction(action.id, profileId);
+            });
+          },
+    );
+    return { ...created, skipped };
   }
 
   private persistImport(
@@ -437,7 +657,11 @@ export function createProjectsRuntime(
     editors: new ExternalEditorsRepository(database),
   });
   const detector = new ProjectDetector(() => repository.listProjectPaths());
-  const service = new ProjectsService(repository, detector);
+  const dataDirectory = databasePath === ':memory:' ? undefined : dirname(databasePath);
+  const service = new ProjectsService(repository, detector, {
+    environments: environmentsRepository,
+    deniedPaths: [...(dataDirectory === undefined ? [] : [dataDirectory]), options.logDirectory],
+  });
 
   const { processes: inspector, ports: portInspector } = platformInspectors();
   // Processes and executions need each other: the registry records what executions start, and
@@ -530,7 +754,6 @@ export function createProjectsRuntime(
   });
   terminals.recoverOnStartup();
 
-  const dataDirectory = databasePath === ':memory:' ? undefined : dirname(databasePath);
   const files = new FilesService({
     projects: repository,
     guard: new FileSystemGuard({

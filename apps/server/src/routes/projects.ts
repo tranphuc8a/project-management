@@ -1,6 +1,7 @@
 import {
   ConfirmProjectDeleteSchema,
   CreateProjectSchema,
+  DuplicateProjectSchema,
   ProjectFlagSchema,
   ProjectListQuerySchema,
   ProjectModuleSchema,
@@ -112,6 +113,19 @@ export function registerProjectRoutes(server: FastifyInstance): void {
     try {
       const project = await service.updateProject(params.id, updates);
       return reply.send({ data: project });
+    } catch (error) {
+      if (sendProjectOperationError(reply, request, error)) return reply;
+      throw error;
+    }
+  });
+
+  server.post('/api/v1/projects/:id/duplicate', async (request, reply) => {
+    const params = parseRequest(ProjectIdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(DuplicateProjectSchema, request.body, reply, request);
+    if (!body) return reply;
+    try {
+      return reply.code(201).send({ data: await service.duplicateProject(params.id, body) });
     } catch (error) {
       if (sendProjectOperationError(reply, request, error)) return reply;
       throw error;

@@ -220,4 +220,156 @@ describe('project API routes', () => {
     expect(duplicate.statusCode).toBe(409);
     expect(duplicate.json().error.code).toBe('CONFLICT');
   });
+
+  describe('POST /projects/:id/duplicate', () => {
+    async function importSource(): Promise<string> {
+      const imported = await apiRequest('POST', '/api/v1/projects/import', {
+        path: projectPath,
+        accept: [],
+      });
+      expect(imported.statusCode).toBe(201);
+      const id = imported.json().data.project.id as string;
+      const patched = await apiRequest('PATCH', `/api/v1/projects/${id}`, {
+        tags: ['one'],
+        description: 'orig',
+      });
+      expect(patched.statusCode).toBe(200);
+      const module = await apiRequest('POST', `/api/v1/projects/${id}/modules`, {
+        name: 'demo',
+        path: 'apps/demo',
+        kind: 'node',
+      });
+      expect(module.statusCode).toBe(201);
+      const action = await apiRequest('POST', `/api/v1/projects/${id}/actions`, {
+        category: 'run',
+        name: 'hello',
+        executable: process.execPath,
+        args: ['-e', "console.log('hi from copy')"],
+        workingDirectory: 'apps/demo',
+        moduleId: module.json().data.id,
+        maxAttempts: 2,
+      });
+      expect(action.statusCode).toBe(201);
+      return id;
+    }
+
+    async function target(): Promise<string> {
+      const directory = await mkdtemp(join(tmpdir(), 'dwp-server-project-copy-'));
+      await mkdir(join(directory, 'apps', 'demo'), { recursive: true });
+      return directory;
+    }
+
+    it('creates a copy of the record that lists and runs on the new path', async () => {
+      const sourceId = await importSource();
+      const copyPath = await target();
+      try {
+        const response = await apiRequest('POST', `/api/v1/projects/${sourceId}/duplicate`, {
+          name: 'copy',
+          path: copyPath,
+        });
+
+        expect(response.statusCode).toBe(201);
+        const { project, modules, actions, skipped } = response.json().data;
+        expect(project).toMatchObject({
+          name: 'copy',
+          path: copyPath,
+          description: 'orig',
+          tags: ['one'],
+        });
+        expect(project.id).not.toBe(sourceId);
+        expect(modules).toEqual([expect.objectContaining({ name: 'demo', path: 'apps/demo' })]);
+        expect(actions).toEqual([
+          expect.objectContaining({
+            name: 'hello',
+            maxAttempts: 2,
+            moduleId: modules[0].id,
+            workingDirectory: join(copyPath, 'apps', 'demo'),
+          }),
+        ]);
+        expect(skipped).toEqual([]);
+
+        const list = await apiRequest('GET', '/api/v1/projects');
+        expect(list.json().data.map(({ id }: { id: string }) => id)).toContain(project.id);
+
+        const run = await apiRequest('POST', `/api/v1/actions/${actions[0].id}/run`);
+        expect(run.statusCode).toBe(202);
+        const executionId = run.json().data.id as string;
+        await expect
+          .poll(
+            async () => {
+              const output = await apiRequest('GET', `/api/v1/executions/${executionId}/output`);
+              return (output.json().data.entries as Array<{ text: string }>)
+                .map((entry) => entry.text)
+                .join('');
+            },
+            { timeout: 10_000 },
+          )
+          .toContain('hi from copy');
+      } finally {
+        await rm(copyPath, { recursive: true, force: true });
+      }
+    });
+
+    it('maps errors: 404, 409, 422 for the same folder, 403 for unusable paths, 400 for bad bodies', async () => {
+      const sourceId = await importSource();
+      const copyPath = await target();
+      try {
+        const url = `/api/v1/projects/${sourceId}/duplicate`;
+        const missing = await apiRequest('POST', '/api/v1/projects/nope/duplicate', {
+          name: 'x',
+          path: copyPath,
+        });
+        expect(missing.statusCode).toBe(404);
+        expect(missing.json().error.code).toBe('NOT_FOUND');
+
+        const same = await apiRequest('POST', url, { name: 'x', path: projectPath });
+        expect(same.statusCode).toBe(422);
+        expect(same.json().error.code).toBe('VALIDATION_FAILED');
+        expect(same.json().error.message).toMatch(/different folder/i);
+
+        for (const path of [join(copyPath, 'absent'), '/etc']) {
+          const refused = await apiRequest('POST', url, { name: 'x', path });
+          expect(refused.statusCode).toBe(403);
+          expect(refused.json().error.code).toBe('PATH_NOT_ALLOWED');
+        }
+
+        const bad = await apiRequest('POST', url, { name: '', path: copyPath });
+        expect(bad.statusCode).toBe(400);
+        const noPath = await apiRequest('POST', url, { name: 'x' });
+        expect(noPath.statusCode).toBe(400);
+
+        expect((await apiRequest('POST', url, { name: 'ok', path: copyPath })).statusCode).toBe(
+          201,
+        );
+        const taken = await apiRequest('POST', url, { name: 'again', path: copyPath });
+        expect(taken.statusCode).toBe(409);
+        expect(taken.json().error.code).toBe('CONFLICT');
+      } finally {
+        await rm(copyPath, { recursive: true, force: true });
+      }
+    });
+
+    it('reports what was left out when the new folder lacks a sub-folder', async () => {
+      const sourceId = await importSource();
+      const copyPath = await mkdtemp(join(tmpdir(), 'dwp-server-project-copy-'));
+      try {
+        const response = await apiRequest('POST', `/api/v1/projects/${sourceId}/duplicate`, {
+          name: 'partial',
+          path: copyPath,
+          includeTags: false,
+        });
+        expect(response.statusCode).toBe(201);
+        const data = response.json().data;
+        expect(data.modules).toEqual([]);
+        expect(data.actions).toEqual([]);
+        expect(data.project.tags).toEqual([]);
+        expect(data.skipped.map(({ kind }: { kind: string }) => kind)).toEqual([
+          'module',
+          'action',
+        ]);
+      } finally {
+        await rm(copyPath, { recursive: true, force: true });
+      }
+    });
+  });
 });

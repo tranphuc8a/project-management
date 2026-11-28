@@ -1,5 +1,10 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { ProjectImportError, ProjectNotFoundError, ProjectPathConflictError } from '@dwp/modules';
+import {
+  ProjectDuplicateError,
+  ProjectImportError,
+  ProjectNotFoundError,
+  ProjectPathConflictError,
+} from '@dwp/modules';
 import { sendApiError } from './errors';
 
 function isPathError(error: unknown): boolean {
@@ -22,6 +27,22 @@ export function sendProjectOperationError(
   }
   if (error instanceof ProjectPathConflictError) {
     sendApiError(reply, request, 409, 'CONFLICT', 'A project is already registered for this path.');
+    return true;
+  }
+  if (error instanceof ProjectDuplicateError) {
+    if (error.code === 'SAME_PATH') {
+      sendApiError(reply, request, 422, 'VALIDATION_FAILED', error.message, {
+        issues: [{ code: 'custom', path: ['path'], message: error.message }],
+      });
+    } else {
+      sendApiError(
+        reply,
+        request,
+        403,
+        'PATH_NOT_ALLOWED',
+        'The selected project path is not allowed.',
+      );
+    }
     return true;
   }
   if (error instanceof ProjectImportError) {

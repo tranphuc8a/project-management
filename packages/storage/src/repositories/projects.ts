@@ -107,6 +107,11 @@ export interface CreateActionInput {
 
 export type UpdateActionInput = Partial<Omit<CreateActionInput, 'projectId'>>;
 
+/** An action created together with its project; `moduleIndex` points into the module list. */
+export type NewProjectAction = Omit<CreateActionInput, 'projectId' | 'moduleId'> & {
+  moduleIndex?: number | null;
+};
+
 export interface ImportedProjectRecords {
   project: ProjectRecord;
   modules: ProjectModuleRecord[];
@@ -336,17 +341,32 @@ export class ProjectsRepository {
   createProjectWithRelations(
     input: CreateProjectInput,
     modules: readonly CreateProjectModuleInput[],
-    actions: readonly Omit<CreateActionInput, 'projectId'>[],
+    actions: readonly NewProjectAction[],
+    /** Runs inside the transaction after every record exists; a throw rolls everything back. */
+    afterCreate?: (created: ImportedProjectRecords) => void,
   ): ImportedProjectRecords {
     this.database.exec('BEGIN IMMEDIATE');
     try {
       const project = this.createProject(input);
       const createdModules = modules.map((module) => this.createModule(project.id, module));
-      const createdActions = actions.map((action) =>
-        this.createAction({ ...action, projectId: project.id }),
-      );
+      const createdActions = actions.map(({ moduleIndex, ...action }) => {
+        const module =
+          moduleIndex === undefined || moduleIndex === null
+            ? undefined
+            : createdModules[moduleIndex];
+        if (moduleIndex !== undefined && moduleIndex !== null && !module) {
+          throw new RangeError(`Action module index out of range: ${moduleIndex}`);
+        }
+        return this.createAction({
+          ...action,
+          projectId: project.id,
+          ...(module ? { moduleId: module.id } : {}),
+        });
+      });
+      const created = { project, modules: createdModules, actions: createdActions };
+      afterCreate?.(created);
       this.database.exec('COMMIT');
-      return { project, modules: createdModules, actions: createdActions };
+      return created;
     } catch (error) {
       try {
         this.database.exec('ROLLBACK');
