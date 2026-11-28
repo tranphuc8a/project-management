@@ -7,6 +7,7 @@ import {
   expectNoSeriousAxeViolations,
   viewports,
 } from './support';
+import { openFilters } from './list-support';
 import {
   allServices,
   makeWorkflow,
@@ -618,8 +619,16 @@ function seededWorkflows() {
 const segment = (page: Page, label: string) =>
   page.locator('.ant-segmented-item').filter({ hasText: label }).click();
 const nodeEditor = (page: Page, index: number) => page.locator('.dwp-wf-node-editor').nth(index);
-const workflowRows = (page: Page) =>
-  page.getByRole('list', { name: 'Danh sách workflow' }).getByRole('listitem');
+// The list frame v2 draws a table by default and rows on a narrow viewport: both are "rows".
+const rowsOf = (page: Page, name: string) =>
+  page.locator(`table[aria-label="${name}"] tbody tr.ant-table-row, ul[aria-label="${name}"] > li`);
+const workflowRows = (page: Page) => rowsOf(page, 'Danh sách workflow');
+const runRows = (page: Page) => rowsOf(page, 'Lịch sử run workflow');
+// A filter lives in the "Bộ lọc" dialog, which closes when a dropdown option is picked.
+async function pickFilter(page: Page, label: string, option: string) {
+  await openFilters(page);
+  await pick(page, page.getByLabel(label), option);
+}
 const nodeItem = (page: Page, id: string) => page.locator(`[data-node-id="${id}"]`);
 
 test.describe('workflows list and editor (mocked API)', () => {
@@ -634,19 +643,22 @@ test.describe('workflows list and editor (mocked API)', () => {
     await expect(workflowRows(page).filter({ hasText: 'release-template' })).toContainText(
       'Template',
     );
-    await expect(workflowRows(page).filter({ hasText: 'ci' }).first()).toContainText('3 node');
+    await expect(
+      workflowRows(page).filter({ hasText: 'ci' }).first().locator('[data-field="nodes"]'),
+    ).toHaveText('3');
 
-    await pick(page, page.getByLabel('Lọc workflow theo loại'), 'Chỉ template');
+    await pickFilter(page, 'Lọc workflow theo loại', 'Chỉ template');
     await expect(workflowRows(page)).toHaveCount(1);
     expect(api.calls('GET', /^\/workflows$/).some((c) => c.search.includes('templates=true'))).toBe(
       true,
     );
-    await pick(page, page.getByLabel('Lọc workflow theo loại'), 'Không phải template');
+    await pickFilter(page, 'Lọc workflow theo loại', 'Không phải template');
     await expect(workflowRows(page)).toHaveCount(1);
     await expect(workflowRows(page)).toContainText('ci');
 
-    await pick(page, page.getByLabel('Lọc workflow theo loại'), 'Tất cả workflow');
-    await pick(page, page.getByLabel('Lọc workflow theo project'), 'db-service');
+    await pickFilter(page, 'Lọc workflow theo loại', 'Tất cả workflow');
+    await pickFilter(page, 'Lọc workflow theo project', 'db-service');
+    await page.keyboard.press('Escape');
     await expect(page.getByText('Không có workflow khớp bộ lọc')).toBeVisible();
     await page.getByRole('button', { name: 'Xóa bộ lọc' }).first().click();
     await expect(workflowRows(page)).toHaveCount(2);
@@ -661,7 +673,7 @@ test.describe('workflows list and editor (mocked API)', () => {
     await page.goto('/workflows/new');
 
     await page.getByLabel('Tên', { exact: true }).fill('pipeline');
-    await page.getByLabel('Mô tả').fill('Build rồi chạy script');
+    await page.getByLabel('Mô tả', { exact: true }).fill('Build rồi chạy script');
     // Node 1: an action, chosen from the saved actions of the projects.
     await nodeEditor(page, 0).getByLabel('Id node').fill('build');
     await pick(page, nodeEditor(page, 0).getByLabel('Action'), 'Build');
@@ -822,7 +834,7 @@ test.describe('workflows list and editor (mocked API)', () => {
     await expect(page.getByLabel('Tên', { exact: true })).toHaveValue('ci');
     await expect(page.locator('.dwp-wf-node-editor')).toHaveCount(3);
     await expect(nodeEditor(page, 1).getByLabel('Chạy sau (phụ thuộc)')).toBeVisible();
-    await page.getByLabel('Mô tả').fill('Build, test, thông báo khi lỗi');
+    await page.getByLabel('Mô tả', { exact: true }).fill('Build, test, thông báo khi lỗi');
     await page.getByRole('button', { name: 'Lưu workflow' }).click();
     await expect.poll(() => api.calls('PATCH', /^\/workflows\/wf-ci$/).length).toBe(1);
     const patch = api.calls('PATCH', /^\/workflows\/wf-ci$/)[0]?.body as Record<string, unknown>;
@@ -1028,10 +1040,10 @@ test.describe('workflow run page (mocked API)', () => {
     await installWorkspaceMock(page, api);
     await page.goto('/workflows');
 
-    const runs = page.getByRole('list', { name: 'Lịch sử run workflow' }).getByRole('listitem');
+    const runs = runRows(page);
     await expect(runs).toHaveCount(3);
-    await expect(runs.first()).toContainText('kích hoạt: thủ công');
-    await pick(page, page.getByLabel('Lọc run theo trạng thái'), 'Thất bại');
+    await expect(runs.first().locator('[data-field="trigger"]')).toHaveText('thủ công');
+    await pickFilter(page, 'Lọc run theo trạng thái', 'Thất bại');
     await expect(runs).toHaveCount(1);
     await expect(runs.first()).toContainText('release-template');
     await expect(runs.first()).toContainText('Thất bại');
@@ -1039,8 +1051,9 @@ test.describe('workflow run page (mocked API)', () => {
       api.calls('GET', /^\/workflow-runs$/).some((c) => c.search.includes('state=failed')),
     ).toBe(true);
 
-    await pick(page, page.getByLabel('Lọc run theo trạng thái'), 'Thành công');
-    await pick(page, page.getByLabel('Lọc run theo workflow'), 'release-template');
+    await pickFilter(page, 'Lọc run theo trạng thái', 'Thành công');
+    await pickFilter(page, 'Lọc run theo workflow', 'release-template');
+    await page.keyboard.press('Escape');
     await expect(page.getByText('Không có run khớp bộ lọc')).toBeVisible();
     await page.getByRole('button', { name: 'Xóa bộ lọc' }).last().click();
     await expect(runs).toHaveCount(3);
@@ -1151,7 +1164,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
         path: '/workflows',
         ready: async () => {
           await expect(workflowRows(page)).toHaveCount(2);
-          await expect(page.getByRole('list', { name: 'Lịch sử run workflow' })).toBeVisible();
+          await expect(runRows(page)).not.toHaveCount(0);
         },
       },
       {
