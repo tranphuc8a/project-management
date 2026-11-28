@@ -244,3 +244,20 @@ Each requirement maps to at least one implementation task and one verification t
 ## Format Validation
 
 All implementation tasks use unchecked checklist boxes, sequential `T###` IDs, story labels on story tasks only, `[P]` only for independent work, and explicit repository-relative file paths. Setup, foundational, and polish tasks intentionally have no user-story label.
+
+## Phase 9: Phản hồi dùng thử vòng 1 (2026-11-29)
+
+**Nguồn**: góp ý của người dùng sau khi chạy thử bản demo. Quyết định đã chốt: "clone project" gồm cả clone repo từ remote lẫn nhân bản record cấu hình; xác thực remote dùng cấu hình sẵn của máy (ssh-agent, credential helper), portal không lưu mật khẩu/token và git chạy không tương tác; đợt A chạy song song với B1.
+
+### A — Hoàn thiện giao diện
+- [ ] T072 [A] Bảng công cụ dưới của shell nối dữ liệu thật: tab Output (output execution đang chạy/gần nhất), Executions (đang chạy/hàng đợi), Tasks (workspace/workflow run đang chạy), Terminals (sau T035) thay cho placeholder, trong `apps/web/src/shell/` và `apps/web/src/panels/`.
+- [ ] T073 [A] Trang Projects: sửa đầy đủ metadata (tên, mô tả, tag, ngôn ngữ/framework, cổng mặc định, thư mục làm việc), quản lý module, nhân bản record cấu hình (project/module/action) và nút "Clone từ remote" (phụ thuộc T076) trong `apps/web/src/screens/projects/` và API tương ứng.
+- [ ] T074 [A] Khung danh sách dùng chung (`apps/web/src/design-system/ListView*`): chế độ xem lưới/danh sách/chi tiết, cỡ small/normal/large/huge, phân trang, tìm kiếm, bộ lọc, lưu tùy chọn theo màn; áp dụng cho Projects, Ports, Processes, Executions, Workspaces, Workflows, Notifications.
+
+### B — Git thành tính năng độc lập
+- [ ] T075 [B1] Registry repo riêng (không phụ thuộc project): migration, `ReposService`, đăng ký thư mục có sẵn (kể cả chưa phải git), `git init`, quản lý remote/branch/tag, fetch/pull/push với remote + branch chỉ định rõ.
+- [ ] T076 [B1] Clone từ remote vào registry (và đăng ký thành project theo yêu cầu), không tương tác (GIT_TERMINAL_PROMPT=0), báo lỗi xác thực rõ.
+- [ ] T077 [B1] API + UI registry repo, init/clone, quản lý remote/branch/tag, chọn remote/branch khi fetch/pull/push.
+- [ ] T078 [B2] Thao tác nâng cao qua service/API với xác nhận token cho thao tác hủy diệt: commit/amend, merge, rebase, rebase -i (todo list từ UI, chạy không tương tác), cherry-pick, stash, reflog, giải quyết xung đột (ours/theirs/sửa tay, tiếp tục/hủy).
+- [ ] T079 [B3] UI: đồ thị lịch sử commit (SVG tự vẽ, không thêm thư viện), xem thay đổi, màn các thao tác nâng cao và giải quyết xung đột.
+- [ ] T080 [B] e2e server thật cho Git độc lập (init/clone từ remote bare cục bộ, fetch/pull/push chọn remote/branch, merge/rebase/cherry-pick/stash, xung đột), cổng UX cho T072–T079 và cập nhật `docs/STATUS.md`.
