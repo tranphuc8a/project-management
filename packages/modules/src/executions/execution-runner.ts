@@ -162,6 +162,13 @@ export class ExecutionRunner {
     return { id, processIdentity: identity, completion };
   }
 
+  /** Read-only snapshot of the executions whose process is alive right now. */
+  activeProcesses(): ReadonlyArray<{ executionId: string; identity: ManagedProcessIdentity }> {
+    return [...this.active.entries()]
+      .filter(([, execution]) => !execution.exited)
+      .map(([executionId, execution]) => ({ executionId, identity: execution.identity }));
+  }
+
   /**
    * Cancels a running execution (whole process tree). Resolves true when this
    * call (or an earlier one) stopped it, false when it is unknown or finished.

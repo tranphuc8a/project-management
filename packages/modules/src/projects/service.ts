@@ -1,8 +1,33 @@
+import { randomBytes } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ExecutionScheduler, type ProjectDetection } from '@dwp/core';
-import { NodeProcessDriver } from '@dwp/host';
-import { ExecutionsRepository, openDatabase, ProjectsRepository } from '@dwp/storage';
+import {
+  createPortInspector,
+  FileSystemGuard,
+  createProcessInspector,
+  NodeProcessDriver,
+  ProcessTerminator,
+  type PortInspector,
+  type ProcessInspector,
+} from '@dwp/host';
+import {
+  BackupsRepository,
+  EnvironmentsRepository,
+  ExecutionsRepository,
+  ExternalEditorsRepository,
+  EventsRepository,
+  ManagedProcessesRepository,
+  MetricsRepository,
+  NotificationPreferencesRepository,
+  openDatabase,
+  PortBindingsRepository,
+  ProfilesRepository,
+  ProjectsRepository,
+  SecretBox,
+  WorkspacesRepository,
+  WorkflowsRepository,
+} from '@dwp/storage';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
   ActionRecord,
@@ -11,10 +36,23 @@ import type {
   ProjectRecord,
   ProjectModuleRecord,
 } from '@dwp/storage';
+import { BackupService } from '../backup/service';
+import { EnvironmentsService } from '../environments/service';
 import { allowedChildEnvironment } from '../executions/environment';
 import { ExecutionRunner } from '../executions/execution-runner';
 import { LogStore } from '../executions/log-store';
 import { ExecutionService, type ExecutionEvent } from '../executions/service';
+import { ExternalEditorLauncher, type EditorCatalog } from '../files/editor';
+import { FilesService } from '../files/service';
+import { GitService, type GitServiceOptions } from '../git/service';
+import { PortsService } from '../ports/service';
+import { MonitoringService, type MonitoringServiceDeps } from '../monitoring/service';
+import { NotificationsService, type NotificationEvent } from '../notifications/service';
+import { ProcessesService } from '../processes/service';
+import { ProfilesService } from '../profiles/service';
+import { WorkflowsService, type WorkflowEvent } from '../workflows/service';
+import { WorkspacesService } from '../workspaces/service';
+import type { WorkspaceEvent } from '../workspaces/types';
 import { ProjectDetector } from './detector';
 
 export interface ImportProjectRequest {
@@ -214,14 +252,117 @@ export interface ProjectsRuntime {
   service: ProjectsService;
   executionRepository: ExecutionsRepository;
   executions: ExecutionService;
+  processes: ProcessesService;
+  ports: PortsService;
+  portBindings: PortBindingsRepository;
+  environmentsRepository: EnvironmentsRepository;
+  environments: EnvironmentsService;
+  git: GitService;
+  workspacesRepository: WorkspacesRepository;
+  workspaces: WorkspacesService;
+  workflowsRepository: WorkflowsRepository;
+  workflows: WorkflowsService;
+  /** Project-scoped file browse/search/read/write with recoverable copies, and editor launching. */
+  files: FilesService;
+  /** Dashboard summaries and retained metrics (`start()` begins periodic sampling). */
+  monitoring: MonitoringService;
+  /** Event history and in-app notifications; fed by execution/workspace/workflow events. */
+  notifications: NotificationsService;
+  /** Schema-versioned configuration export, validation and confirmed snapshot restore. */
+  backup: BackupService;
+  /** Application profiles and external editor configuration (`profiles.catalog` feeds `files`). */
+  profiles: ProfilesService;
+  /**
+   * Run once at backend start (before listening), after the execution recovery done by
+   * `createProjectsRuntime`: classifies processes left by a previous backend as orphan or lost.
+   */
+  reconcile(): Promise<{ orphans: number; lost: number }>;
 }
 
+/**
+ * Runtime log retention: 8 MiB x 16 files keeps roughly one million typical output lines
+ * (about 110 bytes each) per execution, at most 128 MiB of disk. `LogStore` itself keeps the
+ * smaller 1 MiB x 5 defaults for embedders that do not choose.
+ */
+const DEFAULT_RUNTIME_LOG_BYTES_PER_FILE = 8 * 1024 * 1024;
+const DEFAULT_RUNTIME_LOG_FILES = 16;
+
 export interface ProjectsRuntimeOptions {
+  /** Overrides the per-file size of execution output logs (default 8 MiB). */
+  logMaxBytesPerFile?: number;
+  /** Overrides how many log files are kept per execution (default 16). */
+  logMaxFiles?: number;
   /** Directory for per-execution output logs (kept apart from relational metadata). */
   logDirectory: string;
   /** Maximum executions running at the same time. Default 4. */
   maxConcurrentExecutions?: number;
+  /**
+   * File holding the 32-byte key that encrypts secret environment values (created with mode 0600
+   * on first use). Default: `secret.key` next to the database; in-memory databases get a random
+   * key that lives only as long as the process.
+   */
+  secretKeyPath?: string;
+  /** Overrides for the Git service (tests isolate git configuration or shorten timeouts). */
+  git?: Omit<GitServiceOptions, 'projects'>;
   publish?: (event: ExecutionEvent) => void;
+  /** Receives every change of a workspace start/stop run. */
+  publishWorkspace?: (event: WorkspaceEvent) => void;
+  /** Receives workflow run and node state changes (the server forwards them to realtime). */
+  publishWorkflow?: (event: WorkflowEvent) => void;
+  /** Receives created/changed notifications (the server forwards them to realtime). */
+  publishNotification?: (event: NotificationEvent) => void;
+  /** Overrides for monitoring (probe, thresholds, retention); tests inject fakes. */
+  monitoring?: Partial<
+    Pick<
+      MonitoringServiceDeps,
+      'system' | 'thresholds' | 'retentionMaxAgeMs' | 'retentionMaxSamples' | 'now' | 'onError'
+    >
+  >;
+  /**
+   * Directory for recoverable copies made before file writes (`<hash of path>/<timestamp>`).
+   * Default: `file-backups` next to the database (next to the log directory for in-memory ones).
+   */
+  fileBackupDirectory?: string;
+  /**
+   * External editors for the file launcher. Default: the editors configured through `profiles`
+   * (an unknown or unavailable editor reports `EDITOR_UNAVAILABLE`, never a substitute).
+   */
+  editorCatalog?: EditorCatalog;
+  /**
+   * Directory for configuration backups (`backup-*.json`, `pre-restore-*.json`). Default:
+   * `backups` next to the database (next to the log directory for in-memory ones).
+   */
+  backupDirectory?: string;
+}
+
+/**
+ * Platforms without a process/port driver still run the rest of the portal: the inspectors then
+ * reject with `UnsupportedPlatformError` when used (the API reports it) instead of failing startup.
+ */
+function platformInspectors(): { processes: ProcessInspector; ports: PortInspector } {
+  try {
+    return {
+      processes: createProcessInspector(process.platform),
+      ports: createPortInspector(process.platform),
+    };
+  } catch (error) {
+    const fail = (): never => {
+      throw error;
+    };
+    return {
+      processes: {
+        list: async () => fail(),
+        get: async () => fail(),
+        listTree: async () => fail(),
+        verifyIdentity: async () => fail(),
+      },
+      ports: {
+        inspectListeningPorts: async () => fail(),
+        isAvailable: async () => fail(),
+        listListeners: async () => fail(),
+      },
+    };
+  }
 }
 
 export function createProjectsRuntime(
@@ -231,17 +372,190 @@ export function createProjectsRuntime(
   const database = openDatabase(databasePath);
   const repository = new ProjectsRepository(database);
   const executionRepository = new ExecutionsRepository(database);
+  const portBindings = new PortBindingsRepository(database);
+  const secretBox =
+    options.secretKeyPath === undefined && databasePath === ':memory:'
+      ? new SecretBox(randomBytes(32))
+      : SecretBox.fromKeyFile(options.secretKeyPath ?? join(dirname(databasePath), 'secret.key'));
+  const environmentsRepository = new EnvironmentsRepository(database, secretBox);
+  const environments = new EnvironmentsService({
+    repository: environmentsRepository,
+    hostEnvironment: allowedChildEnvironment,
+  });
+  const profiles = new ProfilesService({
+    profiles: new ProfilesRepository(database),
+    editors: new ExternalEditorsRepository(database),
+  });
   const detector = new ProjectDetector(() => repository.listProjectPaths());
   const service = new ProjectsService(repository, detector);
+
+  const { processes: inspector, ports: portInspector } = platformInspectors();
+  // Processes and executions need each other: the registry records what executions start, and
+  // stopping a managed process goes through its execution. The closure breaks the cycle.
+  const executionRef: { current: ExecutionService | undefined } = { current: undefined };
+  const requireExecutions = (): ExecutionService => {
+    if (!executionRef.current) throw new Error('Execution service is not initialised yet.');
+    return executionRef.current;
+  };
+  const processes = new ProcessesService({
+    inspector,
+    terminator: new ProcessTerminator({ inspector }),
+    registry: new ManagedProcessesRepository(database),
+    active: () => (executionRef.current ? executionRef.current.activeProcesses() : []),
+    stopExecution: (executionId) => requireExecutions().cancel(executionId),
+  });
+  // Workspace runs follow execution states; the service exists only after the execution service.
+  const workspacesRef: { current: WorkspacesService | undefined } = { current: undefined };
+  const notificationsRef: { current: NotificationsService | undefined } = { current: undefined };
   const executions = new ExecutionService({
     projects: repository,
     executions: executionRepository,
     runner: new ExecutionRunner(new NodeProcessDriver()),
-    logStore: new LogStore(options.logDirectory),
+    logStore: new LogStore(options.logDirectory, {
+      maxBytesPerFile: options.logMaxBytesPerFile ?? DEFAULT_RUNTIME_LOG_BYTES_PER_FILE,
+      maxFiles: options.logMaxFiles ?? DEFAULT_RUNTIME_LOG_FILES,
+    }),
     scheduler: new ExecutionScheduler({ maxConcurrent: options.maxConcurrentExecutions ?? 4 }),
+    processRegistry: processes,
     environment: allowedChildEnvironment,
-    ...(options.publish === undefined ? {} : { publish: options.publish }),
+    environments,
+    publish: (event) => {
+      try {
+        workspacesRef.current?.handleExecutionEvent(event);
+        // never throws: a notification problem must not break execution bookkeeping
+        notificationsRef.current?.handleExecutionEvent(event);
+      } finally {
+        options.publish?.(event);
+      }
+    },
   });
+  executionRef.current = executions;
+  const workspacesRepository = new WorkspacesRepository(database);
+  const eventsRepository = new EventsRepository(database);
+  const notifications = new NotificationsService({
+    events: eventsRepository,
+    preferences: new NotificationPreferencesRepository(database),
+    readOutput: async (executionId) => executions.readOutput(executionId),
+    projectName: (projectId) => repository.getProject(projectId)?.name ?? null,
+    workspaceName: (workspaceId) => workspacesRepository.getWorkspace(workspaceId)?.name ?? null,
+    ...(options.publishNotification === undefined ? {} : { publish: options.publishNotification }),
+  });
+  notificationsRef.current = notifications;
+  const workspaces = new WorkspacesService({
+    repository: workspacesRepository,
+    projects: repository,
+    executions,
+    publish: (event) => {
+      notifications.handleWorkspaceEvent(event);
+      options.publishWorkspace?.(event);
+    },
+  });
+  workspacesRef.current = workspaces;
   executions.recoverOnStartup();
-  return { database, repository, service, executionRepository, executions };
+
+  const workflowsRepository = new WorkflowsRepository(database);
+  const workflows = new WorkflowsService({
+    repository: workflowsRepository,
+    executions,
+    runner: new ExecutionRunner(new NodeProcessDriver()),
+    projects: repository,
+    environment: allowedChildEnvironment,
+    publish: (event) => {
+      notifications.handleWorkflowEvent(event);
+      options.publishWorkflow?.(event);
+    },
+  });
+  workflows.recoverOnStartup();
+
+  const dataDirectory = databasePath === ':memory:' ? undefined : dirname(databasePath);
+  const files = new FilesService({
+    projects: repository,
+    guard: new FileSystemGuard({
+      allowedRoots: () => repository.listProjectPaths(),
+      backupDirectory:
+        options.fileBackupDirectory ??
+        join(dataDirectory ?? dirname(options.logDirectory), 'file-backups'),
+      // Never expose the database, secret key or logs, even when a project directory contains them.
+      deniedRoots: [
+        ...(dataDirectory === undefined
+          ? []
+          : [
+              databasePath,
+              `${databasePath}-wal`,
+              `${databasePath}-shm`,
+              options.secretKeyPath ?? join(dataDirectory, 'secret.key'),
+            ]),
+        options.logDirectory,
+      ],
+    }),
+    editor: new ExternalEditorLauncher({
+      catalog: options.editorCatalog ?? profiles.catalog,
+    }),
+  });
+  const ports = new PortsService({
+    ports: portInspector,
+    processes,
+    bindings: portBindings,
+    projects: repository,
+  });
+  const monitoring = new MonitoringService({
+    projects: repository,
+    executions,
+    processes,
+    ports,
+    workspaces,
+    events: eventsRepository,
+    metrics: new MetricsRepository(database),
+    firstError: (executionId) => notifications.firstErrorLocation(executionId),
+    ...(options.monitoring ?? {}),
+  });
+  return {
+    database,
+    repository,
+    service,
+    executionRepository,
+    executions,
+    processes,
+    ports,
+    portBindings,
+    environmentsRepository,
+    environments,
+    git: new GitService({ projects: repository, ...(options.git ?? {}) }),
+    workflowsRepository,
+    workflows,
+    files,
+    workspacesRepository,
+    workspaces,
+    monitoring,
+    notifications,
+    backup: new BackupService({
+      repository: new BackupsRepository(database, secretBox),
+      backupDirectory:
+        options.backupDirectory ?? join(dataDirectory ?? dirname(options.logDirectory), 'backups'),
+    }),
+    profiles,
+    reconcile: async () => {
+      const result = await processes.reconcileOnStartup();
+      if (result.orphans > 0) {
+        // surface what the previous backend left behind; once per orphan (deduplicated by identity)
+        try {
+          const { processes: listed } = await processes.list({ scope: 'portal', limit: 1000 });
+          for (const entry of listed) {
+            if (entry.status === 'orphan' && entry.rootPid === null) {
+              notifications.handleProcessOrphan({
+                pid: entry.pid,
+                startTicks: entry.startTicks,
+                command: entry.command,
+                projectId: entry.projectId,
+                executionId: entry.executionId,
+              });
+            }
+          }
+        } catch {
+          // the orphans are still listed by the process inventory; the alert is best effort
+        }
+      }
+      return result;
+    },
+  };
 }

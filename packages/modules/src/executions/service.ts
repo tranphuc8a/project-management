@@ -3,22 +3,67 @@ import {
   buildCommand,
   DuplicateStartError,
   ExecutionScheduler,
+  isSecretKeyName,
   planRerun,
-  snapshotEnvironment,
+  resolveEnvironment,
   type JobMode,
+  type ResolvedEnvironment,
   type TerminalExecutionState,
 } from '@dwp/core';
 import type {
+  ActionRecord,
   ExecutionAttemptRecord,
   ExecutionListOptions,
   ExecutionRecord,
   ExecutionsRepository,
   ProjectsRepository,
 } from '@dwp/storage';
+import type { ManagedProcessIdentity } from '@dwp/host';
 import type { ExecutionRunner, ExecutionResult } from './execution-runner';
 import type { LogEntry, LogStore } from './log-store';
 
 export { DuplicateStartError };
+
+/** An execution whose OS process is alive in this backend right now. */
+export interface ActiveProcessRef {
+  executionId: string;
+  projectId: string;
+  actionId: string;
+  attempt: number;
+  identity: ManagedProcessIdentity;
+}
+
+export interface ProcessRegistration {
+  executionId: string;
+  projectId: string;
+  actionId: string;
+  attempt: number;
+  identity: ManagedProcessIdentity;
+  command: { executable: string; args: string[]; cwd: string };
+}
+
+/**
+ * Durable record of started processes, so a later backend can tell its own leftovers from
+ * strangers. Failures are swallowed: bookkeeping must never break an execution.
+ */
+export interface ProcessRegistry {
+  registerStart(registration: ProcessRegistration): void;
+  registerExit(identityId: string, endedAt: number): void;
+}
+
+/** What the execution service needs from the environment module (see `EnvironmentsService`). */
+export interface EnvironmentResolverPort {
+  /** Resolves the real environment for an action at spawn time; may throw (required, cycle). */
+  resolveForAction(context: {
+    actionId: string;
+    projectId: string;
+    workingDirectory: string;
+    hostEnvironment: Readonly<Record<string, string>>;
+    overrides?: Readonly<Record<string, string>>;
+    /** Activates the workspace environment layer when the run is part of a workspace start. */
+    workspaceId?: string;
+  }): ResolvedEnvironment;
+}
 
 export type ExecutionEvent =
   | { type: 'state'; execution: ExecutionRecord }
@@ -30,8 +75,18 @@ export interface ExecutionServiceDeps {
   runner: ExecutionRunner;
   logStore: LogStore;
   scheduler: ExecutionScheduler;
-  /** Environment given to child processes; resolved at spawn time, never read from a snapshot. */
+  /** Optional durable registry of started processes (see `ProcessesService`). */
+  processRegistry?: ProcessRegistry;
+  /**
+   * Host environment given to child processes: the lowest precedence layer, an allowlist of the
+   * backend's own variables. Read at start time, never taken from a stored snapshot.
+   */
   environment: () => Record<string, string>;
+  /**
+   * Resolves profile/project/action/run layers on top of the host environment. Without it the
+   * host environment alone is used (actions behave as before environment profiles existed).
+   */
+  environments?: EnvironmentResolverPort;
   /** Receives state changes and output batches (the server forwards them to realtime). */
   publish?: (event: ExecutionEvent) => void;
   newId?: () => string;
@@ -40,6 +95,10 @@ export interface ExecutionServiceDeps {
 export interface StartActionOptions {
   mode?: JobMode;
   groupKey?: string;
+  /** One-off environment values for this run (highest precedence). */
+  envOverrides?: Record<string, string>;
+  /** Set when the run is a workspace member start (enables the workspace environment layer). */
+  workspaceId?: string;
 }
 
 export class ActionNotFoundError extends Error {
@@ -56,8 +115,6 @@ export class ExecutionNotFoundError extends Error {
   }
 }
 
-const SECRET_KEY_PATTERN = /(token|secret|password|passwd|credential|api[_-]?key|private[_-]?key)/i;
-
 interface ActiveRun {
   stopRequested: boolean;
   completion: Promise<void>;
@@ -70,6 +127,12 @@ interface ActiveRun {
 export class ExecutionService {
   private readonly deps: ExecutionServiceDeps;
   private readonly active = new Map<string, ActiveRun>();
+  /**
+   * Real environments of queued/running executions, in memory only: the database holds just the
+   * masked snapshot. Fixed when the execution is created, so editing a profile afterwards cannot
+   * change what a queued execution or one of its retries gets.
+   */
+  private readonly spawnEnvironments = new Map<string, Readonly<Record<string, string>>>();
   private closed = false;
 
   constructor(deps: ExecutionServiceDeps) {
@@ -84,12 +147,17 @@ export class ExecutionService {
   startAction(actionId: string, options: StartActionOptions = {}): ExecutionRecord {
     const action = this.deps.projects.getAction(actionId);
     if (!action) throw new ActionNotFoundError(actionId);
-    const env = this.deps.environment();
+    const resolved = this.resolveEnvironment(
+      action,
+      options.envOverrides,
+      action.workingDirectory,
+      options.workspaceId,
+    );
     const command = buildCommand({
       executable: action.executable,
       args: action.args,
       workingDirectory: action.workingDirectory,
-      env,
+      env: resolved.env,
       useShell: action.useShell,
     });
     return this.enqueue({
@@ -102,7 +170,7 @@ export class ExecutionService {
         cwd: command.cwd,
         useShell: command.useShell,
       },
-      env,
+      env: resolved,
       timeoutMs: action.timeoutMs,
       maxAttempts: action.maxAttempts,
       mode: options.mode ?? 'concurrent',
@@ -110,9 +178,17 @@ export class ExecutionService {
     });
   }
 
-  /** Re-runs a finished execution with its original command; the original record is untouched. */
+  /**
+   * Re-runs a finished execution with its original command; the original record (and its
+   * environment snapshot) is untouched. The environment is resolved again now, from the action's
+   * current profiles; if the action no longer exists only the host environment applies.
+   */
   rerun(executionId: string): ExecutionRecord {
     const original = this.require(executionId);
+    const action = this.deps.projects.getAction(original.actionId);
+    const resolved = action
+      ? this.resolveEnvironment(action, undefined, original.command.cwd)
+      : this.hostOnlyEnvironment();
     const newId = this.newId();
     const plan = planRerun(
       {
@@ -132,7 +208,7 @@ export class ExecutionService {
       actionName: original.actionName,
       rerunOf: original.id,
       command: original.command,
-      env: this.deps.environment(),
+      env: resolved,
       timeoutMs: original.timeoutMs,
       maxAttempts: original.maxAttempts,
       mode: plan.mode,
@@ -144,6 +220,7 @@ export class ExecutionService {
     const record = this.require(executionId);
     if (record.state === 'queued') {
       this.deps.scheduler.cancel(executionId);
+      this.spawnEnvironments.delete(executionId);
       const cancelled = this.deps.executions.updateExecution(executionId, {
         state: 'cancelled',
         endedAt: Date.now(),
@@ -159,6 +236,23 @@ export class ExecutionService {
       await run.completion;
     }
     return this.require(executionId);
+  }
+
+  /** Read-only snapshot of executions with a live process, with their identities. */
+  activeProcesses(): ActiveProcessRef[] {
+    const result: ActiveProcessRef[] = [];
+    for (const { executionId, identity } of this.deps.runner.activeProcesses()) {
+      const record = this.deps.executions.getExecution(executionId);
+      if (!record) continue;
+      result.push({
+        executionId,
+        projectId: record.projectId,
+        actionId: record.actionId,
+        attempt: record.attempt,
+        identity,
+      });
+    }
+    return result;
   }
 
   get(executionId: string): ExecutionRecord | null {
@@ -184,6 +278,19 @@ export class ExecutionService {
     return { queued: queued.sort(byAge), running: running.sort(byAge) };
   }
 
+  /**
+   * Streams the retained output text (stdout and stderr interleaved in arrival order) one file at
+   * a time, so downloading a very large log never builds it in memory. Throws synchronously when
+   * the execution does not exist.
+   */
+  streamLogText(executionId: string): AsyncIterable<string> {
+    this.require(executionId);
+    const logStore = this.deps.logStore;
+    return (async function* () {
+      for await (const entry of logStore.iterate(executionId)) yield entry.text;
+    })();
+  }
+
   readOutput(
     executionId: string,
     options: { afterSeq?: number; stream?: 'stdout' | 'stderr'; limit?: number } = {},
@@ -201,6 +308,7 @@ export class ExecutionService {
       await this.deps.runner.stop(id).catch(() => false);
     }
     await Promise.all(runs.map(([, run]) => run.completion));
+    this.spawnEnvironments.clear();
     await this.deps.logStore.close();
   }
 
@@ -213,7 +321,7 @@ export class ExecutionService {
     actionName: string;
     rerunOf?: string;
     command: ExecutionRecord['command'];
-    env: Record<string, string>;
+    env: ResolvedEnvironment;
     timeoutMs: number | null;
     maxAttempts: number;
     mode: JobMode;
@@ -230,7 +338,6 @@ export class ExecutionService {
       ...(input.timeoutMs === null ? {} : { timeoutMs: input.timeoutMs }),
       maxAttempts: input.maxAttempts,
     });
-    const secretKeys = Object.keys(input.env).filter((key) => SECRET_KEY_PATTERN.test(key));
     const record = this.deps.executions.createExecution({
       id,
       projectId: input.projectId,
@@ -241,8 +348,9 @@ export class ExecutionService {
       maxAttempts: input.maxAttempts,
       timeoutMs: input.timeoutMs,
       command: input.command,
-      environment: { ...snapshotEnvironment(input.env, secretKeys).values },
+      environment: { ...input.env.snapshot.values },
     });
+    this.spawnEnvironments.set(id, input.env.env);
     this.emitState(record);
     this.pump();
     return record;
@@ -284,7 +392,7 @@ export class ExecutionService {
           executable: record.command.executable,
           args: record.command.args,
           cwd: record.command.cwd,
-          env: this.deps.environment(),
+          env: this.spawnEnvironments.get(id) ?? this.deps.environment(),
           useShell: record.command.useShell,
         },
         {
@@ -294,10 +402,12 @@ export class ExecutionService {
           onBatch: (entries) => this.deps.publish?.({ type: 'output', executionId: id, entries }),
         },
       );
+      this.registerProcess(record, attempt, handle.processIdentity);
       scheduler.markRunning(id);
       this.emitState(executions.updateExecution(id, { state: 'running' }));
       if (run.stopRequested) void runner.stop(id);
       result = await handle.completion;
+      this.unregisterProcess(handle.processIdentity.id, result.endedAt);
     } catch (error) {
       // The process could not be started (missing executable, bad working directory, ...).
       const message = error instanceof Error ? error.message : String(error);
@@ -314,6 +424,37 @@ export class ExecutionService {
       };
     }
     this.finishAttempt(id, attempt, result);
+  }
+
+  private unregisterProcess(identityId: string, endedAt: number): void {
+    try {
+      this.deps.processRegistry?.registerExit(identityId, endedAt);
+    } catch {
+      // bookkeeping must not break an execution
+    }
+  }
+
+  private registerProcess(
+    record: ExecutionRecord,
+    attempt: number,
+    identity: ManagedProcessIdentity,
+  ): void {
+    try {
+      this.deps.processRegistry?.registerStart({
+        executionId: record.id,
+        projectId: record.projectId,
+        actionId: record.actionId,
+        attempt,
+        identity,
+        command: {
+          executable: record.command.executable,
+          args: record.command.args,
+          cwd: record.command.cwd,
+        },
+      });
+    } catch {
+      // bookkeeping must not break an execution
+    }
   }
 
   private finishAttempt(id: string, attempt: number, result: ExecutionResult): void {
@@ -346,6 +487,7 @@ export class ExecutionService {
       );
       return;
     }
+    this.spawnEnvironments.delete(id);
     this.emitState(
       executions.updateExecution(id, {
         state,
@@ -355,6 +497,43 @@ export class ExecutionService {
         durationMs: result.durationMs,
       }),
     );
+  }
+
+  /** Host layer plus profile/project/action/run layers when an environment module is wired. */
+  private resolveEnvironment(
+    action: ActionRecord,
+    envOverrides?: Record<string, string>,
+    workingDirectory = action.workingDirectory,
+    workspaceId?: string,
+  ): ResolvedEnvironment {
+    const host = this.deps.environment();
+    if (!this.deps.environments) return this.hostOnlyEnvironment(host, envOverrides);
+    return this.deps.environments.resolveForAction({
+      actionId: action.id,
+      projectId: action.projectId,
+      workingDirectory,
+      hostEnvironment: host,
+      ...(envOverrides === undefined ? {} : { overrides: envOverrides }),
+      ...(workspaceId === undefined ? {} : { workspaceId }),
+    });
+  }
+
+  private hostOnlyEnvironment(
+    host: Readonly<Record<string, string>> = this.deps.environment(),
+    overrides?: Readonly<Record<string, string>>,
+  ): ResolvedEnvironment {
+    const layer = (kind: 'host' | 'run', values: Readonly<Record<string, string>>) => ({
+      kind,
+      variables: Object.entries(values).map(([key, value]) => ({
+        key,
+        value,
+        secret: isSecretKeyName(key),
+      })),
+    });
+    return resolveEnvironment([
+      layer('host', host),
+      ...(overrides === undefined ? [] : [layer('run', overrides)]),
+    ]);
   }
 
   private emitState(execution: ExecutionRecord): void {
