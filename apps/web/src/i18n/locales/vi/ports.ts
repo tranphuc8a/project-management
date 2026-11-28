@@ -46,7 +46,6 @@ export const ports = {
   'ports.fact.action': 'action {id}',
   'ports.viewProcess': 'Xem trong Processes',
   'ports.viewProcessOf': 'Xem trong Processes (process {pid}, cổng {port})',
-  'ports.openExecution': 'Mở execution của cổng {port}',
   'ports.bindings.title': 'Binding cổng ↔ project/action ({n})',
   'ports.bindings.hint':
     'Binding cho portal biết cổng nào thuộc về project hay action nào, để cảnh báo xung đột trước khi chạy và không gợi ý cổng đã được gán.',

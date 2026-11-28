@@ -8,6 +8,7 @@ import {
   describeOwner,
   needsPreflight,
   ownerKind,
+  ownerName,
   parsePortInput,
   preflightOutcome,
   usableSuggestions,
@@ -115,5 +116,20 @@ describe('bindings', () => {
     expect(bindingTargetLabel({ projectId: 'p1', actionId: null }, project, action)).toBe(
       'alpha (toàn project)',
     );
+  });
+});
+
+describe('ownerName', () => {
+  it('shows the program and the script it runs, never the directory', () => {
+    expect(ownerName({ command: '/usr/bin/node', args: ['server.js'] })).toBe('node server.js');
+    expect(
+      ownerName({ command: 'node', args: ['/app/node_modules/.bin/vite', '--port', '3000'] }),
+    ).toBe('node vite');
+  });
+  it('ignores options and a missing argument list', () => {
+    expect(
+      ownerName({ command: '/usr/lib/postgresql/16/bin/postgres', args: ['-D', '/data'] }),
+    ).toBe('postgres');
+    expect(ownerName({ command: 'sshd', args: [] })).toBe('sshd');
   });
 });

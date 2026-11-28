@@ -23,6 +23,7 @@ import {
   setSize,
   tableHeaders,
   fieldIdsOf,
+  listRows,
 } from './list-support';
 import {
   allProcesses,
@@ -675,15 +676,16 @@ test.describe('list frame on the other screens (mocked API)', () => {
       ),
     );
     await installMock(page, api);
-    await page.goto('/executions');
-    const history = page.getByRole('list', { name: 'Lịch sử execution' });
-    await expect(history.getByRole('listitem')).toHaveCount(12);
+    // The screen opens as a table (v2); the frame still draws rows on request.
+    await page.goto('/executions?view=list');
+    const history = listRows(page, 'Lịch sử execution');
+    await expect(history).toHaveCount(12);
 
-    await page.goto('/executions?pageSize=10');
-    await expect(history.getByRole('listitem')).toHaveCount(10);
+    await page.goto('/executions?view=list&pageSize=10');
+    await expect(history).toHaveCount(10);
     const nav = page.getByRole('navigation', { name: 'Phân trang lịch sử' });
     await nav.getByRole('button', { name: 'Trang sau' }).click();
-    await expect(history.getByRole('listitem')).toHaveCount(2);
+    await expect(history).toHaveCount(2);
     expect(api.calls('GET', /^\/executions$/).some((r) => r.search.includes('offset=10'))).toBe(
       true,
     );
@@ -711,8 +713,10 @@ test.describe('list frame on the other screens (mocked API)', () => {
     await installMock(page, api);
 
     await page.goto('/processes');
-    const rows = page.locator('.dwp-pp-table-wrap tbody tr.ant-table-row');
+    const rows = page.locator('table[aria-label="Danh sách process"] tbody tr.ant-table-row');
+    await openFilters(page);
     await page.getByText('Tất cả process', { exact: true }).click();
+    await page.keyboard.press('Escape');
     await expect(rows).toHaveCount(allProcesses.length);
     await mode(page, 'Lưới').click();
     await expect(
@@ -726,7 +730,9 @@ test.describe('list frame on the other screens (mocked API)', () => {
     await expect(page.getByText('Không có process khớp bộ lọc')).toBeVisible();
 
     await page.goto('/ports');
-    await expect(page.locator('.dwp-pp-table-wrap tbody tr.ant-table-row').first()).toBeVisible();
+    await expect(
+      page.locator('table[aria-label="Cổng đang lắng nghe"] tbody tr.ant-table-row').first(),
+    ).toBeVisible();
     await mode(page, 'Lưới').first().click();
     await expect(
       page.getByRole('list', { name: 'Cổng đang lắng nghe' }).getByRole('listitem'),

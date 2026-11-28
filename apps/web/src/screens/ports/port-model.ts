@@ -29,6 +29,19 @@ export function ownerKind(owner: PortOwnerDto | null | undefined): OwnerKind {
   return owner.managed ? 'managed' : 'unmanaged';
 }
 
+const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+/**
+ * Short name of the program that holds a port: its executable without the directory, plus the
+ * script or tool it was started with when the first argument is not an option
+ * (`node server.js`, `node vite`, `postgres`).
+ */
+export function ownerName(owner: Pick<PortOwnerDto, 'command' | 'args'>): string {
+  const program = baseName(owner.command);
+  const first = owner.args[0];
+  return first && !first.startsWith('-') ? `${program} ${baseName(first)}` : program;
+}
+
 export function describeOwner(owner: PortOwnerDto | null | undefined): string {
   if (!owner) return 'Không rõ chủ cổng (không đủ quyền đọc).';
   const command = [owner.command, ...owner.args].join(' ');

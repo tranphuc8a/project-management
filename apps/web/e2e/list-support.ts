@@ -48,8 +48,10 @@ async function openToolDialog(page: Page, trigger: Locator, dialog: Locator) {
   }
   await expect(dialog).toBeVisible();
   // Let the opening animation finish so the controls inside are stable.
-  // (the input of an antd button-style Radio is zero-sized by design: skip it.)
-  await expect(dialog.locator('button, input:not(.ant-radio-button-input)').first()).toBeVisible();
+  // (the input of an antd button-style Radio is zero-sized by design: its label is the control.)
+  await expect(
+    dialog.locator('button, label, input:not(.ant-radio-button-input)').first(),
+  ).toBeVisible();
   return dialog;
 }
 

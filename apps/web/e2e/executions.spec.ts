@@ -1128,3 +1128,28 @@ for (const colorScheme of ['dark', 'light'] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+// Densities of the list frame v2 (the matrix above covers the default density at 4 viewports):
+// the smallest and the largest density at the widest and the narrowest viewport.
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(`executions list: ${colorScheme} small and huge at 1280 and 390 (overflow + axe)`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    const errors = captureRuntimeErrors(page);
+    await installMock(page, seeded());
+    await page.emulateMedia({ colorScheme });
+    for (const width of [1280, 390]) {
+      for (const size of ['small', 'huge'] as const) {
+        await page.setViewportSize({ width, height: width === 1280 ? 720 : 844 });
+        await page.goto(`/executions?size=${size}`);
+        await expect(historyRows(page)).toHaveCount(allExecutions.length);
+        await expect(queueRows(page)).toHaveCount(2);
+        const label = `executions/${colorScheme}/${width}/${size}`;
+        await expectNoHorizontalOverflow(page, label);
+        await expectNoSeriousAxeViolations(page, label);
+      }
+    }
+    expect(errors.filter((text) => !/Failed to load resource/.test(text))).toEqual([]);
+  });
+}

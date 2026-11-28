@@ -36,7 +36,7 @@
 .dwp-pp-cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--dwp-gap-tight);
   min-width: 0;
 }
 
@@ -211,4 +211,32 @@
 .dwp-pp-select .ant-select-placeholder,
 .dwp-pp-select.ant-select-disabled .ant-select-placeholder {
   color: var(--dwp-text-secondary);
+}
+
+/* Ports: the two lists share the screen as tabs; the panel fills the rest of the page. */
+.dwp-pp-tabs {
+  flex: 0 0 auto;
+  padding-inline: var(--dwp-gutter);
+}
+
+.dwp-pp-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-pp-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+  min-width: 0;
+}
+
+.dwp-pp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-block);
+  min-width: 0;
 }

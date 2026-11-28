@@ -8,6 +8,7 @@ import {
   processFixtures,
   ProcessPortsApi,
 } from './processes-ports-support';
+import { openDisplay, openFilters, setSize, type ListSizeName } from './list-support';
 import {
   alpha,
   beta,
@@ -58,13 +59,29 @@ function seeded(options: { occupied?: boolean } = {}) {
   return api;
 }
 
-const processRows = (page: Page) => page.locator('.dwp-pp-table-wrap tbody tr.ant-table-row');
+// A table on wide viewports, rows on narrow ones.
+const processRows = (page: Page) =>
+  page.locator(
+    'table[aria-label="Danh sách process"] tbody tr.ant-table-row, ul[aria-label="Danh sách process"] > li',
+  );
+const listenerRows = (page: Page) =>
+  page.locator('table[aria-label="Cổng đang lắng nghe"] tbody tr.ant-table-row');
 const stopCalls = (api: ProcessPortsApi) => api.calls('POST', /^\/processes\/\d+\/stop$/);
 const rowOf = (page: Page, text: string) => processRows(page).filter({ hasText: text });
 
+/** The scope and the state filters live in the Tray's "Bộ lọc" dialog (list frame v2). */
 async function showAllProcesses(page: Page) {
+  await openFilters(page);
   await page.getByText('Tất cả process', { exact: true }).click();
   await expect(processRows(page)).toHaveCount(allProcesses.length + 1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: /^Bộ lọc/ })).toHaveCount(0);
+}
+
+/** Opens the "Binding" list of the Ports screen (listeners and bindings are two tabs). */
+async function openBindingsTab(page: Page) {
+  await page.getByRole('tab', { name: 'Binding' }).click();
+  await expect(page.getByRole('region', { name: /Binding cổng/ })).toBeVisible();
 }
 
 // ---------------------------------------------------------------------------
@@ -100,10 +117,12 @@ test.describe('processes screen (mocked API)', () => {
     ).toBe(true);
 
     // Status filter with counts.
+    await openFilters(page);
     await page.getByText('Ngoài portal (5)', { exact: true }).click();
     await expect(processRows(page)).toHaveCount(5);
     await page.getByText('Tất cả (10)', { exact: true }).click();
     await expect(processRows(page)).toHaveCount(10);
+    await page.keyboard.press('Escape');
 
     // Search matches pid, name, command line and user, and is also sent to the server.
     await page.getByLabel('Tìm process').fill('http.server');
@@ -370,7 +389,7 @@ test.describe('ports screen (mocked API)', () => {
     await installMock(page, api);
     await page.goto('/ports');
     await expect(page.getByRole('heading', { name: 'Ports', level: 1 })).toBeVisible();
-    const rows = page.locator('.dwp-pp-table-wrap').first().locator('tbody tr.ant-table-row');
+    const rows = listenerRows(page);
     await expect(rows).toHaveCount(5);
     await expect(
       rows.filter({ hasText: 'vite' }).getByText('Do portal quản lý', { exact: true }),
@@ -451,9 +470,7 @@ test.describe('ports screen (mocked API)', () => {
     await expect(page.getByText('Đang tải danh sách cổng')).toBeAttached();
     await expect(page.getByText('Không tải được danh sách cổng')).toBeVisible();
     await page.getByRole('button', { name: 'Thử lại' }).click();
-    await expect(
-      page.locator('.dwp-pp-table-wrap').first().locator('tbody tr.ant-table-row'),
-    ).toHaveCount(5);
+    await expect(listenerRows(page)).toHaveCount(5);
 
     const emptyPage = await page.context().newPage();
     const emptyApi = seeded();
@@ -462,6 +479,7 @@ test.describe('ports screen (mocked API)', () => {
     await installMock(emptyPage, emptyApi);
     await emptyPage.goto('/ports');
     await expect(emptyPage.getByText('Không có cổng TCP nào đang lắng nghe')).toBeVisible();
+    await openBindingsTab(emptyPage);
     await expect(emptyPage.getByText('Chưa có binding cổng nào')).toBeVisible();
     await emptyPage.close();
   });
@@ -470,12 +488,13 @@ test.describe('ports screen (mocked API)', () => {
     const api = seeded();
     await installMock(page, api);
     await page.goto('/ports');
+    await openBindingsTab(page);
     const bindings = page.getByRole('region', { name: /Binding cổng/ });
     await expect(bindings.locator('tbody tr.ant-table-row')).toHaveCount(1);
     await expect(bindings).toContainText('alpha-web · Run');
 
     // Validation first, then a conflict with the existing binding of port 3001.
-    await bindings.getByRole('button', { name: 'Thêm binding' }).click();
+    await page.getByRole('button', { name: 'Thêm binding', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Thêm binding cổng' });
     await dialog.getByRole('button', { name: 'Thêm binding' }).click();
     await expect(dialog.getByText('Chọn project.')).toBeVisible();
@@ -540,10 +559,244 @@ test.describe('ports screen (mocked API)', () => {
     await expect(
       page.getByRole('list', { name: 'Cổng đang lắng nghe' }).getByRole('listitem'),
     ).toHaveCount(5);
+    await expectNoHorizontalOverflow(page, 'ports/390');
+    await openBindingsTab(page);
     await expect(
       page.getByRole('list', { name: 'Danh sách binding cổng' }).getByRole('listitem'),
     ).toHaveCount(1);
     await expectNoHorizontalOverflow(page, 'ports/390');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// List frame v2 (LR-4d): density decides the fields, columns are chosen and remembered
+// ---------------------------------------------------------------------------
+
+const sizes: ListSizeName[] = ['small', 'normal', 'large', 'huge'];
+
+/** Fields drawn anywhere in a list: a field without a value is not drawn for that item. */
+const fieldUnion = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .evaluateAll((items) => [
+      ...new Set(
+        items.flatMap((item) =>
+          [...item.querySelectorAll('[data-field]')].map((node) => node.getAttribute('data-field')),
+        ),
+      ),
+    ]);
+
+test.describe('processes and ports on the list frame v2', () => {
+  test.describe.configure({ timeout: 180_000 });
+
+  const processFields: Record<ListSizeName, string[]> = {
+    small: ['process', 'status', 'actions'],
+    normal: ['process', 'status', 'rss', 'relation', 'actions'],
+    large: [
+      'process',
+      'status',
+      'rss',
+      'relation',
+      'cpu',
+      'user',
+      'threads',
+      'ppid',
+      'startedAt',
+      'actions',
+    ],
+    huge: [
+      'process',
+      'status',
+      'rss',
+      'relation',
+      'cpu',
+      'user',
+      'threads',
+      'ppid',
+      'startedAt',
+      'command',
+      'kernel',
+      'execution',
+      'root',
+      'lost',
+      'actions',
+    ],
+  };
+  const portFields: Record<ListSizeName, string[]> = {
+    small: ['port', 'process', 'actions'],
+    normal: ['port', 'process', 'address', 'owner', 'bindings', 'actions'],
+    large: ['port', 'process', 'address', 'owner', 'bindings', 'user', 'state', 'actions'],
+    huge: [
+      'port',
+      'process',
+      'address',
+      'owner',
+      'bindings',
+      'user',
+      'state',
+      'args',
+      'links',
+      'actions',
+    ],
+  };
+
+  test('AC-4: the density decides which fields a process and a port show', async ({ page }) => {
+    const api = seeded();
+    // The vite listener (port 4173) also has a binding, so the "bound to" field has a value.
+    api.seedListeners(
+      makeListener(3000, devServer),
+      makeListener(4173, processFixtures.vite, {
+        family: 'tcp6',
+        address: '::',
+        bindings: [
+          {
+            id: 'b-2',
+            projectId: 'p-beta',
+            actionId: null,
+            port: 4173,
+            label: 'preview',
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+      }),
+      makeListener(5432, processFixtures.postgres, { address: '127.0.0.1' }),
+      makeListener(8080, null, { pid: hidden.pid }),
+    );
+    await installMock(page, api);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const processCounts: number[] = [];
+    const portCounts: number[] = [];
+    for (const size of sizes) {
+      await page.goto(`/processes?view=list&size=${size}`);
+      await expect(page.getByRole('list', { name: 'Danh sách process' })).toBeVisible();
+      const processIds = await fieldUnion(page, 'ul[aria-label="Danh sách process"] > li');
+      expect(processIds.sort(), `processes/${size}`).toEqual(processFields[size].slice().sort());
+      processCounts.push(processIds.length);
+      const first = page.locator('ul[aria-label="Danh sách process"] > li').first();
+      const perItem = await first.locator('[data-field]').count();
+      if (size === 'small') expect(perItem).toBeLessThanOrEqual(4);
+      // Stop is reachable at every density: an icon at small, a labelled button above.
+      const stop = page.getByRole('button', { name: 'Dừng process 4100 npm' });
+      await expect(stop).toBeVisible();
+      expect(((await stop.textContent()) ?? '').trim() === 'Dừng', `stop/${size}`).toBe(
+        size !== 'small',
+      );
+
+      await page.goto(`/ports?view=list&size=${size}`);
+      await expect(page.getByRole('list', { name: 'Cổng đang lắng nghe' })).toBeVisible();
+      const portIds = await fieldUnion(page, 'ul[aria-label="Cổng đang lắng nghe"] > li');
+      expect(portIds.sort(), `ports/${size}`).toEqual(portFields[size].slice().sort());
+      portCounts.push(portIds.length);
+    }
+    expect(processCounts).toEqual([...processCounts].sort((a, b) => a - b));
+    expect(new Set(processCounts).size).toBe(4);
+    expect(new Set(portCounts).size).toBe(4);
+  });
+
+  test('AC-5 (ports): hide and reorder columns, keep them across a reload, reset', async ({
+    page,
+  }) => {
+    await installMock(page, seeded());
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/ports?view=detail&size=normal');
+    const table = page.locator('table[aria-label="Cổng đang lắng nghe"]');
+    const headers = () =>
+      table
+        .locator('thead th')
+        .evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? '').trim()));
+    await expect(table).toBeVisible();
+    expect(await headers()).toEqual([
+      'Cổng',
+      'Chủ cổng',
+      'Địa chỉ',
+      'Process',
+      'Gán cho',
+      'Thao tác',
+    ]);
+
+    const dialog = await openDisplay(page);
+    const columns = dialog.getByRole('region', { name: 'Chọn và sắp xếp cột' });
+    await expect(columns.getByRole('checkbox', { name: 'Cổng' }).first()).toBeDisabled();
+    await expect(columns.getByRole('checkbox', { name: 'Thao tác' })).toBeDisabled();
+    const address = columns.getByRole('checkbox', { name: 'Địa chỉ' });
+    await address.focus();
+    await page.keyboard.press('Space');
+    await expect(address).not.toBeChecked();
+    const up = columns.getByRole('button', { name: /^Chuyển cột Gán cho lên vị trí/ });
+    await up.focus();
+    await page.keyboard.press('Enter');
+    await expect(up).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(columns.getByRole('status')).toContainText('Cột Gán cho ở vị trí');
+    await page.keyboard.press('Escape');
+    const expected = await headers();
+    expect(expected).not.toContain('Địa chỉ');
+    expect(expected.indexOf('Gán cho')).toBeLessThan(expected.indexOf('Process'));
+    const stored = JSON.parse(
+      (await page.evaluate(() => localStorage.getItem('dwp.list.ports.cols.v1'))) ?? '{}',
+    );
+    expect(stored.custom).toBe(true);
+    expect(stored.hidden).toContain('address');
+
+    await setSize(page, 'large');
+    expect(await headers()).toEqual(expected);
+    await page.reload();
+    await expect(table).toBeVisible();
+    expect(await headers()).toEqual(expected);
+    await expectNoHorizontalOverflow(page, 'ports custom columns');
+
+    const again = await openDisplay(page);
+    await again.getByRole('button', { name: 'Đặt lại theo cỡ' }).click();
+    expect(await headers()).toContain('Địa chỉ');
+    expect(await page.evaluate(() => localStorage.getItem('dwp.list.ports.cols.v1'))).toBeNull();
+  });
+
+  test('AC-5 (processes): the saved columns are kept; AC-3: one region with the pager in view', async ({
+    page,
+  }) => {
+    const api = seeded();
+    api.seedProcesses(
+      ...Array.from({ length: 150 }, (_, index) =>
+        makeProcess({ pid: 9000 + index, name: `proc-${index}`, command: 'sleep' }),
+      ),
+    );
+    await installMock(page, api);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/processes?view=detail&pageSize=100');
+    await openFilters(page);
+    await page.getByText('Tất cả process', { exact: true }).click();
+    await page.keyboard.press('Escape');
+    // 100 per page and the table is virtual: only the visible rows exist in the DOM.
+    const rows = page.locator('.dwp-lv .ant-table-row');
+    await expect(rows.first()).toBeVisible();
+    await expect(page.locator('.dwp-lv')).toHaveAttribute('data-virtual', 'true');
+    const count = await rows.count();
+    console.log(`AC3 processes: ${count} rows in the DOM (100 on the page)`);
+    expect(count).toBeLessThanOrEqual(70);
+    const metrics = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollHeight,
+      inner: window.innerHeight,
+    }));
+    expect(metrics.scroll).toBeLessThanOrEqual(metrics.inner);
+    const pager = page.getByRole('navigation', { name: 'Phân trang process' });
+    await expect(pager).toBeInViewport();
+    const box = (await pager.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(720);
+    console.log(`AC3 processes: pager bottom y=${Math.round(box.y + box.height)}`);
+    // Hidden columns survive a reload (shared mechanism with the other lists).
+    const dialog = await openDisplay(page);
+    await dialog
+      .getByRole('region', { name: 'Chọn và sắp xếp cột' })
+      .getByRole('checkbox', { name: 'RSS' })
+      .uncheck();
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await expect(page.locator('.dwp-lv .ant-table-row').first()).toBeVisible();
+    const heads = await page
+      .locator('.dwp-lv thead th')
+      .evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? '').trim()));
+    expect(heads).not.toContain('RSS');
   });
 });
 
@@ -697,7 +950,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
         name: 'processes',
         path: '/processes',
         ready: async () => {
-          await page.getByText('Tất cả process', { exact: true }).click();
+          await showAllProcesses(page);
           await expect(page.getByText('Ngoài portal', { exact: true }).first()).toBeVisible();
           await expect(page.getByText('Được bảo vệ', { exact: true }).first()).toBeVisible();
         },
@@ -714,7 +967,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
         name: 'stop-unmanaged',
         path: '/processes',
         ready: async () => {
-          await page.getByText('Tất cả process', { exact: true }).click();
+          await showAllProcesses(page);
           await page.getByRole('button', { name: 'Dừng process 5100 python3' }).click();
           await expect(page.getByRole('dialog', { name: 'Dừng process 5100?' })).toBeVisible();
         },
@@ -733,7 +986,8 @@ for (const colorScheme of ['dark', 'light'] as const) {
         name: 'binding-form',
         path: '/ports',
         ready: async () => {
-          await page.getByRole('button', { name: 'Thêm binding' }).click();
+          await openBindingsTab(page);
+          await page.getByRole('button', { name: 'Thêm binding', exact: true }).click();
           await page
             .getByRole('dialog', { name: 'Thêm binding cổng' })
             .getByRole('button', { name: 'Thêm binding' })
@@ -773,5 +1027,41 @@ for (const colorScheme of ['dark', 'light'] as const) {
       }
     }
     expect(errors).toEqual([]);
+  });
+}
+
+// Densities of the list frame v2 (the matrix above covers the default density at 4 viewports):
+// the smallest and the largest density at the widest and the narrowest viewport.
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(`processes and ports: ${colorScheme} small and huge at 1280 and 390 (overflow + axe)`, async ({
+    page,
+  }) => {
+    test.setTimeout(400_000);
+    const errors = captureRuntimeErrors(page);
+    await installMock(page, seeded());
+    await page.emulateMedia({ colorScheme });
+    for (const width of [1280, 390]) {
+      for (const size of ['small', 'huge'] as const) {
+        await page.setViewportSize({ width, height: width === 1280 ? 720 : 844 });
+        await page.goto(`/processes?size=${size}`);
+        await expect(page.getByRole('button', { name: /^Mở chi tiết process 4100/ })).toBeVisible();
+        let label = `processes/${colorScheme}/${width}/${size}`;
+        await expectNoHorizontalOverflow(page, label);
+        await expectNoSeriousAxeViolations(page, label);
+        await page.goto(`/ports?size=${size}`);
+        await expect(
+          page.getByRole('button', { name: /^Xem trong Processes/ }).first(),
+        ).toBeVisible();
+        label = `ports/${colorScheme}/${width}/${size}`;
+        await expectNoHorizontalOverflow(page, label);
+        await expectNoSeriousAxeViolations(page, label);
+        await page.goto(`/ports?tab=bindings&size=${size}`);
+        await expect(page.getByRole('region', { name: /Binding cổng/ })).toBeVisible();
+        label = `bindings/${colorScheme}/${width}/${size}`;
+        await expectNoHorizontalOverflow(page, label);
+        await expectNoSeriousAxeViolations(page, label);
+      }
+    }
+    expect(errors.filter((text) => !/Failed to load resource/.test(text))).toEqual([]);
   });
 }

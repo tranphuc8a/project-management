@@ -55,7 +55,6 @@ export const executions: Dictionary<typeof viExecutions> = {
   'executions.fact.rerunOf': 'rerun of {id}',
   'executions.fact.id': 'id {id}',
   'executions.open': 'Open execution {name} at {when}',
-  'executions.openRerun': 'Open original execution {id}',
   'executions.cancel': 'Cancel',
   'executions.cancelOf': 'Cancel {name}',
 };

@@ -1,119 +1,43 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Switch, Typography, type TableColumnsType } from 'antd';
+import { Alert, Button, Switch, Typography } from 'antd';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { PortListenerDto } from '@dwp/contracts';
 import { listPorts, portKeys } from '../../api/ports';
 import { listProjects, projectKeys } from '../../api/projects';
 import {
   EmptyState,
   ErrorState,
   ListPagination,
-  ListToolbar,
+  ListRegion,
+  ListTools,
   ListView,
   LoadingState,
+  PageActions,
+  PageSummary,
+  PageTray,
+  TabStrip,
+  useListColumns,
   useListView,
+  usePageKind,
   usePagedItems,
 } from '../../design-system';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { navigateTo } from '../../shell/navigation';
-import { OwnerBadge } from '../processes/ProcessBadges';
-import { describeOwner, listenerKey, ownerKind, ownerKindDescriptions } from './port-model';
+import { useT } from '../../i18n';
+import { listenerKey } from './port-model';
+import { useListenerFields } from './port-fields';
 import { PortBindingsPanel } from './PortBindingsPanel';
 import { PortCheckPanel } from './PortCheckPanel';
 import '../processes/processes.css';
-import '../projects/projects.css';
 
 export const PORT_POLL_MS = 10_000;
 
-function OwnerCell({ listener }: { listener: PortListenerDto }) {
-  const kind = ownerKind(listener.owner);
-  return (
-    <span className="dwp-pp-cell">
-      <span className="dwp-pp-badges">
-        <OwnerBadge kind={kind} />
-      </span>
-      {listener.owner ? (
-        <Typography.Text
-          type="secondary"
-          className="dwp-pp-command"
-          title={describeOwner(listener.owner)}
-        >
-          {describeOwner(listener.owner)}
-        </Typography.Text>
-      ) : (
-        <Typography.Text type="secondary" className="dwp-pp-status">
-          {listener.pid !== null ? `pid ${listener.pid} · ` : ''}
-          {ownerKindDescriptions.unknown}
-        </Typography.Text>
-      )}
-    </span>
-  );
-}
+type PortsTab = 'listeners' | 'bindings';
 
-function ListenerActions({ listener }: { listener: PortListenerDto }) {
-  const pid = listener.owner?.pid ?? listener.pid;
-  if (pid === null) return <Typography.Text type="secondary">—</Typography.Text>;
-  return (
-    <Button
-      size="small"
-      onClick={() => navigateTo(`/processes?pid=${pid}`)}
-      aria-label={`Xem trong Processes (process ${pid}, cổng ${listener.port})`}
-    >
-      Xem trong Processes
-    </Button>
-  );
-}
+const tabFromUrl = (): PortsTab =>
+  new URLSearchParams(window.location.search).get('tab') === 'bindings' ? 'bindings' : 'listeners';
 
-function Bindings({
-  listener,
-  projectName,
-}: {
-  listener: PortListenerDto;
-  projectName: (id: string) => string;
-}) {
-  if (listener.bindings.length === 0) {
-    return <Typography.Text type="secondary">—</Typography.Text>;
-  }
-  return (
-    <span className="dwp-pp-cell">
-      {listener.bindings.map((binding) => (
-        <span key={binding.id}>
-          {projectName(binding.projectId)}
-          {binding.label ? ` · ${binding.label}` : ''}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function ListenerSummary({
-  listener,
-  projectName,
-}: {
-  listener: PortListenerDto;
-  projectName: (id: string) => string;
-}) {
-  return (
-    <>
-      <span className="dwp-pp-cell">
-        <span className="dwp-pp-port-number">Cổng {listener.port}</span>
-        <span className="dwp-pp-pid">
-          {listener.address} · {listener.family}
-        </span>
-      </span>
-      <OwnerCell listener={listener} />
-      <div className="dwp-pp-meta">
-        <span>Gán cho:</span>
-        <Bindings listener={listener} projectName={projectName} />
-      </div>
-      <ListenerActions listener={listener} />
-    </>
-  );
-}
-
-/** Listening TCP ports, their owners, the check box and the port ↔ project/action bindings. */
-export function PortsScreen() {
+function ListenersPanel({ projectName }: { projectName: (id: string) => string }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const list = useListView('ports', { mode: 'detail' });
   const query = useDebouncedValue(list.state.search.trim(), 300);
@@ -125,6 +49,151 @@ export function PortsScreen() {
     placeholderData: keepPreviousData,
     refetchInterval: auto ? PORT_POLL_MS : false,
   });
+  const listeners = useMemo(() => ports.data?.listeners ?? [], [ports.data]);
+  const paged = usePagedItems(listeners, list, ports.data !== undefined);
+  const fields = useListenerFields({ projectName });
+  const columns = useListColumns('ports', fields, list.state.size);
+  const activeFilters = list.state.search.trim() === '' ? 0 : 1;
+
+  let body: ReactNode;
+  if (ports.isPending) {
+    body = <LoadingState label={t('ports.listeners.loading')} />;
+  } else if (ports.isError && !ports.data) {
+    body = (
+      <ErrorState
+        title={t('ports.listeners.error')}
+        description={ports.error.message}
+        onRetry={() => void ports.refetch()}
+      />
+    );
+  } else if (listeners.length === 0) {
+    body = query ? (
+      <EmptyState
+        compact
+        title={t('ports.listeners.noMatch')}
+        description={t('ports.listeners.noMatchHint')}
+        action={
+          <Button onClick={() => list.setSearch('')}>{t('ports.listeners.clearSearch')}</Button>
+        }
+      />
+    ) : (
+      <EmptyState
+        compact
+        title={t('ports.listeners.none')}
+        description={t('ports.listeners.noneHint')}
+      />
+    );
+  } else {
+    body = (
+      <ListView
+        items={paged.items}
+        getKey={listenerKey}
+        mode={list.mode}
+        size={list.state.size}
+        label={t('ports.listeners.list')}
+        fields={columns}
+        virtualize={false}
+      />
+    );
+  }
+  const showTools = !ports.isPending && !(ports.isError && !ports.data);
+
+  return (
+    <>
+      <PageActions>
+        <label className="dwp-pp-switch">
+          <Switch size="small" checked={auto} onChange={setAuto} />
+          <span>{t('ports.auto')}</span>
+        </label>
+        <Button
+          icon={<ReloadOutlined aria-hidden="true" />}
+          loading={ports.isFetching && !ports.isPending}
+          onClick={() => void queryClient.invalidateQueries({ queryKey: portKeys.all })}
+        >
+          {t('ports.refresh')}
+        </Button>
+      </PageActions>
+      {showTools ? (
+        <PageSummary>
+          <span role="status">{t('ports.summary.count', { n: listeners.length })}</span>
+        </PageSummary>
+      ) : null}
+      {showTools ? (
+        <PageTray label={t('ports.tray.listeners')} count={activeFilters} stateKey="ports">
+          <ListTools
+            label={t('ports.listeners.toolsLabel')}
+            search={{
+              value: list.state.search,
+              onChange: list.setSearch,
+              label: t('ports.listeners.search'),
+              placeholder: t('ports.listeners.searchHint'),
+            }}
+            onReset={() => list.setSearch('')}
+            activeFilters={activeFilters}
+            mode={list.state.mode}
+            effectiveMode={list.mode}
+            onModeChange={list.setMode}
+            size={list.state.size}
+            onSizeChange={list.setSize}
+            columns={columns}
+            onResetDisplay={() => {
+              list.setSize(list.defaults.size);
+              columns.reset();
+            }}
+          />
+        </PageTray>
+      ) : null}
+      <ListRegion
+        footer={
+          showTools && listeners.length > 0 ? (
+            <ListPagination
+              label={t('ports.listeners.pager')}
+              total={listeners.length}
+              page={paged.page}
+              pageSize={list.state.pageSize}
+              onPageChange={list.setPage}
+              onPageSizeChange={list.setPageSize}
+            />
+          ) : null
+        }
+      >
+        <div className="dwp-region-pad dwp-pp-stack">
+          <PortCheckPanel />
+          <section className="dwp-pp-section" aria-labelledby="port-list-heading">
+            <Typography.Title
+              level={2}
+              id="port-list-heading"
+              className="dwp-project-section-title"
+            >
+              {t('ports.listeners.title', { n: listeners.length })}
+            </Typography.Title>
+            <Typography.Text type="secondary">{t('ports.listeners.readonly')}</Typography.Text>
+            {ports.data && ports.data.unreadableProcesses > 0 ? (
+              <Alert
+                type="info"
+                showIcon
+                title={t('ports.listeners.unreadable', { n: ports.data.unreadableProcesses })}
+                description={t('ports.listeners.unreadableHint')}
+              />
+            ) : null}
+            {body}
+            {ports.isError && ports.data ? (
+              <Typography.Text type="danger" role="alert">
+                {t('ports.refreshFailed', { message: ports.error.message })}
+              </Typography.Text>
+            ) : null}
+          </section>
+        </div>
+      </ListRegion>
+    </>
+  );
+}
+
+/** Listening TCP ports, their owners, the check box and the port ↔ project/action bindings. */
+export function PortsScreen() {
+  usePageKind('workbench');
+  const { t } = useT();
+  const [tab, setTab] = useState<PortsTab>(tabFromUrl);
   const projects = useQuery({
     queryKey: projectKeys.list({ includeArchived: true, limit: 200 }),
     queryFn: () => listProjects({ includeArchived: true, limit: 200 }),
@@ -135,155 +204,48 @@ export function PortsScreen() {
     return (id: string) => names.get(id) ?? id;
   }, [projectItems]);
 
-  const listeners = useMemo(() => ports.data?.listeners ?? [], [ports.data]);
-  const paged = usePagedItems(listeners, list, ports.data !== undefined);
-  const columns: TableColumnsType<PortListenerDto> = [
-    {
-      title: 'Cổng',
-      key: 'port',
-      width: 80,
-      render: (_value, listener) => <span className="dwp-pp-port-number">{listener.port}</span>,
-    },
-    {
-      title: 'Địa chỉ',
-      key: 'address',
-      width: 130,
-      render: (_value, listener) => (
-        <span className="dwp-pp-cell">
-          <span>{listener.address}</span>
-          <span className="dwp-pp-pid">{listener.family}</span>
-        </span>
-      ),
-    },
-    {
-      title: 'Chủ cổng',
-      key: 'owner',
-      render: (_value, listener) => <OwnerCell listener={listener} />,
-    },
-    {
-      title: 'Gán cho',
-      key: 'bindings',
-      width: 150,
-      render: (_value, listener) => <Bindings listener={listener} projectName={projectName} />,
-    },
-    {
-      title: 'Thao tác',
-      key: 'actions',
-      width: 150,
-      render: (_value, listener) => <ListenerActions listener={listener} />,
-    },
-  ];
+  const change = useCallback((key: string) => {
+    const next: PortsTab = key === 'bindings' ? 'bindings' : 'listeners';
+    // The tab lives in the URL (`?tab=bindings`) so a link or a reload opens the same list.
+    const params = new URLSearchParams(window.location.search);
+    if (next === 'bindings') params.set('tab', 'bindings');
+    else params.delete('tab');
+    const search = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`,
+    );
+    setTab(next);
+  }, []);
 
   return (
-    <div className="dwp-projects-screen">
-      <PortCheckPanel />
-
-      <section className="dwp-project-panel" aria-labelledby="port-list-heading">
-        <div className="dwp-project-form-row">
-          <Typography.Title level={2} id="port-list-heading" className="dwp-project-section-title">
-            Cổng đang lắng nghe ({listeners.length})
-          </Typography.Title>
-        </div>
-        <ListToolbar
-          label="cổng"
-          search={{
-            value: list.state.search,
-            onChange: list.setSearch,
-            label: 'Tìm cổng',
-            placeholder: 'Tìm theo cổng hoặc lệnh…',
-          }}
-          onReset={list.reset}
-          activeFilters={list.activeFilters}
-          mode={list.state.mode}
-          effectiveMode={list.mode}
-          onModeChange={list.setMode}
-          size={list.state.size}
-          onSizeChange={list.setSize}
-          actions={
-            <>
-              <label className="dwp-pp-switch">
-                <Switch size="small" checked={auto} onChange={setAuto} />
-                <span>Tự động làm mới (10 giây)</span>
-              </label>
-              <Button
-                icon={<ReloadOutlined aria-hidden="true" />}
-                loading={ports.isFetching && !ports.isPending}
-                onClick={() => void queryClient.invalidateQueries({ queryKey: portKeys.all })}
-              >
-                Làm mới
-              </Button>
-            </>
-          }
+    <>
+      <div className="dwp-pp-tabs">
+        <TabStrip
+          label={t('ports.tabs.aria')}
+          idPrefix="ports-tab"
+          active={tab}
+          onChange={change}
+          panelId={() => 'ports-panel'}
+          tabs={[
+            { key: 'listeners', label: t('ports.tabs.listeners') },
+            { key: 'bindings', label: t('ports.tabs.bindings') },
+          ]}
         />
-        <Typography.Text type="secondary">
-          Màn hình này chỉ xem và kiểm tra cổng; để dừng chủ của một cổng hãy mở process đó trong
-          Processes.
-        </Typography.Text>
-
-        {ports.data && ports.data.unreadableProcesses > 0 ? (
-          <Alert
-            type="info"
-            showIcon
-            title={`${ports.data.unreadableProcesses} process không đọc được`}
-            description="Backend không đủ quyền đọc các process này nên một số cổng hiển thị chủ là “Không rõ quyền”."
-          />
-        ) : null}
-
-        {ports.isPending ? (
-          <LoadingState label="Đang tải danh sách cổng" />
-        ) : ports.isError && !ports.data ? (
-          <ErrorState
-            title="Không tải được danh sách cổng"
-            description={ports.error.message}
-            onRetry={() => void ports.refetch()}
-          />
-        ) : listeners.length === 0 ? (
-          query ? (
-            <EmptyState
-              compact
-              title="Không có cổng nào khớp"
-              description="Thử từ khóa khác."
-              action={<Button onClick={() => list.setSearch('')}>Xóa tìm kiếm</Button>}
-            />
-          ) : (
-            <EmptyState
-              compact
-              title="Không có cổng TCP nào đang lắng nghe"
-              description="Cổng xuất hiện ở đây khi một chương trình bắt đầu lắng nghe."
-            />
-          )
+      </div>
+      <div
+        id="ports-panel"
+        role="tabpanel"
+        aria-labelledby={`ports-tab-${tab}`}
+        className="dwp-pp-panel"
+      >
+        {tab === 'listeners' ? (
+          <ListenersPanel projectName={projectName} />
         ) : (
-          <>
-            <ListView
-              items={paged.items}
-              getKey={listenerKey}
-              mode={list.mode}
-              size={list.state.size}
-              label="Cổng đang lắng nghe"
-              columns={columns}
-              tableWrapClassName="dwp-pp-table-wrap"
-              renderRow={(listener) => (
-                <ListenerSummary listener={listener} projectName={projectName} />
-              )}
-            />
-            <ListPagination
-              label="cổng"
-              total={listeners.length}
-              page={paged.page}
-              pageSize={list.state.pageSize}
-              onPageChange={list.setPage}
-              onPageSizeChange={list.setPageSize}
-            />
-          </>
+          <PortBindingsPanel projects={projectItems} />
         )}
-        {ports.isError && ports.data ? (
-          <Typography.Text type="danger" role="alert">
-            Không làm mới được danh sách: {ports.error.message}
-          </Typography.Text>
-        ) : null}
-      </section>
-
-      <PortBindingsPanel projects={projectItems} />
-    </div>
+      </div>
+    </>
   );
 }

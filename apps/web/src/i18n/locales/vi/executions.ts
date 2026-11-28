@@ -54,7 +54,6 @@ export const executions = {
   'executions.fact.rerunOf': 'chạy lại của {id}',
   'executions.fact.id': 'id {id}',
   'executions.open': 'Mở execution {name} lúc {when}',
-  'executions.openRerun': 'Mở execution gốc {id}',
   'executions.cancel': 'Hủy',
   'executions.cancelOf': 'Hủy {name}',
 } as const;

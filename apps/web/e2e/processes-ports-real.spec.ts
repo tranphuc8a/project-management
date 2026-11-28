@@ -4,12 +4,23 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { openFilters } from './list-support';
 
 // Real API + real child processes + real TCP listeners (T043, US4): managed listener, occupied-port
 // preflight with a suggested alternative (SC-005), stopping an unmanaged process. Names are unique per
 // run because the e2e database is shared; every process started here is cleaned up in afterEach.
 
 type Api = APIRequestContext;
+
+const PROCESS_TABLE = 'table[aria-label="Danh sách process"] tbody tr.ant-table-row';
+
+/** The scope filter lives in the Tray's "Bộ lọc" dialog (list frame v2). */
+async function showAllProcesses(page: Page) {
+  await openFilters(page);
+  await page.getByText('Tất cả process', { exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: /^Bộ lọc/ })).toHaveCount(0);
+}
 
 type PortOwner = {
   pid: number;
@@ -168,10 +179,11 @@ test.describe('processes & ports (real server)', () => {
     expect(isAlive(pid)).toBe(true);
 
     // Processes (default scope = portal): the process is there, Managed, linked to its execution.
-    await page.goto('/processes');
+    // The link to the execution is a field of the huge density.
+    await page.goto('/processes?size=huge');
     await page.getByLabel('Tìm process').fill(String(pid));
     const row = page
-      .locator('.dwp-pp-table-wrap tbody tr.ant-table-row')
+      .locator(PROCESS_TABLE)
       .filter({ has: page.locator('.dwp-pp-pid', { hasText: new RegExp(`^pid ${pid}$`) }) });
     await expect(row).toHaveCount(1);
     await expect(row.getByText('Do portal quản lý', { exact: true })).toBeVisible();
@@ -187,9 +199,7 @@ test.describe('processes & ports (real server)', () => {
     await page.goto('/ports');
     await page.getByLabel('Tìm cổng', { exact: true }).fill(String(port));
     const portRow = page
-      .locator('.dwp-pp-table-wrap')
-      .first()
-      .locator('tbody tr.ant-table-row')
+      .locator('table[aria-label="Cổng đang lắng nghe"] tbody tr.ant-table-row')
       .filter({ has: page.locator('.dwp-pp-port-number', { hasText: new RegExp(`^${port}$`) }) });
     await expect(portRow).toHaveCount(1);
     await expect(portRow.getByText('Do portal quản lý', { exact: true })).toBeVisible();
@@ -294,12 +304,12 @@ test.describe('processes & ports (real server)', () => {
     // Not part of the portal scope: it only appears once "all processes" is chosen.
     await page.goto('/processes');
     await page.getByLabel('Tìm process').fill(String(pid));
-    const rows = page.locator('.dwp-pp-table-wrap tbody tr.ant-table-row');
+    const rows = page.locator(PROCESS_TABLE);
     const row = rows.filter({
       has: page.locator('.dwp-pp-pid', { hasText: new RegExp(`^pid ${pid}$`) }),
     });
     await expect(row).toHaveCount(0);
-    await page.getByText('Tất cả process', { exact: true }).click();
+    await showAllProcesses(page);
     await expect(row).toHaveCount(1);
     await expect(row.getByText('Ngoài portal', { exact: true })).toBeVisible();
 
@@ -344,11 +354,11 @@ test.describe('processes & ports (real server)', () => {
     expect(sample.length).toBeGreaterThanOrEqual(2);
 
     await page.goto('/processes');
-    await page.getByText('Tất cả process', { exact: true }).click();
+    await showAllProcesses(page);
     for (const item of sample) {
       await page.getByLabel('Tìm process').fill(String(item.pid));
       const row = page
-        .locator('.dwp-pp-table-wrap tbody tr.ant-table-row')
+        .locator(PROCESS_TABLE)
         .filter({ has: page.locator('.dwp-pp-pid', { hasText: new RegExp(`^pid ${item.pid}$`) }) });
       await expect(row).toHaveCount(1);
       await expect(row.getByText('Được bảo vệ', { exact: true })).toBeVisible();

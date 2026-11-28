@@ -48,7 +48,6 @@ export const ports: Dictionary<typeof viPorts> = {
   'ports.fact.action': 'action {id}',
   'ports.viewProcess': 'View in Processes',
   'ports.viewProcessOf': 'View in Processes (process {pid}, port {port})',
-  'ports.openExecution': 'Open the execution of port {port}',
   'ports.bindings.title': 'Port ↔ project/action bindings ({n})',
   'ports.bindings.hint':
     'A binding tells the portal which project or action a port belongs to, to warn about conflicts before a run and to avoid suggesting a port that is already assigned.',

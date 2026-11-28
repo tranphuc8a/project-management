@@ -71,7 +71,6 @@ function Links({ execution }: { execution: ExecutionDto }) {
         <Button
           type="link"
           className="dwp-exec-link"
-          aria-label={t('executions.openRerun', { id: execution.rerunOf })}
           onClick={() => navigateTo(executionPath(execution.rerunOf as string))}
         >
           {t('executions.fact.rerunOf', { id: shortId(execution.rerunOf) })}
