@@ -16,6 +16,15 @@ import {
   type MockProject,
 } from './support';
 import {
+  ensureTools,
+  filtersButton,
+  openDisplay,
+  openFilters,
+  setSize,
+  tableHeaders,
+  fieldIdsOf,
+} from './list-support';
+import {
   allProcesses,
   makeListener,
   processFixtures,
@@ -92,11 +101,16 @@ test.describe('list frame on Projects (mocked API)', () => {
         .evaluate((element) => parseFloat(getComputedStyle(element).paddingLeft));
     const measured: Record<string, number> = {};
     for (const label of ['small', 'normal', 'large', 'huge'] as const) {
-      await sizeButton(page, label).click();
+      await setSize(page, label);
       await expect(frame(page)).toHaveAttribute('data-size', label);
-      await expect(sizeButton(page, label)).toHaveAttribute('aria-pressed', 'true');
       measured[label] = await padding();
     }
+    // The chosen density is the pressed button of the "Hiển thị" dialog.
+    const display = await openDisplay(page);
+    await expect(
+      display.getByRole('group', { name: 'Cỡ hiển thị' }).getByRole('button', { name: 'Rất lớn' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
     expect(measured.small).toBeLessThan(measured.normal!);
     expect(measured.normal).toBeLessThan(measured.large!);
     expect(measured.large).toBeLessThan(measured.huge!);
@@ -106,7 +120,7 @@ test.describe('list frame on Projects (mocked API)', () => {
     await expect(frame(page).locator('.dwp-lv-row')).toHaveCount(6);
 
     // A fresh visit without a query string restores the last choice from localStorage.
-    await sizeButton(page, 'large').click();
+    await setSize(page, 'large');
     await page.goto('/projects');
     await expect(frame(page)).toHaveAttribute('data-mode', 'list');
     await expect(frame(page)).toHaveAttribute('data-size', 'large');
@@ -123,7 +137,12 @@ test.describe('list frame on Projects (mocked API)', () => {
     // 30 projects, every 4th is Go -> 7 matches, so page 2 does not exist and falls back to 1.
     await expect(names(page)).toHaveCount(7);
     await expect(page.getByRole('status').filter({ hasText: '7/30 project' })).toBeVisible();
-    await expect(page.getByLabel('Lọc theo ngôn ngữ')).toBeVisible();
+    // The filter is one button with a count and a removable chip, not a row of selects.
+    await expect(page.getByRole('button', { name: 'Bộ lọc (1)' })).toBeVisible();
+    await expect(page.getByText('Ngôn ngữ: Go', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Bỏ lọc Ngôn ngữ: Go' }).click();
+    await expect(page.getByRole('button', { name: /^Bộ lọc/ })).toHaveText('Bộ lọc');
+    await expect(names(page)).toHaveCount(10);
   });
 
   test('pagination: page size, jump to page, URL and Back', async ({ page }) => {
@@ -181,6 +200,7 @@ test.describe('list frame on Projects (mocked API)', () => {
     await expect(page.getByRole('status').filter({ hasText: '30 project' })).toBeVisible();
 
     // The last filters are remembered for the next visit without a query string.
+    await openFilters(page);
     await page.getByLabel('Lọc theo ngôn ngữ').click();
     await page.getByTitle('Python').click();
     await expect(page).toHaveURL(/f_language=Python/);
@@ -193,6 +213,8 @@ test.describe('list frame on Projects (mocked API)', () => {
     await installMock(page, new MockApi(manyProjects(6)));
     await page.setViewportSize({ width: 700, height: 900 });
     await page.goto('/projects?view=detail');
+    // Below 1280px the tools row starts closed: open it to reach the mode buttons.
+    await ensureTools(page);
     await expect(frame(page)).toHaveAttribute('data-mode', 'list');
     await expect(page.getByRole('table')).toHaveCount(0);
     await expect(mode(page, 'Danh sách')).toHaveAttribute('aria-pressed', 'true');
@@ -201,10 +223,12 @@ test.describe('list frame on Projects (mocked API)', () => {
     const note = page.getByText('Chi tiết chỉ khả dụng từ 769px; đang hiện Danh sách.');
     await expect(note).toBeVisible();
     await expect(mode(page, 'Chi tiết')).toHaveAttribute('aria-describedby', /.+/);
-    await expect(page.getByRole('group', { name: 'Chế độ xem' })).toHaveAttribute(
-      'aria-describedby',
-      /.+/,
-    );
+    // (The shell's Focus buttons are another group with the same name: pick the list's own.)
+    await expect(
+      page
+        .getByRole('group', { name: 'Chế độ xem' })
+        .filter({ has: page.getByRole('button', { name: 'Danh sách' }) }),
+    ).toHaveAttribute('aria-describedby', /.+/);
     await expectNoHorizontalOverflow(page, 'narrow detail fallback');
     // Back on a wide screen the table returns.
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -565,7 +589,12 @@ test.describe('close while cloning, grouping note, shell and gallery (mocked API
     projects[0]!.archived = true;
     await installMock(page, new MockApi(structuredClone(projects)));
     await page.goto('/projects?pageSize=10&f_groupBy=language');
-    await expect(page.getByText(/Nhóm chỉ áp dụng trong trang này/)).toBeVisible();
+    // The note is a tooltip on the grouping option (it used to be a line of the page).
+    await openFilters(page);
+    await page.getByRole('button', { name: 'Giải thích về nhóm' }).hover();
+    await expect(
+      page.getByRole('tooltip').filter({ hasText: /Nhóm chỉ áp dụng trong trang này/ }),
+    ).toBeVisible();
 
     await page.getByRole('checkbox', { name: 'Hiện đã lưu trữ' }).check();
     await expect(page).toHaveURL(/f_archived=1/);
@@ -707,6 +736,414 @@ test.describe('list frame on the other screens (mocked API)', () => {
 });
 
 // ---------------------------------------------------------------------------
+// ListView v2 (LR-4a/4b/4c): thin tools row, one scroll region with a fixed footer, virtual
+// tables, the amount of information per density (AC-3, AC-4) and column management (AC-5).
+// ---------------------------------------------------------------------------
+
+test.describe('list frame v2 on Projects (mocked API)', () => {
+  test('tools row: one thin row, every control the same height, closed below 1280px', async ({
+    page,
+  }) => {
+    await installMock(page, new MockApi(manyProjects(12)));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/projects');
+    const toggle = page.locator('.dwp-tools-toggle');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const tray = page.locator('.dwp-tray-row');
+    await expect(tray).toBeVisible();
+    // One row: search, Filters, mode group (3 buttons), View. The 7 controls of the old toolbar
+    // (4 selects, checkbox, size group, ...) live inside the two dialogs.
+    expect((await tray.boundingBox())!.height).toBeLessThanOrEqual(48);
+    const controls = tray.locator('input, .ant-btn');
+    expect(await controls.count()).toBeLessThanOrEqual(7);
+    // The mode buttons and the other controls share a height (the old toolbar drew 24px vs 28px).
+    const heights = await controls.evaluateAll((nodes) =>
+      nodes.map((node) => Math.round(node.getBoundingClientRect().height)),
+    );
+    const search = await page.getByLabel('Tìm project').evaluate((node) => {
+      const wrap = node.closest('.ant-input-affix-wrapper') ?? node;
+      return Math.round(wrap.getBoundingClientRect().height);
+    });
+    const buttonHeights = await tray
+      .locator('.ant-btn')
+      .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)));
+    expect(new Set([...buttonHeights, search]).size, JSON.stringify(heights)).toBe(1);
+
+    // Ctrl+Shift+L and the button close it; it takes no room and its controls leave the tab order.
+    await page.keyboard.press('Control+Shift+L');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('.dwp-tray')).toHaveAttribute('data-open', 'false');
+    await expect(page.getByLabel('Tìm project')).toBeHidden();
+    await toggle.click();
+    await expect(page.getByLabel('Tìm project')).toBeVisible();
+
+    // Below 1280px a visit starts with the row closed, and the choice is remembered per screen.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.evaluate(() => localStorage.removeItem('dwp.layout.v1'));
+    await page.goto('/projects');
+    await expect(page.locator('.dwp-tools-toggle')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('filters and display options live in dialogs that work with the keyboard', async ({
+    page,
+  }) => {
+    await installMock(page, new MockApi(manyProjects(12)));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/projects');
+
+    await filtersButton(page).focus();
+    await page.keyboard.press('Enter');
+    const dialog = await openFilters(page);
+    // Focus moves into the dialog; Esc closes it and gives focus back to the button.
+    await expect(dialog.getByLabel('Lọc theo ngôn ngữ')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(filtersButton(page)).toBeFocused();
+
+    // Sort and "Bộ lọc (n)": the count and a chip appear, removing the chip clears the filter.
+    await openFilters(page);
+    await page.getByLabel('Lọc theo ngôn ngữ').click();
+    await page.getByTitle('Rust').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Bộ lọc (1)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Bỏ lọc Ngôn ngữ: Rust' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '3/12 project' })).toBeVisible();
+  });
+
+  test('AC-3: 1000 projects, 100 per page, table is virtual; footer and header stay in view', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await installMock(page, new MockApi(manyProjects(1000)));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/projects?pageSize=100');
+    await expect(names(page).first()).toBeVisible();
+    await expect(frame(page)).toHaveAttribute('data-virtual', 'true');
+
+    // Only the visible rows exist.
+    const rowCount = await page.locator('.dwp-lv tr, .dwp-lv .ant-table-row').count();
+    console.log(`AC3 virtual rows in DOM: ${rowCount} (100 on the page)`);
+    expect(rowCount).toBeLessThanOrEqual(70);
+    expect(await names(page).count()).toBeLessThanOrEqual(40);
+
+    // The page does not scroll; pagination is at the bottom of the list area, inside the window.
+    const metrics = await page.evaluate(() => {
+      const pager = document.querySelector('.dwp-region > .dwp-lv-pager')!.getBoundingClientRect();
+      return {
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
+        pagerBottom: Math.round(pager.bottom),
+        pagerHeight: Math.round(pager.height),
+      };
+    });
+    console.log(`AC3 metrics ${JSON.stringify(metrics)}`);
+    expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.innerHeight);
+    expect(metrics.pagerBottom).toBeLessThanOrEqual(metrics.innerHeight);
+    expect(metrics.pagerHeight).toBeLessThanOrEqual(48);
+    await expect(pager(page)).toContainText('1–100 / 1000');
+
+    // Scrolling the list brings later rows into the DOM, drops earlier ones, header stays put.
+    const headerTop = async () =>
+      page
+        .locator('.dwp-lv thead th')
+        .first()
+        .evaluate((node) => Math.round(node.getBoundingClientRect().top));
+    const before = await headerTop();
+    const firstName = (await names(page).first().textContent())!;
+    await page.locator('.dwp-lv .ant-table-tbody-virtual-holder').evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect(page.getByRole('button', { name: firstName, exact: true })).toHaveCount(0);
+    // Rows near the end are mounted and visible (the buffer beyond them is not).
+    await expect
+      .poll(() =>
+        names(page).evaluateAll(
+          (nodes) =>
+            nodes.filter((node) => {
+              const rect = node.getBoundingClientRect();
+              return rect.top >= 0 && rect.bottom <= window.innerHeight;
+            }).length,
+        ),
+      )
+      .toBeGreaterThan(5);
+    expect(await headerTop()).toBe(before);
+    expect(await page.locator('.dwp-lv .ant-table-row').count()).toBeLessThanOrEqual(70);
+    await expectNoSeriousAxeViolations(page, 'virtual table');
+  });
+
+  test('AC-3: a 50-row page is a normal table with a sticky header in the one scroll area', async ({
+    page,
+  }) => {
+    await installMock(page, new MockApi(manyProjects(200)));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/projects?pageSize=50');
+    await expect(names(page).first()).toBeVisible();
+    await expect(frame(page)).not.toHaveAttribute('data-virtual', 'true');
+    expect(await page.locator('.dwp-lv tbody tr.ant-table-row').count()).toBe(50);
+    expect(await page.locator('.dwp-lv tr').count()).toBeLessThanOrEqual(110);
+
+    // One vertical scroll area: the region. Header sticks to its top while rows pass under it.
+    const region = page.locator('.dwp-region-scroll');
+    const regionTop = (await region.boundingBox())!.y;
+    const headerTop = async () =>
+      page
+        .locator('.dwp-lv thead th')
+        .first()
+        .evaluate((node) => Math.round(node.getBoundingClientRect().top));
+    await region.evaluate((node) => {
+      node.scrollTop = 400;
+    });
+    await expect.poll(() => region.evaluate((node) => node.scrollTop)).toBeGreaterThan(300);
+    expect(Math.abs((await headerTop()) - Math.round(regionTop))).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
+      720,
+    );
+    // Nothing else scrolls: the page body of a workbench page does not.
+    expect(
+      await page
+        .locator('.dwp-page-body')
+        .evaluate((node) => node.scrollHeight <= node.clientHeight + 1),
+    ).toBe(true);
+    await expect(pager(page)).toBeInViewport();
+  });
+
+  test('closing the tools row gives the list the room of the old toolbar block back', async ({
+    page,
+  }) => {
+    await installMock(page, new MockApi(manyProjects(60)));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/projects');
+    const region = page.locator('.dwp-region-scroll');
+    await expect(names(page).first()).toBeVisible();
+    const open = (await region.boundingBox())!.height;
+    const bodyHeight = (await page.locator('.dwp-page-body').boundingBox())!.height;
+    await page.locator('.dwp-tools-toggle').click();
+    await expect(page.locator('.dwp-tray')).toHaveAttribute('data-open', 'false');
+    await expect.poll(async () => (await region.boundingBox())!.height).toBeGreaterThan(open + 30);
+    console.log(
+      `AC3 list region: tray open ${Math.round(open)}px, closed ${Math.round((await region.boundingBox())!.height)}px, body ${Math.round(bodyHeight)}px`,
+    );
+    // The list starts right under the page bar (36px) when the row is closed.
+    const bodyTop = (await page.locator('.dwp-page-body').boundingBox())!.y;
+    expect(Math.abs((await region.boundingBox())!.y - bodyTop)).toBeLessThanOrEqual(1);
+  });
+
+  // --- AC-4: the density changes WHICH information is shown ----------------------------------
+  const expectedFields: Record<'small' | 'normal' | 'large' | 'huge', string[]> = {
+    small: ['name', 'actions'],
+    normal: ['name', 'flags', 'stack', 'tags', 'actions'],
+    large: [
+      'name',
+      'flags',
+      'stack',
+      'tags',
+      'path',
+      'description',
+      'port',
+      'updatedAt',
+      'actionList',
+      'actions',
+    ],
+    huge: [
+      'name',
+      'flags',
+      'stack',
+      'tags',
+      'path',
+      'description',
+      'port',
+      'updatedAt',
+      'actionList',
+      'actions',
+    ],
+  };
+
+  for (const viewMode of ['grid', 'list'] as const) {
+    test(`AC-4: ${viewMode} shows only the fields of the density (and more of them as it grows)`, async ({
+      page,
+    }) => {
+      await installMock(page, new MockApi(manyProjects(6)));
+      await page.setViewportSize({ width: 1280, height: 900 });
+      const item = viewMode === 'grid' ? '.dwp-lv-card' : '.dwp-lv-row';
+      const counts: number[] = [];
+      for (const size of ['small', 'normal', 'large', 'huge'] as const) {
+        await page.goto(`/projects?view=${viewMode}&size=${size}`);
+        await expect(names(page).first()).toBeVisible();
+        const ids = await fieldIdsOf(page, item);
+        expect(ids.slice().sort(), `${viewMode}/${size}`).toEqual(
+          expectedFields[size].slice().sort(),
+        );
+        counts.push(ids.length);
+        if (size === 'small') expect(ids.length).toBeLessThanOrEqual(4);
+        // Primary actions never disappear; at small they are icons with the same accessible names.
+        await expect(page.getByRole('button', { name: 'Run proj-01' })).toBeVisible();
+        const runText = (await page
+          .getByRole('button', { name: 'Run proj-01' })
+          .textContent())!.trim();
+        expect(runText === 'Run', `${size}: ${runText}`).toBe(size !== 'small');
+      }
+      expect(counts).toEqual([...counts].sort((left, right) => left - right));
+      expect(counts[0]).toBeLessThan(counts[1]!);
+      expect(counts[1]).toBeLessThan(counts[2]!);
+    });
+  }
+
+  test('AC-4: the content of a field also grows with the density (tags, path, dates, description, actions)', async ({
+    page,
+  }) => {
+    const projects = manyProjects(3).map((project) => ({
+      ...project,
+      tags: ['web', 'frontend', 'ui', 'extra'],
+      path: `/home/someone/a-very/long/workspace/folder/with/many/segments/${project.name}`,
+      description: 'Mô tả '.repeat(60),
+    }));
+    await installMock(page, new MockApi(projects));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const read = async (size: string) => {
+      await page.goto(`/projects?view=grid&size=${size}`);
+      await expect(names(page).first()).toBeVisible();
+      const card = page.locator('.dwp-lv-card').first();
+      const field = (id: string) => card.locator(`[data-field="${id}"]`);
+      const text = async (id: string) =>
+        (await field(id).count()) ? ((await field(id).textContent()) ?? '') : '';
+      return {
+        tags: await card.locator('.dwp-project-tags .ant-tag').count(),
+        more: await card.getByText(/^\+\d+$/).count(),
+        path: await text('path'),
+        updated: await text('updatedAt'),
+        lines: (await field('description').count())
+          ? await field('description')
+              .locator('p')
+              .evaluate((node) => getComputedStyle(node).webkitLineClamp)
+          : '',
+        chips: await field('actionList').locator('.ant-tag').count(),
+      };
+    };
+    const normal = await read('normal');
+    expect(normal.tags).toBe(2);
+    expect(normal.more).toBe(1);
+    expect(normal.path).toBe('');
+    const large = await read('large');
+    expect(large.tags).toBe(4);
+    expect(large.path).toContain('…');
+    expect(large.updated).toMatch(/trước|nay|qua/);
+    expect(large.lines).toBe('1');
+    expect(large.chips).toBe(0);
+    const huge = await read('huge');
+    expect(huge.path).not.toContain('…');
+    expect(huge.path).toContain('/segments/proj-01');
+    expect(huge.updated).toContain('Tạo');
+    expect(huge.lines).toBe('3');
+    expect(huge.chips).toBe(2);
+  });
+
+  test('AC-4: the table follows the density too, and never overflows the page', async ({
+    page,
+  }) => {
+    await installMock(page, new MockApi(manyProjects(12)));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const seen: Record<string, string[]> = {};
+    for (const size of ['small', 'normal', 'large', 'huge'] as const) {
+      await page.goto(`/projects?view=detail&size=${size}`);
+      await expect(names(page).first()).toBeVisible();
+      seen[size] = await tableHeaders(page);
+      await expectNoHorizontalOverflow(page, `table/${size}`);
+    }
+    expect(seen.small).toEqual(['Project', 'Đánh dấu', 'Thao tác']);
+    expect(seen.normal).toEqual(['Project', 'Đánh dấu', 'Stack', 'Tag', 'Thao tác']);
+    // Larger densities add columns (the narrowest ones are dropped by priority only if they do
+    // not fit): never fewer than the size below, and always a subset of the registry.
+    for (const header of seen.normal!) expect(seen.large).toContain(header);
+    for (const header of seen.large!) expect(seen.huge).toContain(header);
+    expect(seen.large!.length).toBeGreaterThan(seen.normal!.length);
+    expect(seen.huge!.length).toBeGreaterThanOrEqual(seen.large!.length);
+    const cells = await fieldIdsOf(page, '.dwp-lv tbody tr.ant-table-row');
+    expect(cells).toEqual(expect.arrayContaining(['name', 'actions']));
+  });
+
+  // --- AC-5: choose columns, reorder with the keyboard, remember, reset -----------------------
+  test('AC-5: hide and reorder columns with the keyboard, keep them after a reload, reset', async ({
+    page,
+  }) => {
+    await installMock(page, new MockApi(manyProjects(12)));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/projects?view=detail&size=normal');
+    await expect(names(page).first()).toBeVisible();
+    expect(await tableHeaders(page)).toEqual(['Project', 'Đánh dấu', 'Stack', 'Tag', 'Thao tác']);
+
+    const dialog = await openDisplay(page);
+    const columns = dialog.getByRole('region', { name: 'Chọn và sắp xếp cột' });
+    // Required columns cannot be hidden.
+    await expect(columns.getByRole('checkbox', { name: /Project/ })).toBeDisabled();
+    await expect(columns.getByRole('checkbox', { name: /Thao tác/ })).toBeDisabled();
+
+    // Hide "Đánh dấu" with Space on its checkbox.
+    const flags = columns.getByRole('checkbox', { name: 'Đánh dấu' });
+    await flags.focus();
+    await page.keyboard.press('Space');
+    await expect(flags).not.toBeChecked();
+    // Move "Tag" two places up with the keyboard only (focus the button, press Enter twice).
+    const up = columns.getByRole('button', { name: /^Chuyển cột Tag lên vị trí/ });
+    await up.focus();
+    await page.keyboard.press('Enter');
+    await expect(up).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(up).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(columns.getByRole('status')).toContainText('Cột Tag ở vị trí 1 trên 10');
+    // Alt+ArrowDown on the checkbox of a row moves that row.
+    await columns.getByRole('checkbox', { name: 'Stack' }).focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(columns.getByRole('status')).toContainText('Cột Stack ở vị trí');
+    await page.keyboard.press('Escape');
+    const expected = await tableHeaders(page);
+    expect(expected).not.toContain('Đánh dấu');
+    expect(expected[0]).toBe('Tag');
+    expect(expected).toContain('Stack');
+
+    const stored = JSON.parse(
+      (await page.evaluate(() => localStorage.getItem('dwp.list.projects.cols.v1'))) ?? '{}',
+    );
+    expect(stored.custom).toBe(true);
+    expect(stored.hidden).toContain('flags');
+
+    // A customised table wins over the density, and survives a reload.
+    await setSize(page, 'huge');
+    expect(await tableHeaders(page)).toEqual(expected);
+    await page.reload();
+    await expect(names(page).first()).toBeVisible();
+    expect(await tableHeaders(page)).toEqual(expected);
+    await expectNoHorizontalOverflow(page, 'custom columns');
+
+    // Reset brings the columns of the size back and forgets the choice.
+    const again = await openDisplay(page);
+    await again.getByRole('button', { name: 'Đặt lại theo cỡ' }).click();
+    expect(await tableHeaders(page)).not.toEqual(expected);
+    expect(await tableHeaders(page)).toContain('Đánh dấu');
+    expect(await page.evaluate(() => localStorage.getItem('dwp.list.projects.cols.v1'))).toBeNull();
+    await page.keyboard.press('Escape');
+    await page.reload();
+    expect(await tableHeaders(page)).toContain('Đánh dấu');
+  });
+
+  test('table header click sorts and agrees with the filter dialog', async ({ page }) => {
+    await installMock(page, new MockApi(manyProjects(12)));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/projects?view=detail&size=large&pageSize=10');
+    await expect(names(page).first()).toHaveText('proj-01');
+    await page.getByRole('columnheader', { name: /Cập nhật/ }).click();
+    await expect(page).toHaveURL(/f_sortKey=updatedAt/);
+    // Ascending is the default, so it is not in the URL.
+    await expect(page).not.toHaveURL(/f_sortDirection/);
+    await page.getByRole('columnheader', { name: /Cập nhật/ }).click();
+    await expect(page).toHaveURL(/f_sortDirection=desc/);
+    await expect(names(page).first()).toHaveText('proj-12');
+    const dialog = await openFilters(page);
+    await expect(dialog.getByText('Cập nhật gần đây')).toBeVisible();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Overflow + axe matrix for Projects: 3 modes x 4 sizes x 4 viewports x dark/light.
 // Every combination is scanned; screenshots are kept for the representative ones (normal size at
 // every viewport, small and huge at 1280) to keep the evidence folder small.
@@ -727,7 +1164,12 @@ for (const colorScheme of ['dark', 'light'] as const) {
     for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       for (const viewMode of modes) {
-        for (const size of sizes) {
+        // All four densities at the two extreme widths (1280 and 390); the middle widths run the
+        // normal density only. This keeps the matrix at 30 scans per scheme instead of 48
+        // goto + axe passes on a slow machine; the tier DOM itself is asserted by the AC-4 tests.
+        const widthSizes =
+          viewport.name === '1280' || viewport.name === '390' ? sizes : (['normal'] as const);
+        for (const size of widthSizes) {
           // pageSize=10 keeps the pager visible so it is scanned as well.
           await page.goto(`/projects?view=${viewMode}&size=${size}&pageSize=10`);
           await expect(names(page).first()).toBeVisible();

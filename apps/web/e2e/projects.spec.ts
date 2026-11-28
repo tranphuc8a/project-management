@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { openFilters } from './list-support';
 import {
   alpha,
   beta,
@@ -59,29 +60,36 @@ test.describe('projects screens (mocked API)', () => {
     await page.getByRole('button', { name: 'Xóa bộ lọc' }).click();
     await expect(rows).toHaveCount(3);
 
-    await page.getByLabel('Lọc theo trạng thái').click();
+    // Filters, sort and grouping are one button; the dialog is a vertical form.
+    const filters = await openFilters(page);
+    await filters.getByLabel('Lọc theo trạng thái').click();
     await page.getByTitle('Yêu thích').click();
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('beta-api');
-    await page.getByLabel('Lọc theo trạng thái').click();
+    await expect(page.getByRole('button', { name: 'Bỏ lọc Yêu thích' })).toBeVisible();
+    await filters.getByLabel('Lọc theo trạng thái').click();
     await page.getByTitle('Tất cả').click();
 
-    await page.getByLabel('Lọc theo ngôn ngữ').click();
+    await filters.getByLabel('Lọc theo ngôn ngữ').click();
     await page.getByTitle('Python').click();
     await expect(rows).toHaveCount(1);
-    await page.getByLabel('Lọc theo ngôn ngữ').locator('..').hover();
-    await page
+    await filters
+      .getByLabel('Lọc theo ngôn ngữ')
+      .locator('xpath=ancestor::div[contains(@class,"ant-select")]')
+      .hover();
+    await filters
       .getByLabel('Lọc theo ngôn ngữ')
       .locator('xpath=ancestor::div[contains(@class,"ant-select")]')
       .locator('.ant-select-clear')
       .click();
     await expect(rows).toHaveCount(3);
 
-    await page.getByLabel('Nhóm theo').click();
+    await filters.getByLabel('Nhóm theo').click();
     await page.getByTitle('Nhóm theo ngôn ngữ').click();
     await expect(page.getByRole('heading', { name: /^Python/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^TypeScript/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Chưa rõ ngôn ngữ/ })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Ghim alpha-web' }).click();
     await expect.poll(() => api.calls('POST', /\/pin$/)).toHaveLength(1);
@@ -98,7 +106,7 @@ test.describe('projects screens (mocked API)', () => {
     await page.getByRole('menuitem', { name: 'Lưu trữ' }).click();
     await expect.poll(() => api.calls('POST', /\/projects\/p-gamma\/archive$/)).toHaveLength(1);
     await expect(page.getByRole('button', { name: 'gamma-notes', exact: true })).toHaveCount(0);
-    await page.getByRole('checkbox', { name: 'Hiện đã lưu trữ' }).check();
+    await (await openFilters(page)).getByRole('checkbox', { name: 'Hiện đã lưu trữ' }).check();
     await expect(page.getByRole('button', { name: 'gamma-notes', exact: true })).toBeVisible();
   });
 

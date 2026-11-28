@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type Page } from '@playwright/test';
+import { ensureTools } from './list-support';
 import {
   createProject,
   createSession,
@@ -323,6 +324,15 @@ const sizeLabels = {
 type Size = keyof typeof sizeLabels;
 const sizeButton = (page: Page, size: Size) =>
   page.getByRole('group', { name: 'Cỡ hiển thị' }).getByRole('button', { name: sizeLabels[size] });
+// Projects keeps the density in the "Hiển thị" dialog (list frame v2); Repositories still has the
+// old toolbar with the group in view. Open the dialog when there is one.
+async function pickSize(page: Page, size: Size) {
+  await ensureTools(page);
+  const view = page.getByRole('button', { name: 'Hiển thị' });
+  if (await view.count()) await view.click();
+  await sizeButton(page, size).click();
+  if (await view.count()) await page.keyboard.press('Escape');
+}
 
 async function exercise(
   page: Page,
@@ -383,9 +393,8 @@ async function exercise(
       .evaluate((element) => parseFloat(getComputedStyle(element).paddingLeft));
   const measured: number[] = [];
   for (const size of ['small', 'normal', 'large', 'huge'] as const) {
-    await sizeButton(page, size).click();
+    await pickSize(page, size);
     await expect(frame(page)).toHaveAttribute('data-size', size);
-    await expect(sizeButton(page, size)).toHaveAttribute('aria-pressed', 'true');
     measured.push(await padding());
   }
   expect(measured[0]).toBeLessThan(measured[1] as number);
@@ -394,7 +403,7 @@ async function exercise(
 
   // The choice is remembered: a fresh visit without a query string restores mode and size.
   await modeButton(page, 'Danh sách').click();
-  await sizeButton(page, 'large').click();
+  await pickSize(page, 'large');
   await page.goto(config.url);
   await expect(frame(page)).toHaveAttribute('data-mode', 'list');
   await expect(frame(page)).toHaveAttribute('data-size', 'large');
