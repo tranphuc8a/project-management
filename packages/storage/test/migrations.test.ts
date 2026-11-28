@@ -32,6 +32,7 @@ describe('SQLite migrations', () => {
       { name: '0007-workflows.sql' },
       { name: '0008-events-notifications.sql' },
       { name: '0009-profiles-editors.sql' },
+      { name: '0010-terminals.sql' },
     ]);
     database.close();
 

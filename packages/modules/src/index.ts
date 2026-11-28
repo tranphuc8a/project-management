@@ -16,3 +16,4 @@ export * from './profiles';
 export * from './files/service';
 export * from './monitoring';
 export * from './notifications';
+export * from './terminals';

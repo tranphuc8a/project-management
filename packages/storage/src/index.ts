@@ -12,3 +12,4 @@ export * from './repositories/workflows';
 export * from './repositories/events';
 export * from './repositories/notifications';
 export * from './repositories/metrics';
+export * from './repositories/terminals';

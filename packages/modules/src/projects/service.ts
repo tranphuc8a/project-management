@@ -3,11 +3,14 @@ import { realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ExecutionScheduler, type ProjectDetection } from '@dwp/core';
 import {
+  createPlatformTerminals,
   createPortInspector,
   FileSystemGuard,
   createProcessInspector,
   NodeProcessDriver,
   ProcessTerminator,
+  UnsupportedTerminalPlatformError,
+  type PlatformTerminals,
   type PortInspector,
   type ProcessInspector,
 } from '@dwp/host';
@@ -25,6 +28,7 @@ import {
   ProfilesRepository,
   ProjectsRepository,
   SecretBox,
+  TerminalsRepository,
   WorkspacesRepository,
   WorkflowsRepository,
 } from '@dwp/storage';
@@ -50,6 +54,7 @@ import { MonitoringService, type MonitoringServiceDeps } from '../monitoring/ser
 import { NotificationsService, type NotificationEvent } from '../notifications/service';
 import { ProcessesService } from '../processes/service';
 import { ProfilesService } from '../profiles/service';
+import { TerminalsService, type TerminalServiceEvent } from '../terminals/service';
 import { WorkflowsService, type WorkflowEvent } from '../workflows/service';
 import { WorkspacesService } from '../workspaces/service';
 import type { WorkspaceEvent } from '../workspaces/types';
@@ -273,6 +278,11 @@ export interface ProjectsRuntime {
   /** Application profiles and external editor configuration (`profiles.catalog` feeds `files`). */
   profiles: ProfilesService;
   /**
+   * Interactive terminals (profiles and PTY sessions). Call `terminals.close()` when the backend
+   * shuts down: it stops every shell and releases the driver.
+   */
+  terminals: TerminalsService;
+  /**
    * Run once at backend start (before listening), after the execution recovery done by
    * `createProjectsRuntime`: classifies processes left by a previous backend as orphan or lost.
    */
@@ -311,6 +321,12 @@ export interface ProjectsRuntimeOptions {
   publishWorkflow?: (event: WorkflowEvent) => void;
   /** Receives created/changed notifications (the server forwards them to realtime). */
   publishNotification?: (event: NotificationEvent) => void;
+  /** Receives terminal output, state and exit events (the server forwards them to realtime). */
+  publishTerminal?: (event: TerminalServiceEvent) => void;
+  /** Terminal driver and shell detector. Default: the ones of this platform (tests inject others). */
+  terminalHost?: PlatformTerminals;
+  /** Terminal sessions that may run at once. Default 16. */
+  maxTerminalSessions?: number;
   /** Overrides for monitoring (probe, thresholds, retention); tests inject fakes. */
   monitoring?: Partial<
     Pick<
@@ -333,6 +349,29 @@ export interface ProjectsRuntimeOptions {
    * `backups` next to the database (next to the log directory for in-memory ones).
    */
   backupDirectory?: string;
+}
+
+/**
+ * Platforms without a terminal driver still run the rest of the portal: opening a terminal then
+ * fails with `UnsupportedTerminalPlatformError` instead of failing startup.
+ */
+function platformTerminals(): PlatformTerminals {
+  try {
+    return createPlatformTerminals();
+  } catch (error) {
+    if (!(error instanceof UnsupportedTerminalPlatformError)) throw error;
+    return {
+      driver: {
+        open: () => Promise.reject(error),
+        dispose: () => Promise.resolve(),
+      },
+      shells: {
+        detect: () => Promise.resolve([]),
+        probe: () =>
+          Promise.resolve({ available: false, resolvedPath: null, reason: 'executable_not_found' }),
+      },
+    };
+  }
 }
 
 /**
@@ -467,6 +506,19 @@ export function createProjectsRuntime(
   });
   workflows.recoverOnStartup();
 
+  const terminalHost = options.terminalHost ?? platformTerminals();
+  const terminals = new TerminalsService({
+    repository: new TerminalsRepository(database),
+    projects: repository,
+    driver: terminalHost.driver,
+    shells: terminalHost.shells,
+    ...(options.publishTerminal === undefined ? {} : { publish: options.publishTerminal }),
+    ...(options.maxTerminalSessions === undefined
+      ? {}
+      : { maxSessions: options.maxTerminalSessions }),
+  });
+  terminals.recoverOnStartup();
+
   const dataDirectory = databasePath === ':memory:' ? undefined : dirname(databasePath);
   const files = new FilesService({
     projects: repository,
@@ -534,6 +586,7 @@ export function createProjectsRuntime(
         options.backupDirectory ?? join(dataDirectory ?? dirname(options.logDirectory), 'backups'),
     }),
     profiles,
+    terminals,
     reconcile: async () => {
       const result = await processes.reconcileOnStartup();
       if (result.orphans > 0) {

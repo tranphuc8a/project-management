@@ -1,3 +1,5 @@
+import type { ShellDetector, TerminalDriver } from './terminal/types';
+
 export type HostPlatform = 'linux' | 'win32';
 
 export interface ProcessCommand {
@@ -47,21 +49,6 @@ export interface FileSystemDriver {
 export interface PortDriver {
   inspectListeningPorts(): Promise<readonly { port: number; pid: number | null }[]>;
   isAvailable(port: number): Promise<boolean>;
-}
-
-export interface TerminalDriver {
-  open(options: {
-    executable: string;
-    args: readonly string[];
-    cwd: string;
-    env: Readonly<Record<string, string>>;
-    columns: number;
-    rows: number;
-  }): Promise<{ id: string; pid: number }>;
-}
-
-export interface ShellDetector {
-  detect(): Promise<readonly { executable: string; available: boolean }[]>;
 }
 
 export interface ExternalLauncher {
