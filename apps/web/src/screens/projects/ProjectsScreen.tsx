@@ -450,7 +450,11 @@ export function ProjectsScreen() {
       <EmptyState
         title="Chưa có project nào"
         description="Nhập một thư mục project cục bộ để portal gợi ý action Build/Run. Việc phát hiện không thay đổi file của project."
-        action={importButton}
+        action={
+          <>
+            {importButton} {cloneButton}
+          </>
+        }
       />
     );
   } else if (filtered.length === 0) {
