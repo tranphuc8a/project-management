@@ -172,10 +172,14 @@ export function TerminalsScreen({ initialId }: { initialId: string | null }) {
     });
   }, [sessionList]);
 
-  // A link to /terminals/:id while the screen is open shows that session.
+  // A link to /terminals/:id while the screen is open shows that session. It is applied once per
+  // id: the session list refetches on every output/state change, and re-applying the link each
+  // time would undo the tab the user has switched to since.
+  const appliedInitial = useRef<string | null>(null);
   useEffect(() => {
-    if (!initialId) return;
+    if (!initialId || appliedInitial.current === initialId) return;
     if (sessionList?.some((session) => session.id === initialId)) {
+      appliedInitial.current = initialId;
       setLayout((previous) => selectSession(previous, initialId));
     } else {
       pendingInitial.current = initialId;

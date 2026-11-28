@@ -73,11 +73,11 @@
 
 **Independent Test**: Open a real shell in a temporary project, interact with a REPL, send Ctrl+C, resize, open a second session, refresh, and verify recovery/loss reporting.
 
-- [ ] T032 [P] [US3] Write real PTY integration tests for input/output, resize, Ctrl+C, exit, UTF-8/ANSI text, and backend-loss behavior in `packages/host/test/terminal/pty.test.ts`.
-- [ ] T033 [US3] Implement `@lydell/node-pty` host adapters, shell detection, validated working directories, session lifecycle, and bounded scrollback for Ubuntu/Linux and Windows in `packages/host/src/terminal/pty.ts`, `packages/host/src/linux/terminal.ts`, and `packages/host/src/win32/terminal.ts`.
-- [ ] T034 [US3] Implement terminal profile/session APIs and authorized terminal input/resize/output/reconnect WebSocket events in `packages/modules/src/terminals/service.ts`, `apps/server/src/routes/terminals.ts`, and `apps/server/src/realtime/terminals.ts`.
-- [ ] T035 [US3] Implement xterm.js terminal panes, profile selection, named tabs, split views, keyboard controls, output search/copy/download, and reconnect/lost-session states in `apps/web/src/screens/terminals/` and `apps/web/src/design-system/TerminalPane.tsx`.
-- [ ] T036 [US3] Add Ubuntu/Linux real-PTY and browser end-to-end coverage for input, resize, Ctrl+C, multiple sessions, refresh recovery, unavailable shells, and ANSI/Vietnamese output search/pause/copy/download in `apps/web/e2e/terminals.spec.ts`.
+- [x] T032 [P] [US3] Write real PTY integration tests for input/output, resize, Ctrl+C, exit, UTF-8/ANSI text, and backend-loss behavior in `packages/host/test/terminal/pty.test.ts`.
+- [x] T033 [US3] Implement `@lydell/node-pty` host adapters, shell detection, validated working directories, session lifecycle, and bounded scrollback for Ubuntu/Linux and Windows in `packages/host/src/terminal/pty.ts`, `packages/host/src/linux/terminal.ts`, and `packages/host/src/win32/terminal.ts`.
+- [x] T034 [US3] Implement terminal profile/session APIs and authorized terminal input/resize/output/reconnect WebSocket events in `packages/modules/src/terminals/service.ts`, `apps/server/src/routes/terminals.ts`, and `apps/server/src/realtime/terminals.ts`.
+- [x] T035 [US3] Implement xterm.js terminal panes, profile selection, named tabs, split views, keyboard controls, output search/copy/download, and reconnect/lost-session states in `apps/web/src/screens/terminals/` and `apps/web/src/design-system/TerminalPane.tsx`.
+- [x] T036 [US3] Add Ubuntu/Linux real-PTY and browser end-to-end coverage for input, resize, Ctrl+C, multiple sessions, refresh recovery, unavailable shells, and ANSI/Vietnamese output search/pause/copy/download in `apps/web/e2e/terminals.spec.ts`.
 - [ ] T037 [US3] Record actual Ubuntu PTY verification and any Windows/native-prebuild limitations in `docs/STATUS.md` and `specs/001-developer-workspace-portal/research.md`.
 
 ## Phase 6: User Story 4 — Safely manage processes and ports (Priority: P2)
