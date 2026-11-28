@@ -150,6 +150,11 @@
   background: var(--dwp-bg);
 }
 
+/* Bottom panel maximized: the panel takes the column, the page stays mounted but out of sight. */
+.dwp-content-column[data-panel-state='maximized'] > .dwp-page {
+  display: none;
+}
+
 .dwp-surface-message {
   max-width: var(--dwp-content-max-width);
 }

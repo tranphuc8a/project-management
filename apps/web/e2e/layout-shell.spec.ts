@@ -8,7 +8,7 @@ import {
 } from './layout-support';
 
 // ---------------------------------------------------------------------------
-// LR-1 acceptance (docs/design/10-layout-redesign.md §G, AC-1/AC-2): the shell is exactly as tall
+// LR-1/LR-2 acceptance (docs/design/10-layout-redesign.md §G, AC-1/AC-2): the shell is exactly as tall
 // as the window, the page body is the only vertical scroll area, and the bottom panel is always
 // inside the window. Mocked API only (see layout-support.ts); the Playwright config starts the
 // real server too, but nothing here reads it.
@@ -112,6 +112,16 @@ for (const panel of ['closed', 'open'] as const) {
               (metrics.content?.bottom ?? 0) - 1,
             );
           }
+
+          // AC-2 (LR-2): at 1280x720 the default panel (30% of the column) leaves the page body
+          // at least 400px, and 1280x720 is where the old fixed 280px left only 340.
+          if (panel === 'open' && viewport.name === '1280') {
+            expect(
+              metrics.content?.height ?? 0,
+              `page body too short: ${label}`,
+            ).toBeGreaterThanOrEqual(400);
+            expect(metrics.panel?.bottom ?? Infinity, label).toBeLessThanOrEqual(696 + 1);
+          }
         }
 
         // One vertical scroll area per region.
@@ -124,6 +134,53 @@ for (const panel of ['closed', 'open'] as const) {
     }
   });
 }
+
+test.describe('bottom panel v2 (AC-2): body height budget', () => {
+  test('dragged to its largest size the page keeps 320px of body (1280x720 and 1024x600)', async ({
+    page,
+  }) => {
+    await presetBottomPanel(page, true);
+    await installLayoutMock(page, new LayoutApi());
+    for (const size of [
+      { width: 1280, height: 720 },
+      { width: 1024, height: 600 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.goto('/projects');
+      await settle(page);
+      const handle = page.getByRole('separator', { name: /chiều cao/ });
+      await handle.focus();
+      await page.keyboard.press('End');
+      await page.waitForTimeout(200);
+      const label = `${size.width}x${size.height}`;
+      const metrics = await measureLayout(page);
+      expect(
+        metrics.content?.height ?? 0,
+        `page body at max panel ${label}`,
+      ).toBeGreaterThanOrEqual(320);
+      expect(metrics.scrollHeight, label).toBeLessThanOrEqual(metrics.innerHeight);
+      expect(metrics.panel?.bottom ?? Infinity, label).toBeLessThanOrEqual(size.height - 24 + 1);
+    }
+  });
+
+  test('maximized: the panel fills the column, the page is hidden, nothing scrolls the document', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await presetBottomPanel(page, true);
+    await installLayoutMock(page, new LayoutApi());
+    await page.goto('/projects');
+    await settle(page);
+    await page.getByRole('button', { name: 'Phóng to bảng công cụ' }).click();
+    await page.waitForTimeout(200);
+    const metrics = await measureLayout(page);
+    expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.innerHeight);
+    const column = await page.locator('.dwp-content-column').boundingBox();
+    expect(Math.abs((metrics.panel?.height ?? 0) - (column?.height ?? 0))).toBeLessThanOrEqual(1);
+    expect(metrics.panel?.bottom ?? Infinity).toBeLessThanOrEqual(696 + 1);
+    await expect(page.locator('.dwp-page')).toBeHidden();
+  });
+});
 
 test.describe('page body is the scroll area', () => {
   test('a long list scrolls inside the body while the bars and bottom panel stay put', async ({

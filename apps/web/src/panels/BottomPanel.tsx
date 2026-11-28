@@ -3,21 +3,23 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from 'react';
-import { Button } from 'antd';
-import { LoadingState, VisuallyHidden } from '../design-system';
+import { Button, Tooltip } from 'antd';
+import { DownOutlined, FullscreenExitOutlined, FullscreenOutlined } from '@ant-design/icons';
+import { LoadingState, TabStrip, VisuallyHidden, type TabDef } from '../design-system';
 import {
   advanceFollow,
   INITIAL_FOLLOW,
-  nextTabIndex,
   PANEL_TABS,
   PANEL_TAB_LABELS,
   runningBadge,
   type FollowState,
+  type PanelBounds,
   type PanelTabKey,
 } from './panel-model';
 import { PanelResizeHandle } from './PanelResizeHandle';
@@ -38,17 +40,28 @@ const ExecutionsTab = lazy(() =>
 const TasksTab = lazy(() => import('./TasksTab').then((module) => ({ default: module.TasksTab })));
 
 export const PANEL_ID = 'dwp-bottom-panel';
-const tabId = (key: PanelTabKey) => `dwp-panel-tab-${key}`;
-const tabpanelId = (key: PanelTabKey) => `dwp-panel-tabpanel-${key}`;
+const tabpanelId = (key: string) => `dwp-panel-tabpanel-${key}`;
 
 type Props = {
   /** `docked`: the resizable section under the page. `drawer`: inside the mobile drawer. */
   variant: 'docked' | 'drawer';
   tab: PanelTabKey;
   onTabChange: (tab: PanelTabKey) => void;
-  height: number;
-  viewportHeight: number;
-  onHeightChange: (height: number) => void;
+  /** Docked height in px (already clamped to `bounds`); unused by the drawer. */
+  height?: number;
+  bounds?: PanelBounds;
+  onHeightChange?: (height: number) => void;
+  /** Double click on the resize handle: back to the default size. */
+  onResetSize?: () => void;
+  /** The panel fills the whole column (the shell hides the page); docked only. */
+  maximized?: boolean;
+  onToggleMaximized?: () => void;
+  /**
+   * Hides the panel with CSS but keeps it mounted, so tab state and anything inside (sessions,
+   * polling position) survives. For modes that take the whole window (Focus/Fullscreen).
+   */
+  hidden?: boolean;
+  /** "Hide" (the panel closes; the drawer closes too). */
   onClose: () => void;
   autoFollow: boolean;
   onAutoFollowChange: (value: boolean) => void;
@@ -61,8 +74,12 @@ export function BottomPanel({
   tab,
   onTabChange,
   height,
-  viewportHeight,
+  bounds,
   onHeightChange,
+  onResetSize,
+  maximized = false,
+  onToggleMaximized,
+  hidden = false,
   onClose,
   autoFollow,
   onAutoFollowChange,
@@ -70,14 +87,16 @@ export function BottomPanel({
 }: Props) {
   const executions = usePanelExecutions();
   const [follow, setFollow] = useState<FollowState>(INITIAL_FOLLOW);
-  const tabRefs = useRef(new Map<PanelTabKey, HTMLButtonElement | null>());
+  const headerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setFollow((current) => advanceFollow(current, executions.data, autoFollow));
   }, [executions.data, autoFollow]);
 
   useEffect(() => {
-    if (focusOnMount) tabRefs.current.get(tab)?.focus();
+    if (focusOnMount) {
+      headerRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    }
     // Only the opening matters; later tab changes keep the focus where the user put it.
   }, []);
 
@@ -93,28 +112,25 @@ export function BottomPanel({
     [select, onTabChange],
   );
 
-  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const next = nextTabIndex(index, PANEL_TABS.length, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    const key = PANEL_TABS[next] as PanelTabKey;
-    onTabChange(key);
-    tabRefs.current.get(key)?.focus();
-  };
-
   const badge = runningBadge(executions.data);
-  const tabLabel = (key: PanelTabKey): ReactNode =>
-    key === 'executions' && badge ? (
-      <>
-        {PANEL_TAB_LABELS[key]}
-        <span className="dwp-panel-badge" aria-hidden="true">
-          {badge.text}
-        </span>
-        <VisuallyHidden>, {badge.spoken}</VisuallyHidden>
-      </>
-    ) : (
-      PANEL_TAB_LABELS[key]
-    );
+  const tabs = useMemo<TabDef[]>(
+    () =>
+      PANEL_TABS.map((key) => ({
+        key,
+        label: PANEL_TAB_LABELS[key],
+        ...(key === 'executions' && badge
+          ? {
+              badge: (
+                <>
+                  <span aria-hidden="true">{badge.text}</span>
+                  <VisuallyHidden>, {badge.spoken}</VisuallyHidden>
+                </>
+              ),
+            }
+          : {}),
+      })),
+    [badge?.text, badge?.spoken],
+  );
 
   let content: ReactNode;
   if (tab === 'terminals') content = <TerminalsTab />;
@@ -132,44 +148,58 @@ export function BottomPanel({
     content = <ExecutionsTab executions={executions} onShowOutput={showOutput} />;
   } else content = <TasksTab />;
 
+  // Double click on the empty part of the header toggles maximize (a double click on a tab or a
+  // button belongs to that control).
+  const onHeaderDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (!onToggleMaximized) return;
+    if ((event.target as HTMLElement).closest('button, [role="tab"]')) return;
+    onToggleMaximized();
+  };
+
+  const docked = variant === 'docked';
+  const maximizeLabel = maximized ? 'Khôi phục kích thước bảng công cụ' : 'Phóng to bảng công cụ';
   const body = (
     <>
-      <div className="dwp-panel-header">
-        <div className="dwp-panel-tablist" role="tablist" aria-label="Công cụ">
-          {PANEL_TABS.map((key, index) => {
-            const selected = key === tab;
-            return (
-              <button
-                key={key}
-                ref={(element) => {
-                  tabRefs.current.set(key, element);
-                }}
-                type="button"
-                role="tab"
-                id={tabId(key)}
-                className="dwp-panel-tab"
-                aria-selected={selected}
-                {...(selected ? { 'aria-controls': tabpanelId(key) } : {})}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => onTabChange(key)}
-                onKeyDown={(event) => onTabKeyDown(event, index)}
-              >
-                {tabLabel(key)}
-              </button>
-            );
-          })}
-        </div>
-        {variant === 'docked' ? (
-          <Button type="text" size="small" onClick={onClose} aria-label="Đóng bảng công cụ">
-            Đóng
-          </Button>
+      <div ref={headerRef} className="dwp-panel-header" onDoubleClick={onHeaderDoubleClick}>
+        <TabStrip
+          className="dwp-panel-tabs"
+          tabs={tabs}
+          active={tab}
+          onChange={(key) => onTabChange(key as PanelTabKey)}
+          label="Công cụ"
+          idPrefix="dwp-panel-tab"
+          panelId={tabpanelId}
+        />
+        {docked ? (
+          <div className="dwp-panel-header-actions">
+            {onToggleMaximized ? (
+              <Tooltip title={`${maximizeLabel} (Ctrl+Shift+\`)`}>
+                <Button
+                  type="text"
+                  size="small"
+                  aria-label={maximizeLabel}
+                  icon={maximized ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                  onClick={onToggleMaximized}
+                />
+              </Tooltip>
+            ) : null}
+            <Tooltip title="Ẩn bảng (Ctrl+`)">
+              <Button
+                type="text"
+                size="small"
+                aria-label="Đóng bảng công cụ"
+                icon={<DownOutlined />}
+                onClick={onClose}
+              />
+            </Tooltip>
+          </div>
         ) : null}
       </div>
       <div
         className="dwp-panel-tabpanel"
         role="tabpanel"
         id={tabpanelId(tab)}
-        aria-labelledby={tabId(tab)}
+        aria-labelledby={`dwp-panel-tab-${tab}`}
         data-tab={tab}
         tabIndex={0}
       >
@@ -178,21 +208,33 @@ export function BottomPanel({
     </>
   );
 
-  if (variant === 'drawer') return <div className="dwp-panel-body">{body}</div>;
+  if (!docked) {
+    return (
+      <div className="dwp-panel-body dwp-panel-drawer">
+        <span className="dwp-panel-grabber" aria-hidden="true" />
+        {body}
+      </div>
+    );
+  }
 
   return (
     <section
       id={PANEL_ID}
       className="dwp-bottom-panel"
       aria-label="Bảng công cụ dưới"
-      style={{ height }}
+      data-state={maximized ? 'maximized' : 'docked'}
+      hidden={hidden}
+      style={maximized || height === undefined ? undefined : { height }}
     >
-      <PanelResizeHandle
-        height={height}
-        viewportHeight={viewportHeight}
-        onChange={onHeightChange}
-        controls={PANEL_ID}
-      />
+      {!maximized && bounds && height !== undefined && onHeightChange ? (
+        <PanelResizeHandle
+          height={height}
+          bounds={bounds}
+          onChange={onHeightChange}
+          onReset={onResetSize ?? (() => undefined)}
+          controls={PANEL_ID}
+        />
+      ) : null}
       <div className="dwp-panel-body">{body}</div>
     </section>
   );

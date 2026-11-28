@@ -20,32 +20,75 @@ export function isPanelTab(value: unknown): value is PanelTabKey {
   return typeof value === 'string' && (PANEL_TABS as readonly string[]).includes(value);
 }
 
-/** Roving-tabindex target after an arrow/Home/End key on a tab (wraps around). */
-export function nextTabIndex(current: number, count: number, key: string): number | null {
-  if (count <= 0) return null;
-  if (key === 'ArrowRight') return (current + 1) % count;
-  if (key === 'ArrowLeft') return (current - 1 + count) % count;
-  if (key === 'Home') return 0;
-  if (key === 'End') return count - 1;
-  return null;
-}
-
 // --- Height ------------------------------------------------------------------------------
+//
+// The panel stores a RATIO of the content column (the area between the top bar and the status
+// bar), not pixels: the same preference then fits a 600px laptop and a 1440p monitor. The pixel
+// height is derived and always clamped so the page above keeps PAGE_MIN px of body.
 
 export const PANEL_MIN_HEIGHT = 120;
-export const PANEL_DEFAULT_HEIGHT = 280;
+/** Absolute floor, only reached when the window is so short that even 120px would hide the page. */
+export const PANEL_FLOOR_HEIGHT = 64;
+export const PANEL_DEFAULT_RATIO = 0.3;
+/** Sanity limits of a stored ratio; the real limits come from `panelBounds`. */
+export const PANEL_RATIO_MIN = 0.1;
+export const PANEL_RATIO_MAX = 0.8;
 export const PANEL_STEP = 16;
 export const PANEL_BIG_STEP = 64;
-/** Room the panel always leaves to the page above it (top bar, status bar and some content). */
-export const PANEL_RESERVED_HEIGHT = 240;
+/** Body of the page (below its bar) that the docked panel never takes away. */
+export const PAGE_MIN = 320;
+/** Height of the page bar above the body (`--dwp-bar-height`). */
+export const PAGE_BAR_HEIGHT = 36;
+/** Below this window height the panel takes at most `SHORT_VIEWPORT_MAX_RATIO` of the column. */
+export const SHORT_VIEWPORT = 600;
+export const SHORT_VIEWPORT_MAX_RATIO = 0.4;
+/** Top bar (40) + status bar (24): the column is the window minus these, until it is measured. */
+export const SHELL_CHROME_HEIGHT = 64;
 
-export function panelMaxHeight(viewportHeight: number): number {
-  return Math.max(PANEL_MIN_HEIGHT, Math.floor(viewportHeight - PANEL_RESERVED_HEIGHT));
+export type PanelBounds = { min: number; max: number };
+
+/** Column height to use before it is measured (first render, jsdom). */
+export function estimateColumnHeight(viewportHeight: number): number {
+  return Math.max(0, Math.floor(viewportHeight - SHELL_CHROME_HEIGHT));
 }
 
-export function clampPanelHeight(height: number, viewportHeight: number): number {
-  if (!Number.isFinite(height)) return PANEL_DEFAULT_HEIGHT;
-  return Math.min(panelMaxHeight(viewportHeight), Math.max(PANEL_MIN_HEIGHT, Math.round(height)));
+/**
+ * Smallest and largest height of the docked panel in a column `columnHeight` px tall: the page
+ * keeps its bar plus `pageMin` px of body; on a window under 600px the panel takes at most 40%.
+ */
+export function panelBounds(
+  columnHeight: number,
+  viewportHeight: number = columnHeight + SHELL_CHROME_HEIGHT,
+  pageMin: number = PAGE_MIN,
+): PanelBounds {
+  // A window under 600px cannot give the page 320px and the panel a useful size at once: there
+  // the panel takes at most 40% of the column instead.
+  const max = Math.max(
+    PANEL_FLOOR_HEIGHT,
+    viewportHeight < SHORT_VIEWPORT
+      ? Math.floor(columnHeight * SHORT_VIEWPORT_MAX_RATIO)
+      : Math.floor(columnHeight - PAGE_BAR_HEIGHT - pageMin),
+  );
+  return { min: Math.min(PANEL_MIN_HEIGHT, max), max };
+}
+
+export function clampPanelHeight(height: number, bounds: PanelBounds): number {
+  if (!Number.isFinite(height)) return bounds.min;
+  return Math.min(bounds.max, Math.max(bounds.min, Math.round(height)));
+}
+
+export function clampPanelRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) return PANEL_DEFAULT_RATIO;
+  return Math.min(PANEL_RATIO_MAX, Math.max(PANEL_RATIO_MIN, Math.round(ratio * 1000) / 1000));
+}
+
+export function ratioToHeight(ratio: number, columnHeight: number, bounds: PanelBounds): number {
+  return clampPanelHeight(clampPanelRatio(ratio) * columnHeight, bounds);
+}
+
+export function heightToRatio(height: number, columnHeight: number): number {
+  if (!(columnHeight > 0)) return PANEL_DEFAULT_RATIO;
+  return clampPanelRatio(height / columnHeight);
 }
 
 /**
@@ -55,14 +98,14 @@ export function clampPanelHeight(height: number, viewportHeight: number): number
 export function heightAfterKey(
   current: number,
   key: string,
-  viewportHeight: number,
+  bounds: PanelBounds,
   shift = false,
 ): number | null {
   const step = shift ? PANEL_BIG_STEP : PANEL_STEP;
-  if (key === 'ArrowUp') return clampPanelHeight(current + step, viewportHeight);
-  if (key === 'ArrowDown') return clampPanelHeight(current - step, viewportHeight);
-  if (key === 'Home') return PANEL_MIN_HEIGHT;
-  if (key === 'End') return panelMaxHeight(viewportHeight);
+  if (key === 'ArrowUp') return clampPanelHeight(current + step, bounds);
+  if (key === 'ArrowDown') return clampPanelHeight(current - step, bounds);
+  if (key === 'Home') return bounds.min;
+  if (key === 'End') return bounds.max;
   return null;
 }
 
@@ -71,49 +114,105 @@ export function heightAfterKey(
 export type PanelPrefs = {
   open: boolean;
   tab: PanelTabKey;
-  height: number;
+  /** Share of the content column the docked panel takes (see `panelBounds` for the real limits). */
+  ratio: number;
+  /** The panel fills the whole column and the page is hidden (not unmounted). */
+  maximized: boolean;
   /** The Output tab switches to an execution that starts while the panel is open. */
   autoFollow: boolean;
 };
 
-export const PANEL_PREFS_KEY = 'dwp.bottomPanel.v1';
+export const PANEL_PREFS_KEY = 'dwp.bottomPanel.v2';
+/** v1 stored the height in px; it is read once and converted (see `migratePanelPrefsV1`). */
+export const PANEL_PREFS_KEY_V1 = 'dwp.bottomPanel.v1';
+/** The default height of v1: someone who never resized gets the new default ratio instead. */
+const V1_DEFAULT_HEIGHT = 280;
 
 export const DEFAULT_PANEL_PREFS: PanelPrefs = {
   open: false,
   tab: 'output',
-  height: PANEL_DEFAULT_HEIGHT,
+  ratio: PANEL_DEFAULT_RATIO,
+  maximized: false,
   autoFollow: true,
 };
 
+function parseObject(raw: string | null | undefined): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function commonPrefs(value: Record<string, unknown>) {
+  return {
+    open: typeof value.open === 'boolean' ? value.open : DEFAULT_PANEL_PREFS.open,
+    tab: isPanelTab(value.tab) ? value.tab : DEFAULT_PANEL_PREFS.tab,
+    autoFollow:
+      typeof value.autoFollow === 'boolean' ? value.autoFollow : DEFAULT_PANEL_PREFS.autoFollow,
+  };
+}
+
 /** Tolerant: anything unreadable or out of range falls back to the default of that field. */
 export function parsePanelPrefs(raw: string | null | undefined): PanelPrefs {
-  if (!raw) return DEFAULT_PANEL_PREFS;
-  try {
-    const value = JSON.parse(raw) as Partial<Record<keyof PanelPrefs, unknown>> | null;
-    if (typeof value !== 'object' || value === null) return DEFAULT_PANEL_PREFS;
-    return {
-      open: typeof value.open === 'boolean' ? value.open : DEFAULT_PANEL_PREFS.open,
-      tab: isPanelTab(value.tab) ? value.tab : DEFAULT_PANEL_PREFS.tab,
-      height:
-        typeof value.height === 'number' && Number.isFinite(value.height)
-          ? Math.max(PANEL_MIN_HEIGHT, Math.round(value.height))
-          : DEFAULT_PANEL_PREFS.height,
-      autoFollow:
-        typeof value.autoFollow === 'boolean' ? value.autoFollow : DEFAULT_PANEL_PREFS.autoFollow,
-    };
-  } catch {
-    return DEFAULT_PANEL_PREFS;
-  }
+  const value = parseObject(raw);
+  if (!value) return DEFAULT_PANEL_PREFS;
+  return {
+    ...commonPrefs(value),
+    ratio:
+      typeof value.ratio === 'number' && Number.isFinite(value.ratio)
+        ? clampPanelRatio(value.ratio)
+        : DEFAULT_PANEL_PREFS.ratio,
+    maximized: typeof value.maximized === 'boolean' ? value.maximized : false,
+  };
+}
+
+/**
+ * `dwp.bottomPanel.v1` (height in px) to the ratio model. `referenceHeight` is the column height
+ * at that moment; the old default of 280px counts as "never resized" and becomes the new default.
+ */
+export function migratePanelPrefsV1(
+  raw: string | null | undefined,
+  referenceHeight: number,
+): PanelPrefs | null {
+  const value = parseObject(raw);
+  if (!value) return null;
+  const height = value.height;
+  const ratio =
+    typeof height === 'number' &&
+    Number.isFinite(height) &&
+    height !== V1_DEFAULT_HEIGHT &&
+    referenceHeight > 0
+      ? heightToRatio(height, referenceHeight)
+      : DEFAULT_PANEL_PREFS.ratio;
+  return { ...commonPrefs(value), ratio, maximized: false };
 }
 
 type ReadableStorage = Pick<Storage, 'getItem'>;
 type WritableStorage = Pick<Storage, 'setItem'>;
 
-/** localStorage can be missing, blocked or throw (private windows): the panel still works. */
-export function readPanelPrefs(storage?: ReadableStorage | null): PanelPrefs {
+/**
+ * localStorage can be missing, blocked or throw (private windows): the panel still works. Reads
+ * v2, else migrates v1 (`referenceHeight` = column height used to turn its px into a ratio).
+ */
+export function readPanelPrefs(
+  storage?: ReadableStorage | null,
+  referenceHeight: number = typeof window === 'undefined'
+    ? 0
+    : estimateColumnHeight(window.innerHeight),
+): PanelPrefs {
   try {
     const source = storage ?? (typeof window === 'undefined' ? null : window.localStorage);
-    return parsePanelPrefs(source?.getItem(PANEL_PREFS_KEY));
+    const current = source?.getItem(PANEL_PREFS_KEY);
+    if (current) return parsePanelPrefs(current);
+    return (
+      migratePanelPrefsV1(source?.getItem(PANEL_PREFS_KEY_V1), referenceHeight) ??
+      DEFAULT_PANEL_PREFS
+    );
   } catch {
     return DEFAULT_PANEL_PREFS;
   }

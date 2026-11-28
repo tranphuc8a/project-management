@@ -1,14 +1,28 @@
-/* Bottom tool panel: tabs, resize handle and the compact lists of the tabs. */
+/*
+ * Bottom tool panel (docs/design/10-layout-redesign.md §B2, §E2): dock under the page, resize
+ * handle, one-row header, and the compact lists of the tabs. Every tab owns exactly one vertical
+ * scroll area: the tab panel (lists) or the log (Output).
+ */
 
 .dwp-bottom-panel {
   position: relative;
   display: flex;
-  min-height: var(--dwp-panel-min-height);
+  min-height: 0;
   flex: 0 0 auto;
   flex-direction: column;
-  overflow: hidden;
   border-top: var(--dwp-border-width) solid var(--dwp-border);
   background: var(--dwp-surface);
+  /* The panel is the container of its content: narrow panels reflow, not narrow windows. */
+  container: dwp-bottom / inline-size;
+}
+
+.dwp-bottom-panel[hidden] {
+  display: none;
+}
+
+/* Maximized: the shell hides the page (CSS only), the panel takes the whole column. */
+.dwp-bottom-panel[data-state='maximized'] {
+  flex: 1 1 0;
 }
 
 .dwp-panel-body {
@@ -17,22 +31,28 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
+  overflow: hidden;
 }
+
+/* --- Resize handle: 12px hit area straddling the top edge, with a visible grip ------------- */
 
 .dwp-panel-resize {
   position: absolute;
   z-index: 2;
-  top: -3px;
+  top: -6px;
   right: 0;
   left: 0;
-  height: 7px;
+  display: flex;
+  height: 12px;
+  align-items: center;
+  justify-content: center;
   cursor: row-resize;
   touch-action: none;
 }
 
 .dwp-panel-resize::after {
   position: absolute;
-  top: 3px;
+  top: 5px;
   right: 0;
   left: 0;
   height: 2px;
@@ -40,8 +60,28 @@
   content: '';
 }
 
+.dwp-panel-resize-grip {
+  position: relative;
+  z-index: 1;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--dwp-control-border);
+  transition:
+    background 100ms ease,
+    width 100ms ease;
+}
+
 .dwp-panel-resize:hover::after,
-.dwp-panel-resize:focus-visible::after {
+.dwp-panel-resize:focus-visible::after,
+.dwp-panel-resize[data-dragging]::after {
+  background: var(--dwp-primary);
+}
+
+.dwp-panel-resize:hover .dwp-panel-resize-grip,
+.dwp-panel-resize:focus-visible .dwp-panel-resize-grip,
+.dwp-panel-resize[data-dragging] .dwp-panel-resize-grip {
+  width: 56px;
   background: var(--dwp-primary);
 }
 
@@ -50,9 +90,16 @@
   outline-offset: -2px;
 }
 
+:root[data-motion='reduced'] .dwp-panel-resize-grip {
+  transition: none;
+}
+
+/* --- Header: tabs on the left, maximize and hide on the right (one 32px row) ---------------- */
+
 .dwp-panel-header {
   display: flex;
   min-width: 0;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: var(--dwp-space-2);
@@ -60,68 +107,40 @@
   border-bottom: var(--dwp-border-width) solid var(--dwp-border);
 }
 
-.dwp-panel-tablist {
-  display: flex;
+.dwp-panel-tabs {
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  flex: 1 1 auto;
 }
 
-.dwp-panel-tab {
-  display: inline-flex;
+.dwp-panel-header .dwp-tabs-strip {
+  border-bottom: 0;
+}
+
+.dwp-panel-header .dwp-tab {
   min-height: var(--dwp-menu-height);
+  padding-block: 0;
+}
+
+.dwp-panel-header-actions {
+  display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: var(--dwp-space-1);
-  padding: 0 var(--dwp-space-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--dwp-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  white-space: nowrap;
 }
 
-.dwp-panel-tab:hover {
-  color: var(--dwp-text);
-}
-
-.dwp-panel-tab[aria-selected='true'] {
-  border-bottom-color: var(--dwp-primary);
-  color: var(--dwp-text);
-  font-weight: 600;
-}
-
-.dwp-panel-tab:focus-visible {
-  outline: 2px solid var(--dwp-primary);
-  outline-offset: -2px;
-}
-
-.dwp-panel-badge {
-  display: inline-flex;
-  min-width: 18px;
-  height: 18px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--dwp-space-1);
-  border-radius: 9px;
-  border: var(--dwp-border-width) solid var(--dwp-primary);
-  background: var(--dwp-primary-bg);
-  color: var(--dwp-text);
-  font-size: var(--dwp-font-size-caption);
-  font-weight: 600;
-  line-height: 1;
-}
+/* --- Tab panel: the one scroll area of the list tabs ---------------------------------------- */
 
 .dwp-panel-tabpanel {
   min-width: 0;
   min-height: 0;
   flex: 1;
   overflow: auto;
-  padding: var(--dwp-space-2) var(--dwp-space-3);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dwp-control-border) transparent;
 }
 
+/* Output: the log scrolls, the toolbar row stays put. */
 .dwp-panel-tabpanel[data-tab='output'] {
   display: flex;
   flex-direction: column;
@@ -132,25 +151,31 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--dwp-space-2);
+  gap: var(--dwp-space-1);
+  padding: 0 var(--dwp-space-3) var(--dwp-space-2);
 }
 
+/* Status and links stay visible while the list scrolls under them. */
 .dwp-panel-toolbar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
+  min-height: var(--dwp-menu-height);
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--dwp-space-2);
+  padding-block: var(--dwp-space-1);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+  background: var(--dwp-surface);
 }
 
 .dwp-panel-spacer {
   flex: 1;
 }
 
-.dwp-panel-select {
-  min-width: 200px;
-  max-width: 100%;
-}
+/* --- Output tab ----------------------------------------------------------------------------- */
 
 .dwp-panel-output {
   display: flex;
@@ -158,7 +183,22 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: var(--dwp-space-2);
+  gap: var(--dwp-space-1);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+}
+
+.dwp-panel-select {
+  min-width: 120px;
+  max-width: 360px;
+  flex: 1 1 200px;
+}
+
+.dwp-panel-follow {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--dwp-space-1);
+  color: var(--dwp-text-secondary);
 }
 
 .dwp-panel-output-log {
@@ -180,16 +220,28 @@
   flex: 1;
 }
 
+@container dwp-bottom (max-width: 620px) {
+  .dwp-panel-output-log .dwp-output-toolbar[data-compact] {
+    flex-wrap: wrap;
+  }
+}
+
+/* --- Lists (Terminals, Executions, Tasks): one line per item -------------------------------- */
+
 .dwp-panel-group {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--dwp-space-1);
+  gap: 0;
 }
 
 .dwp-panel-group-label,
 .dwp-panel-note {
   font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-panel-group-label {
+  padding-top: var(--dwp-space-1);
 }
 
 .dwp-panel-list {
@@ -203,11 +255,12 @@
 .dwp-panel-row {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
+  min-height: var(--dwp-row-height, 28px);
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--dwp-space-1) var(--dwp-space-3);
-  padding: var(--dwp-space-1) 0;
+  padding: 0;
   border-bottom: var(--dwp-border-width) solid var(--dwp-border);
 }
 
@@ -215,13 +268,31 @@
 .dwp-panel-row-actions {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--dwp-space-1) var(--dwp-space-2);
 }
 
 .dwp-panel-row-main {
-  flex: 1 1 260px;
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+.dwp-panel-row-actions {
+  flex: 0 0 auto;
+}
+
+/* Narrow panel (phones, tiny windows): a row may take a second line instead of clipping. */
+@container dwp-bottom (max-width: 560px) {
+  .dwp-panel-row {
+    flex-wrap: wrap;
+  }
+
+  .dwp-panel-row-main {
+    flex-wrap: wrap;
+    flex-basis: 220px;
+    overflow: visible;
+  }
 }
 
 .dwp-panel-link.ant-btn {
@@ -233,10 +304,12 @@
 .dwp-panel-meta {
   color: var(--dwp-text-secondary);
   font-size: var(--dwp-font-size-caption);
+  white-space: nowrap;
 }
 
 .dwp-panel-path {
   overflow: hidden;
+  min-width: 0;
   max-width: 100%;
   font-family: var(--dwp-font-family-code);
   font-size: var(--dwp-font-size-caption);
@@ -271,8 +344,21 @@
   gap: var(--dwp-space-2);
 }
 
-.dwp-mobile-bottom-panel .dwp-panel-body {
+/* --- Mobile drawer --------------------------------------------------------------------------- */
+
+.dwp-panel-drawer {
   height: 100%;
+  container: dwp-bottom / inline-size;
+}
+
+.dwp-panel-grabber {
+  display: block;
+  width: 36px;
+  height: 4px;
+  flex: 0 0 auto;
+  margin: var(--dwp-space-1) auto;
+  border-radius: 2px;
+  background: var(--dwp-control-border);
 }
 
 .dwp-mobile-bottom-panel .ant-drawer-body {

@@ -168,15 +168,15 @@ export const componentSpecs: ComponentSpec[] = [
   {
     name: 'BottomPanel · PanelResizeHandle',
     purpose:
-      'Bảng công cụ dưới của shell (Terminals, Output, Executions, Tasks) và tay nắm đổi chiều cao.',
+      'Bảng công cụ dưới của shell (Terminals, Output, Executions, Tasks) và tay nắm đổi chiều cao; kích thước theo tỉ lệ cột nội dung.',
     props:
-      'BottomPanel: variant, tab, onTabChange, height, viewportHeight, onHeightChange, onClose, autoFollow, onAutoFollowChange, focusOnMount?; PanelResizeHandle: height, viewportHeight, onChange, controls.',
+      'BottomPanel: variant, tab, onTabChange, height?, bounds?, onHeightChange?, onResetSize?, maximized?, onToggleMaximized?, hidden?, onClose, autoFollow, onAutoFollowChange, focusOnMount?; PanelResizeHandle: height, bounds {min,max}, onChange, onReset, controls. Hook: usePanelGeometry(columnRef, ratio, viewportHeight); mô hình: panel-model.ts (panelBounds, ratioToHeight, migratePanelPrefsV1).',
     states:
-      'đóng/mở; 4 tab; loading nội dung tab; tab Executions có badge số đang chạy; chiều cao 120px đến tối đa chừa chỗ cho trang; ≤768px mở trong Drawer dưới thay vì docked.',
+      'ẩn · docked · tối đa (bảng chiếm cả cột, trang ẩn bằng CSS, không unmount); `hidden` ẩn bằng CSS mà giữ nguyên trạng thái (cho Focus/Fullscreen); 4 tab; loading nội dung tab; tab Executions có số đang chạy; cao mặc định 30% cột (lưu theo tỉ lệ, `dwp.bottomPanel.v2`), tối thiểu 120px, tối đa chừa PageBar + 320px thân trang (cửa sổ < 600px: 40%); ≤768px mở trong Drawer 70dvh (không bao giờ tự mở lúc tải).',
     variants:
-      'docked (kéo/phím đổi cao) và drawer (di động, nút "Bảng công cụ" trên topbar). Chiều cao và tab được nhớ theo người dùng.',
+      'docked (kéo/phím đổi cao) và drawer (di động, nút "Bảng công cụ" trên topbar, có grabber). Tab Output một hàng: chọn execution, chuyển tự động, lọc kênh, tạm dừng cuộn, mở chi tiết, dừng; log lấp phần còn lại.',
     accessibility:
-      'tablist/tab/tabpanel với roving tabindex và phím mũi tên/Home/End; tay nắm role=separator có aria-valuenow/min/max, aria-controls, phím Lên/Xuống (Shift bước lớn), Home/End, nhấp đúp về mặc định; mở bằng bàn phím chuyển focus vào tab; đóng trả focus.',
+      'TabStrip (tablist/tab/tabpanel, roving tabindex, mũi tên/Home/End); tay nắm 12px role=separator có aria-valuenow/min/max, aria-controls, phím Lên/Xuống (Shift bước lớn), Home/End, nhấp đúp về mặc định; nút Phóng to/Khôi phục đổi nhãn (Ctrl+Shift+`, nhấp đúp vào header); Ctrl+` ẩn/hiện; mở bằng bàn phím chuyển focus vào tab; đóng trả focus; mỗi tab đúng một vùng cuộn.',
     gallery: true,
   },
 ];

@@ -110,13 +110,19 @@ export async function installLayoutMock(page: Page, api: LayoutApi) {
   await page.routeWebSocket(/\/ws(\?.*)?$/, (ws) => api.terminals.attachSocket(ws));
 }
 
-/** Opens (or closes) the docked bottom panel before the app boots, with its default height. */
+/** Opens (or closes) the docked bottom panel before the app boots, with its default size. */
 export async function presetBottomPanel(page: Page, open: boolean) {
   await page.addInitScript((value) => {
     try {
       window.localStorage.setItem(
-        'dwp.bottomPanel.v1',
-        JSON.stringify({ open: value, tab: 'output', height: 280, autoFollow: true }),
+        'dwp.bottomPanel.v2',
+        JSON.stringify({
+          open: value,
+          tab: 'output',
+          ratio: 0.3,
+          maximized: false,
+          autoFollow: true,
+        }),
       );
     } catch {
       // The app falls back to its defaults when storage is unavailable.

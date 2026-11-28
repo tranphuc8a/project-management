@@ -19,6 +19,11 @@ export type TabStripProps = {
   label: string;
   idPrefix?: string;
   /**
+   * For a caller that renders the one visible panel itself: the id of that panel, given to the
+   * selected tab as `aria-controls` (unselected tabs control nothing that exists).
+   */
+  panelId?: (key: string) => string;
+  /**
    * `scroll` keeps one row and scrolls sideways (the selected tab scrolls into view); `wrap`
    * lets the strip take more rows, for screens that have not been given a one-row layout yet.
    */
@@ -45,6 +50,7 @@ export function TabStrip({
   onChange,
   label,
   idPrefix = 'tab',
+  panelId,
   overflow = 'scroll',
   className,
   panelClassName,
@@ -98,7 +104,11 @@ export function TabStrip({
               role="tab"
               id={`${idPrefix}-${tab.key}`}
               aria-selected={selected}
-              {...(withPanels ? { 'aria-controls': `${idPrefix}-panel-${tab.key}` } : {})}
+              {...(withPanels
+                ? { 'aria-controls': `${idPrefix}-panel-${tab.key}` }
+                : panelId && selected
+                  ? { 'aria-controls': panelId(tab.key) }
+                  : {})}
               tabIndex={selected ? 0 : -1}
               disabled={tab.disabled}
               className={`dwp-tab${selected ? ' is-active' : ''}`}

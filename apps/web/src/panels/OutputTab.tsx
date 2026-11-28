@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { ExportOutlined } from '@ant-design/icons';
-import { Checkbox, Select } from 'antd';
+import { ExportOutlined, SyncOutlined } from '@ant-design/icons';
+import { Select, Switch, Tooltip } from 'antd';
 import type { ExecutionDto } from '@dwp/contracts';
 import { executionLogUrl } from '../api/executions';
 import { EmptyState, InlineError, LoadingState } from '../design-system';
@@ -87,45 +87,57 @@ export function OutputTab({
     );
   }
 
+  const picker = (
+    <>
+      <Select
+        size="small"
+        className="dwp-panel-select"
+        aria-label="Chọn execution để xem output"
+        value={selected.id}
+        options={options}
+        onChange={(value: string) => onSelect(value)}
+        popupMatchSelectWidth={false}
+      />
+      <Tooltip title="Tự chuyển sang execution mới">
+        <span className="dwp-panel-follow">
+          <SyncOutlined aria-hidden="true" />
+          <Switch
+            size="small"
+            checked={autoFollow}
+            aria-label="Tự chuyển sang execution mới"
+            onChange={onAutoFollowChange}
+          />
+        </span>
+      </Tooltip>
+    </>
+  );
+  const actions = (
+    <>
+      <LinkButton
+        to={executionPath(selected.id)}
+        size="small"
+        icon={<ExportOutlined aria-hidden="true" />}
+        title="Mở trang chi tiết execution"
+        aria-label={`Mở chi tiết execution ${selected.actionName}`}
+      />
+      {active ? (
+        <StopExecutionButton
+          execution={selected}
+          size="small"
+          loading={stop.isPending}
+          ariaLabel={`Dừng ${selected.actionName}`}
+          onStop={() => stop.mutate(selected.id)}
+        >
+          Dừng
+        </StopExecutionButton>
+      ) : null}
+    </>
+  );
+
+  // One thin row (picker, follow switch, channel filter, pause, open, stop) and a log that takes
+  // all the rest: the log is the only scroll area of this tab.
   return (
     <div className="dwp-panel-output">
-      <div className="dwp-panel-toolbar">
-        <Select
-          size="small"
-          className="dwp-panel-select"
-          aria-label="Chọn execution để xem output"
-          value={selected.id}
-          options={options}
-          onChange={(value: string) => onSelect(value)}
-          popupMatchSelectWidth={false}
-        />
-        <Checkbox
-          checked={autoFollow}
-          onChange={(event) => onAutoFollowChange(event.target.checked)}
-        >
-          Tự chuyển sang execution mới
-        </Checkbox>
-        <span className="dwp-panel-spacer" />
-        <LinkButton
-          to={executionPath(selected.id)}
-          size="small"
-          icon={<ExportOutlined aria-hidden="true" />}
-          aria-label={`Mở chi tiết execution ${selected.actionName}`}
-        >
-          Mở chi tiết
-        </LinkButton>
-        {active ? (
-          <StopExecutionButton
-            execution={selected}
-            size="small"
-            loading={stop.isPending}
-            ariaLabel={`Dừng ${selected.actionName}`}
-            onStop={() => stop.mutate(selected.id)}
-          >
-            Dừng
-          </StopExecutionButton>
-        ) : null}
-      </div>
       {stop.isError ? (
         <InlineError title="Không dừng được execution" description={stop.error.message} />
       ) : null}
@@ -138,6 +150,9 @@ export function OutputTab({
       ) : null}
       <div className="dwp-panel-output-log">
         <OutputViewer
+          compact
+          toolbarStart={picker}
+          toolbarEnd={actions}
           output={output}
           loading={outputLoading}
           error={outputError}

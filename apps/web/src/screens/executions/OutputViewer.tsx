@@ -1,5 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Alert, Button, Radio, Typography } from 'antd';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import { Alert, Button, Radio, Tooltip, Typography } from 'antd';
 import { AimOutlined, PauseOutlined, VerticalAlignBottomOutlined } from '@ant-design/icons';
 import { InlineError, LoadingState, statusTokens, useDwpTheme } from '../../design-system';
 import {
@@ -26,6 +34,15 @@ type Props = {
   focusSeq?: number | null;
   /** Visible text on the focused line (not colour alone). */
   focusLabel?: string;
+  /** Controls placed before the channel filter in the same toolbar row (e.g. an execution picker). */
+  toolbarStart?: ReactNode;
+  /** Controls placed after the follow button in the same toolbar row. */
+  toolbarEnd?: ReactNode;
+  /**
+   * One thin row for narrow hosts such as the bottom panel: the follow button is an icon with a
+   * tooltip and the channel filter drops its counts. The accessible names do not change.
+   */
+  compact?: boolean;
 };
 
 /** Distance from the bottom (px) within which the viewer counts as "following the tail". */
@@ -45,6 +62,9 @@ export function OutputViewer({
   logUrl,
   focusSeq = null,
   focusLabel = 'Dòng được chọn',
+  toolbarStart,
+  toolbarEnd,
+  compact = false,
 }: Props) {
   const { mode } = useDwpTheme();
   const [filter, setFilter] = useState<OutputChannelFilter>('all');
@@ -94,7 +114,8 @@ export function OutputViewer({
 
   return (
     <div className="dwp-output" style={style}>
-      <div className="dwp-output-toolbar">
+      <div className="dwp-output-toolbar" data-compact={compact || undefined}>
+        {toolbarStart}
         <div role="group" aria-label="Lọc theo kênh output">
           <Radio.Group
             size="small"
@@ -103,9 +124,12 @@ export function OutputViewer({
             value={filter}
             onChange={(event) => setFilter(event.target.value as OutputChannelFilter)}
             options={[
-              { value: 'all', label: `Tất cả (${view.counts.stdout + view.counts.stderr})` },
-              { value: 'stdout', label: `stdout (${view.counts.stdout})` },
-              { value: 'stderr', label: `stderr (${view.counts.stderr})` },
+              {
+                value: 'all',
+                label: compact ? 'Tất cả' : `Tất cả (${view.counts.stdout + view.counts.stderr})`,
+              },
+              { value: 'stdout', label: compact ? 'stdout' : `stdout (${view.counts.stdout})` },
+              { value: 'stderr', label: compact ? 'stderr' : `stderr (${view.counts.stderr})` },
             ]}
           />
         </div>
@@ -115,20 +139,28 @@ export function OutputViewer({
             Tới dòng #{focusSeq}
           </Button>
         ) : null}
-        <Button
-          size="small"
-          aria-pressed={!following}
-          icon={
-            following ? (
-              <PauseOutlined aria-hidden="true" />
-            ) : (
-              <VerticalAlignBottomOutlined aria-hidden="true" />
-            )
-          }
-          onClick={() => setFollowing((current) => !current)}
-        >
-          {following ? 'Tạm dừng tự cuộn' : 'Tiếp tục tự cuộn'}
-        </Button>
+        {(() => {
+          const label = following ? 'Tạm dừng tự cuộn' : 'Tiếp tục tự cuộn';
+          const button = (
+            <Button
+              size="small"
+              aria-pressed={!following}
+              {...(compact ? { 'aria-label': label } : {})}
+              icon={
+                following ? (
+                  <PauseOutlined aria-hidden="true" />
+                ) : (
+                  <VerticalAlignBottomOutlined aria-hidden="true" />
+                )
+              }
+              onClick={() => setFollowing((current) => !current)}
+            >
+              {compact ? null : label}
+            </Button>
+          );
+          return compact ? <Tooltip title={label}>{button}</Tooltip> : button;
+        })()}
+        {toolbarEnd}
       </div>
 
       {output.truncated ? (

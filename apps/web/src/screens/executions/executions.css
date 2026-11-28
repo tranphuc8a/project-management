@@ -12,6 +12,11 @@
   gap: var(--dwp-space-2);
 }
 
+.dwp-output-toolbar[data-compact] {
+  flex-wrap: nowrap;
+  gap: var(--dwp-space-1);
+}
+
 .dwp-output-log {
   max-height: 360px;
   min-height: 96px;

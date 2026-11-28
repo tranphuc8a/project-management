@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Button, Tag, Typography, type TableColumnsType } from 'antd';
 import { PanelResizeHandle } from '../panels/PanelResizeHandle';
-import { PANEL_DEFAULT_HEIGHT, clampPanelHeight } from '../panels/panel-model';
+import {
+  clampPanelHeight,
+  panelBounds,
+  PANEL_DEFAULT_RATIO,
+  ratioToHeight,
+} from '../panels/panel-model';
 import { ListPagination, ListToolbar, ListView, useListView, usePagedItems } from './ListView';
 
 type DemoItem = { id: number; name: string; kind: string; note: string };
@@ -79,9 +84,12 @@ export function ListViewDemo() {
 
 /** Gallery demo of the bottom panel's resize handle (the real panel needs the backend). */
 export function PanelResizeDemo() {
-  const viewport = 900;
-  const [height, setHeight] = useState(PANEL_DEFAULT_HEIGHT);
-  const clamped = clampPanelHeight(height, viewport);
+  // A 900px window: 836px of column, so the page keeps 320px of body above the sample panel.
+  const column = 836;
+  const bounds = panelBounds(column, 900);
+  const initial = ratioToHeight(PANEL_DEFAULT_RATIO, column, bounds);
+  const [height, setHeight] = useState(initial);
+  const clamped = clampPanelHeight(height, bounds);
   return (
     <div className="dwp-gallery-example">
       <Typography.Title level={3}>PanelResizeHandle</Typography.Title>
@@ -96,13 +104,14 @@ export function PanelResizeDemo() {
       >
         <PanelResizeHandle
           height={clamped}
-          viewportHeight={viewport}
+          bounds={bounds}
           onChange={setHeight}
+          onReset={() => setHeight(initial)}
           controls="gallery-panel-demo"
         />
         <div className="dwp-panel-body">
           <Typography.Text>Chiều cao hiện tại: {clamped}px</Typography.Text>{' '}
-          <Button size="small" onClick={() => setHeight(PANEL_DEFAULT_HEIGHT)}>
+          <Button size="small" onClick={() => setHeight(initial)}>
             Mặc định
           </Button>
         </div>

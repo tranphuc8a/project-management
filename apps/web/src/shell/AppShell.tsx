@@ -21,7 +21,8 @@ import {
 } from '../design-system';
 import { useBackendIndicatorState, useRealtimeIndicatorState } from '../api/useBackendStatus';
 import { BottomPanel, PANEL_ID } from '../panels/BottomPanel';
-import { clampPanelHeight } from '../panels/panel-model';
+import { DEFAULT_PANEL_PREFS } from '../panels/panel-model';
+import { usePanelGeometry } from '../panels/usePanelGeometry';
 import { usePanelPrefs } from '../panels/usePanelPrefs';
 import { NotificationBell } from '../screens/notifications/NotificationBell';
 import { navigationKeyForPath, navigationRoutes, navigateTo } from './navigation';
@@ -38,6 +39,11 @@ type AppShellProps = {
   kind?: PageKind;
   /** false: no page bar (design-system gallery, harnesses). */
   showPageBar?: boolean;
+  /**
+   * Hides the docked bottom panel (CSS only: it stays mounted, so its tabs and polling keep
+   * going) and gives the page the whole column. For Focus/Fullscreen modes.
+   */
+  bottomPanelHidden?: boolean;
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -87,6 +93,7 @@ export function AppShell({
   children,
   kind = 'flow',
   showPageBar = true,
+  bottomPanelHidden = false,
 }: AppShellProps) {
   const { mobile, narrow, viewportHeight } = useResponsiveShell();
   const { preference, setPreference, density, setDensity } = useDwpTheme();
@@ -94,9 +101,18 @@ export function AppShell({
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const panel = usePanelPrefs();
+  // Phones open the panel in a Drawer that is never open at load, whatever was remembered for the
+  // docked panel (a saved `open: true` must not cover the page on a phone).
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const columnRef = useRef<HTMLElement>(null);
+  const geometry = usePanelGeometry(columnRef, panel.ratio, viewportHeight);
   const backendState = useBackendIndicatorState();
   const realtimeState = useRealtimeIndicatorState();
-  const bottomPanelOpen = panel.open;
+  const bottomPanelOpen = mobile ? mobilePanelOpen : panel.open;
+  const setBottomPanelOpen = (open: boolean) => {
+    if (mobile) setMobilePanelOpen(open);
+    else panel.setOpen(open);
+  };
   const panelToggleRef = useRef<HTMLButtonElement>(null);
   const panelReturnFocus = useRef<HTMLElement | null>(null);
   const focusPanelOnOpen = useRef(false);
@@ -110,16 +126,16 @@ export function AppShell({
   // Opening from the keyboard moves focus into the panel (active tab); closing it while focus is
   // inside returns focus to where it was before, else to the toggle button.
   const togglePanel = (viaKeyboard: boolean) => {
-    if (!panel.open) {
+    if (!bottomPanelOpen) {
       panelReturnFocus.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       focusPanelOnOpen.current = viaKeyboard && !mobile;
-      panel.setOpen(true);
+      setBottomPanelOpen(true);
       return;
     }
     const host = document.getElementById(PANEL_ID);
     const focusInside = host?.contains(document.activeElement) ?? false;
-    panel.setOpen(false);
+    setBottomPanelOpen(false);
     if (focusInside) {
       window.requestAnimationFrame(() => {
         const target = panelReturnFocus.current?.isConnected
@@ -131,6 +147,29 @@ export function AppShell({
   };
   const togglePanelRef = useRef(togglePanel);
   togglePanelRef.current = togglePanel;
+
+  // Maximize: the panel takes the whole column and the page is hidden (not unmounted). Opening
+  // the panel this way maximizes it at once; the drawer has no such state.
+  const togglePanelMaximized = () => {
+    if (mobile) return;
+    if (!panel.open) {
+      panel.setOpen(true);
+      panel.setMaximized(true);
+      return;
+    }
+    panel.setMaximized((value) => !value);
+  };
+  const togglePanelMaximizedRef = useRef(togglePanelMaximized);
+  togglePanelMaximizedRef.current = togglePanelMaximized;
+  const panelMaximized = !mobile && panel.open && panel.maximized && !bottomPanelHidden;
+
+  // Moving to another screen leaves maximize: the page you navigated to must be visible.
+  const lastPathname = useRef(pathname);
+  useEffect(() => {
+    if (lastPathname.current === pathname) return;
+    lastPathname.current = pathname;
+    panel.setMaximized(false);
+  }, [pathname, panel.setMaximized]);
 
   const selectRoute = useCallback((key: string) => {
     const route = navigationRoutes.find((item) => item.key === key);
@@ -177,8 +216,15 @@ export function AppShell({
         shortcut: ['Ctrl', '`'],
         run: () => togglePanelRef.current(true),
       },
+      {
+        id: 'toggle-bottom-panel-maximized',
+        title: panelMaximized ? 'Khôi phục kích thước bảng dưới' : 'Phóng to bảng dưới',
+        keywords: ['terminal', 'output', 'panel', 'maximize', 'tối đa', 'toàn cột'],
+        shortcut: ['Ctrl', 'Shift', '`'],
+        run: () => togglePanelMaximizedRef.current(),
+      },
     ],
-    [bottomPanelOpen, collapsed],
+    [bottomPanelOpen, collapsed, panelMaximized],
   );
 
   useEffect(() => {
@@ -199,7 +245,8 @@ export function AppShell({
       }
       if ((event.ctrlKey || event.metaKey) && event.code === 'Backquote') {
         event.preventDefault();
-        togglePanelRef.current(true);
+        if (event.shiftKey) togglePanelMaximizedRef.current();
+        else togglePanelRef.current(true);
         return;
       }
       if (event.key === 'Escape') {
@@ -375,7 +422,11 @@ export function AppShell({
           </Sider>
         ) : null}
 
-        <Content className="dwp-content-column">
+        <Content
+          ref={columnRef}
+          className="dwp-content-column"
+          data-panel-state={panelMaximized ? 'maximized' : undefined}
+        >
           {mobile ? (
             <Drawer
               className="dwp-mobile-navigation"
@@ -404,9 +455,13 @@ export function AppShell({
               variant="docked"
               tab={panel.tab}
               onTabChange={panel.setTab}
-              height={clampPanelHeight(panel.height, viewportHeight)}
-              viewportHeight={viewportHeight}
-              onHeightChange={panel.setHeight}
+              height={geometry.height}
+              bounds={geometry.bounds}
+              onHeightChange={(height) => panel.setRatio(geometry.ratioFor(height))}
+              onResetSize={() => panel.setRatio(DEFAULT_PANEL_PREFS.ratio)}
+              maximized={panelMaximized}
+              onToggleMaximized={togglePanelMaximized}
+              hidden={bottomPanelHidden}
               onClose={() => togglePanel(false)}
               autoFollow={panel.autoFollow}
               onAutoFollowChange={panel.setAutoFollow}
@@ -429,8 +484,8 @@ export function AppShell({
           title="Bảng công cụ"
           placement="bottom"
           open={bottomPanelOpen}
-          onClose={() => panel.setOpen(false)}
-          size="60vh"
+          onClose={() => setMobilePanelOpen(false)}
+          size="70dvh"
           mask={{ closable: true }}
           destroyOnHidden
           styles={{ body: { padding: 0 } }}
@@ -439,10 +494,7 @@ export function AppShell({
             variant="drawer"
             tab={panel.tab}
             onTabChange={panel.setTab}
-            height={0}
-            viewportHeight={viewportHeight}
-            onHeightChange={panel.setHeight}
-            onClose={() => panel.setOpen(false)}
+            onClose={() => setMobilePanelOpen(false)}
             autoFollow={panel.autoFollow}
             onAutoFollowChange={panel.setAutoFollow}
           />

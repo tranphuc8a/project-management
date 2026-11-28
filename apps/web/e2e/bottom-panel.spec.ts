@@ -72,6 +72,31 @@ const region = (page: Page) => page.getByRole('region', { name: 'Bảng công c�
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name}`) });
 const separator = (page: Page) => page.getByRole('separator', { name: /chiều cao/ });
 
+/** Height of the content column the panel and the page share. */
+async function columnHeight(page: Page): Promise<number> {
+  const box = await page.locator('.dwp-content-column').boundingBox();
+  return box?.height ?? 0;
+}
+
+const valueNow = async (page: Page) => Number(await separator(page).getAttribute('aria-valuenow'));
+
+/** The panel is remembered before the app boots (v2 model). */
+async function presetPanel(page: Page, prefs: Record<string, unknown>) {
+  await page.addInitScript((value) => {
+    window.localStorage.setItem(
+      'dwp.bottomPanel.v2',
+      JSON.stringify({
+        open: true,
+        tab: 'output',
+        ratio: 0.3,
+        maximized: false,
+        autoFollow: true,
+        ...value,
+      }),
+    );
+  }, prefs);
+}
+
 async function open(page: Page) {
   await page.keyboard.press('Control+Backquote');
   await expect(region(page)).toBeVisible();
@@ -116,16 +141,21 @@ test.describe('bottom panel: open, close, remember', () => {
 
     await tab(page, 'Tasks').click();
     await expect(tab(page, 'Tasks')).toHaveAttribute('aria-selected', 'true');
+    // Default size is 30% of the content column.
+    const column = await columnHeight(page);
+    const initial = await valueNow(page);
+    expect(Math.abs(initial - 0.3 * column)).toBeLessThanOrEqual(1);
     await separator(page).focus();
     await page.keyboard.press('ArrowUp');
-    await expect(separator(page)).toHaveAttribute('aria-valuenow', '296');
+    await expect(separator(page)).toHaveAttribute('aria-valuenow', String(initial + 16));
 
     await page.reload();
     await expect(region(page)).toBeVisible();
     await expect(tab(page, 'Tasks')).toHaveAttribute('aria-selected', 'true');
-    await expect(separator(page)).toHaveAttribute('aria-valuenow', '296');
+    // Remembered as a ratio: back to the same size within a pixel of rounding.
+    expect(Math.abs((await valueNow(page)) - (initial + 16))).toBeLessThanOrEqual(1);
     const box = await region(page).boundingBox();
-    expect(Math.round(box?.height ?? 0)).toBe(296);
+    expect(Math.abs((box?.height ?? 0) - (await valueNow(page)))).toBeLessThanOrEqual(1);
 
     await page.keyboard.press('Control+Backquote');
     await expect(region(page)).toHaveCount(0);
@@ -231,23 +261,28 @@ test.describe('bottom panel: resize', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(page);
 
+    // Column 836: the page keeps its bar (36) + 320 of body, so the panel can be 120..480.
     const handle = separator(page);
     await expect(handle).toHaveAttribute('aria-valuemin', '120');
-    await expect(handle).toHaveAttribute('aria-valuemax', '660');
-    await expect(handle).toHaveAttribute('aria-valuenow', '280');
+    await expect(handle).toHaveAttribute(
+      'aria-valuemax',
+      String((await columnHeight(page)) - 36 - 320),
+    );
+    const initial = await valueNow(page);
     await handle.focus();
     await page.keyboard.press('ArrowUp');
-    await expect(handle).toHaveAttribute('aria-valuenow', '296');
+    await expect(handle).toHaveAttribute('aria-valuenow', String(initial + 16));
     await page.keyboard.press('Shift+ArrowDown');
-    await expect(handle).toHaveAttribute('aria-valuenow', '232');
+    await expect(handle).toHaveAttribute('aria-valuenow', String(initial + 16 - 64));
     await page.keyboard.press('Home');
     await expect(handle).toHaveAttribute('aria-valuenow', '120');
     await page.keyboard.press('ArrowDown');
     await expect(handle).toHaveAttribute('aria-valuenow', '120');
     await page.keyboard.press('End');
-    await expect(handle).toHaveAttribute('aria-valuenow', '660');
+    const max = Number(await handle.getAttribute('aria-valuemax'));
+    await expect(handle).toHaveAttribute('aria-valuenow', String(max));
     await page.keyboard.press('ArrowUp');
-    await expect(handle).toHaveAttribute('aria-valuenow', '660');
+    await expect(handle).toHaveAttribute('aria-valuenow', String(max));
 
     await page.keyboard.press('Home');
     const box = await handle.boundingBox();
@@ -265,8 +300,35 @@ test.describe('bottom panel: resize', () => {
     const section = await region(page).boundingBox();
     expect(Math.abs((section?.height ?? 0) - dragged)).toBeLessThanOrEqual(1);
 
+    // Double click: back to the default (30% of the column).
     await handle.dblclick();
-    await expect(handle).toHaveAttribute('aria-valuenow', '280');
+    expect(Math.abs((await valueNow(page)) - 0.3 * (await columnHeight(page)))).toBeLessThanOrEqual(
+      1,
+    );
+  });
+
+  test('the handle is at least 12px tall, shows a grip and can be grabbed on its edge', async ({
+    page,
+  }) => {
+    await startFixture(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page);
+    const handle = await separator(page).boundingBox();
+    expect(handle?.height ?? 0).toBeGreaterThanOrEqual(12);
+    const grip = await page.locator('.dwp-panel-resize-grip').boundingBox();
+    expect(grip?.height ?? 0).toBeGreaterThanOrEqual(4);
+    expect(grip?.width ?? 0).toBeGreaterThanOrEqual(32);
+
+    // Grab 5px above the panel's top edge (inside the 12px area, outside the old 7px hairline).
+    const before = await valueNow(page);
+    const edge = await region(page).boundingBox();
+    if (!edge) throw new Error('no panel box');
+    const x = edge.x + edge.width / 2 + 200;
+    await page.mouse.move(x, edge.y - 5);
+    await page.mouse.down();
+    await page.mouse.move(x, edge.y - 45, { steps: 4 });
+    await page.mouse.up();
+    expect(await valueNow(page)).toBeGreaterThan(before + 20);
   });
 
   test('keeps the page above reachable on a short viewport', async ({ page }) => {
@@ -275,14 +337,327 @@ test.describe('bottom panel: resize', () => {
     await open(page);
     await separator(page).focus();
     await page.keyboard.press('End');
+    // 1024x600: the column is 536, the panel at most 180 and the page body stays >= 320.
     const max = Number(await separator(page).getAttribute('aria-valuemax'));
-    expect(max).toBeLessThanOrEqual(360);
-    // The page region (bar + body) is what used to be `#main-content`; the body alone is 36px less.
-    const main = await page.locator('.dwp-page').boundingBox();
-    expect(main?.height ?? 0).toBeGreaterThanOrEqual(150);
+    expect(max).toBeLessThanOrEqual(180);
     const body = await page.locator('#main-content').boundingBox();
-    expect(body?.height ?? 0).toBeGreaterThanOrEqual(100);
+    expect(body?.height ?? 0).toBeGreaterThanOrEqual(320);
+    const main = await page.locator('.dwp-page').boundingBox();
+    expect(main?.height ?? 0).toBeGreaterThanOrEqual(356);
     await expectNoHorizontalOverflow(page, 'short viewport');
+  });
+});
+
+test.describe('bottom panel: size model (ratio, clamp, migration)', () => {
+  test('1280x720 default: the page body keeps at least 400px and the panel is inside the window (AC-2)', async ({
+    page,
+  }) => {
+    await presetPanel(page, {});
+    await startFixture(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(region(page)).toBeVisible();
+    const body = await page.locator('#main-content').boundingBox();
+    expect(body?.height ?? 0).toBeGreaterThanOrEqual(400);
+    const panel = await region(page).boundingBox();
+    expect((panel?.y ?? 0) + (panel?.height ?? 0)).toBeLessThanOrEqual(696 + 1);
+    expect(Math.abs((panel?.height ?? 0) - 0.3 * 656)).toBeLessThanOrEqual(2);
+  });
+
+  test('the stored ratio follows the window: taller window, taller panel; never below the page minimum', async ({
+    page,
+  }) => {
+    await presetPanel(page, { ratio: 0.5 });
+    await startFixture(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(region(page)).toBeVisible();
+    // 0.5 x 656 = 328 would leave the page 292: clamped to 300 (body 320).
+    await expect.poll(() => valueNow(page)).toBe(300);
+    expect((await page.locator('#main-content').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(
+      320,
+    );
+    // The clamp does not overwrite the preference: a taller window gives it back (0.5 x 936).
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await expect.poll(() => valueNow(page)).toBe(468);
+    // Down again: clamped, still 0.5 in storage.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect.poll(() => valueNow(page)).toBe(300);
+    const stored = await page.evaluate(() =>
+      JSON.parse(window.localStorage.getItem('dwp.bottomPanel.v2') ?? '{}'),
+    );
+    expect(stored.ratio).toBe(0.5);
+  });
+
+  test('a resize is stored as a ratio, not as pixels', async ({ page }) => {
+    await presetPanel(page, {});
+    await startFixture(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(region(page)).toBeVisible();
+    await separator(page).focus();
+    await page.keyboard.press('End');
+    const column = await columnHeight(page);
+    const max = await valueNow(page);
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () => JSON.parse(window.localStorage.getItem('dwp.bottomPanel.v2') ?? '{}').ratio,
+        ),
+      )
+      .toBeCloseTo(max / column, 2);
+  });
+
+  test('migrates v1 (px): the old default becomes the new default, a custom height becomes a ratio', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      if (window.localStorage.getItem('dwp.bottomPanel.v2')) return;
+      window.localStorage.setItem(
+        'dwp.bottomPanel.v1',
+        JSON.stringify({ open: true, tab: 'tasks', height: 280, autoFollow: false }),
+      );
+    });
+    await startFixture(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(region(page)).toBeVisible();
+    await expect(tab(page, 'Tasks')).toHaveAttribute('aria-selected', 'true');
+    expect(Math.abs((await valueNow(page)) - 0.3 * 656)).toBeLessThanOrEqual(2);
+    const migrated = await page.evaluate(() =>
+      JSON.parse(window.localStorage.getItem('dwp.bottomPanel.v2') ?? 'null'),
+    );
+    expect(migrated).toMatchObject({
+      open: true,
+      tab: 'tasks',
+      autoFollow: false,
+      maximized: false,
+    });
+    expect(migrated.ratio).toBeCloseTo(0.3, 2);
+  });
+
+  test('migrates a custom v1 height proportionally', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (window.localStorage.getItem('dwp.bottomPanel.v2')) return;
+      window.localStorage.setItem(
+        'dwp.bottomPanel.v1',
+        JSON.stringify({ open: true, tab: 'output', height: 200, autoFollow: true }),
+      );
+    });
+    await startFixture(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(region(page)).toBeVisible();
+    // 200 / (720 - 64) = 0.305
+    expect(Math.abs((await valueNow(page)) - 200)).toBeLessThanOrEqual(2);
+  });
+});
+
+test.describe('bottom panel: maximize', () => {
+  const maximize = (page: Page) =>
+    region(page).getByRole('button', { name: 'Phóng to bảng công cụ' });
+  const restore = (page: Page) =>
+    region(page).getByRole('button', { name: 'Khôi phục kích thước bảng công cụ' });
+
+  test('the button, Ctrl+Shift+` and a double click on the header maximize and restore', async ({
+    page,
+  }) => {
+    const errors = captureRuntimeErrors(page);
+    await startFixture(page, { seed: (a) => a.seed(live) });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await open(page);
+    const docked = await region(page).boundingBox();
+    const ratioBefore = await valueNow(page);
+    await expect(page.locator('.dwp-page')).toBeVisible();
+
+    // Button: the panel fills the column, the page is out of sight but still mounted.
+    await maximize(page).click();
+    await expect(restore(page)).toBeVisible();
+    await expect(page.locator('.dwp-page')).toBeHidden();
+    await expect(page.locator('.dwp-page')).toHaveCount(1);
+    await expect(separator(page)).toHaveCount(0);
+    const full = await region(page).boundingBox();
+    const column = await page.locator('.dwp-content-column').boundingBox();
+    expect(Math.abs((full?.height ?? 0) - (column?.height ?? 0))).toBeLessThanOrEqual(1);
+    expect((full?.y ?? 0) + (full?.height ?? 0)).toBeLessThanOrEqual(696 + 1);
+    // The log still gets the room (no inner clamp): it is taller than the docked panel was.
+    expect(
+      (await page.getByRole('log', { name: 'Output' }).boundingBox())?.height ?? 0,
+    ).toBeGreaterThan(docked?.height ?? 0);
+
+    await restore(page).click();
+    await expect(page.locator('.dwp-page')).toBeVisible();
+    expect(await valueNow(page)).toBe(ratioBefore);
+
+    // Keyboard.
+    await page.keyboard.press('Control+Shift+Backquote');
+    await expect(restore(page)).toBeVisible();
+    await page.keyboard.press('Control+Shift+Backquote');
+    await expect(maximize(page)).toBeVisible();
+
+    // Double click on the empty header area (not on a tab or a button).
+    const header = await region(page).locator('.dwp-panel-header').boundingBox();
+    if (!header) throw new Error('no header');
+    await page.mouse.dblclick(header.x + header.width / 2, header.y + header.height / 2);
+    await expect(restore(page)).toBeVisible();
+    // The header moved to the top of the column: measure it again.
+    const top = await region(page).locator('.dwp-panel-header').boundingBox();
+    if (!top) throw new Error('no header');
+    await page.mouse.dblclick(top.x + top.width / 2, top.y + top.height / 2);
+    await expect(maximize(page)).toBeVisible();
+    expect(await valueNow(page)).toBe(ratioBefore);
+    expect(errors).toEqual([]);
+  });
+
+  test('is remembered across a reload, hides on close and leaves when navigating', async ({
+    page,
+  }) => {
+    await startFixture(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await open(page);
+    await maximize(page).click();
+    await page.reload();
+    await expect(restore(page)).toBeVisible();
+    await expect(page.locator('.dwp-page')).toBeHidden();
+
+    // Navigating to another screen shows that screen: maximize is left.
+    await page.getByRole('menuitem', { name: 'Ports' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ports' })).toBeVisible();
+    await expect(maximize(page)).toBeVisible();
+
+    // The palette offers it too, and Ctrl+Shift+` opens a closed panel already maximized.
+    await page.keyboard.press('Control+Backquote');
+    await expect(region(page)).toHaveCount(0);
+    await page.keyboard.press('Control+Shift+Backquote');
+    await expect(restore(page)).toBeVisible();
+    await page.keyboard.press('Control+K');
+    await page.getByRole('combobox').fill('khôi phục');
+    await expect(
+      page.getByRole('option', { name: /Khôi phục kích thước bảng dưới/ }),
+    ).toBeVisible();
+  });
+});
+
+test.describe('bottom panel: mobile drawer', () => {
+  test('a remembered open state does not open the drawer at load; the button and Ctrl+` do', async ({
+    page,
+  }) => {
+    await presetPanel(page, { open: true });
+    await startFixture(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(page.getByRole('main')).toBeVisible();
+    const drawer = page.getByRole('dialog', { name: 'Bảng công cụ' });
+    await expect(drawer).toHaveCount(0);
+    const toggle = page.getByRole('button', { name: 'Bảng công cụ' });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    await toggle.click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator('.dwp-panel-grabber')).toBeVisible();
+    // 70dvh of 844.
+    const box = await drawer.boundingBox();
+    expect(Math.abs((box?.height ?? 0) - 0.7 * 844)).toBeLessThanOrEqual(3);
+    await expect(tab(page, 'Output')).toBeVisible();
+    await page.keyboard.press('Control+Backquote');
+    await expect(drawer).toHaveCount(0);
+    await page.keyboard.press('Control+Backquote');
+    await expect(drawer).toBeVisible();
+
+    // The drawer does not change what the docked panel remembers.
+    const stored = await page.evaluate(() =>
+      JSON.parse(window.localStorage.getItem('dwp.bottomPanel.v2') ?? '{}'),
+    );
+    expect(stored.open).toBe(true);
+  });
+});
+
+test.describe('bottom panel: compact tabs', () => {
+  test('Output is one row (picker, follow, filter, pause, open, stop) and the log takes the rest', async ({
+    page,
+  }) => {
+    await startFixture(page, { seed: (a) => a.seed(finished, live) });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await open(page);
+    await expect(page.getByRole('log', { name: 'Output' })).toContainText('listening on 3000');
+
+    const names = [
+      region(page).getByRole('combobox', { name: 'Chọn execution để xem output' }),
+      region(page).getByRole('switch', { name: 'Tự chuyển sang execution mới' }),
+      region(page).getByRole('group', { name: 'Lọc theo kênh output' }),
+      region(page).getByRole('button', { name: 'Tạm dừng tự cuộn' }),
+      region(page).getByRole('link', { name: /Mở chi tiết execution Run/ }),
+      region(page).getByRole('button', { name: 'Dừng Run' }),
+    ];
+    const boxes = [];
+    for (const locator of names) {
+      const box = await locator.boundingBox();
+      expect(box, String(locator)).not.toBeNull();
+      boxes.push(box!);
+    }
+    const centers = boxes.map((box) => box.y + box.height / 2);
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(4);
+
+    const panel = await region(page).boundingBox();
+    const log = await page.getByRole('log', { name: 'Output' }).boundingBox();
+    // Header 32 + one toolbar row + paddings: the log keeps most of a 197px panel.
+    expect(log?.height ?? 0).toBeGreaterThanOrEqual((panel?.height ?? 0) - 32 - 44 - 24);
+    expect(log?.height ?? 0).toBeGreaterThanOrEqual(100);
+    await expectNoHorizontalOverflow(page, 'output one row');
+  });
+
+  test('every tab has exactly one vertical scroll area', async ({ page }) => {
+    const api = newApi();
+    api.seed(finished, live, serve, queued);
+    api.seedDiamond(WS, 'fullstack');
+    api.seedWorkspaceRun(WS, 'run-start', [
+      ['db', 'running'],
+      ['api', 'starting'],
+    ]);
+    api.terminals = [
+      terminalSession('t1', 'bash'),
+      terminalSession('t2', 'zsh', { state: 'exited', exitCode: 0 }),
+    ];
+    await install(page, api);
+    await page.goto('/settings');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await open(page);
+    for (const name of ['Terminals', 'Output', 'Executions', 'Tasks']) {
+      await tab(page, name).click();
+      await expect(region(page).locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 10_000 });
+      const scrollers = await region(page).evaluate((root) => {
+        const found: string[] = [];
+        for (const element of root.querySelectorAll('[role="tabpanel"], [role="tabpanel"] *')) {
+          const overflow = getComputedStyle(element).overflowY;
+          if (overflow === 'auto' || overflow === 'scroll') {
+            found.push(String((element as HTMLElement).className || element.tagName));
+          }
+        }
+        return found;
+      });
+      expect(scrollers, `scroll areas in ${name}`).toHaveLength(1);
+      await expectNoHorizontalOverflow(page, `compact ${name}`);
+    }
+  });
+
+  test('list rows are one line at 1280 wide and the toolbar stays while the list scrolls', async ({
+    page,
+  }) => {
+    const api = newApi();
+    api.seed(live, serve, queued, finished);
+    await install(page, api);
+    await page.goto('/settings');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await open(page);
+    await tab(page, 'Executions').click();
+    const rows = page.getByRole('list', { name: 'Đang chạy' }).getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    for (const index of [0, 1]) {
+      const box = await rows.nth(index).boundingBox();
+      expect(box?.height ?? 0).toBeLessThanOrEqual(34);
+    }
+    const toolbar = region(page).locator('.dwp-panel-toolbar');
+    const before = await toolbar.boundingBox();
+    await page.locator('.dwp-panel-tabpanel').evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    const after = await toolbar.boundingBox();
+    expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThanOrEqual(1);
   });
 });
 
@@ -323,9 +698,10 @@ test.describe('bottom panel: Output tab', () => {
     await expect(log).not.toContainText('tick-4');
 
     // Auto-follow off: another start is listed, but the shown execution stays.
-    const follow = page.getByRole('checkbox', { name: 'Tự chuyển sang execution mới' });
+    const follow = page.getByRole('switch', { name: 'Tự chuyển sang execution mới' });
     await expect(follow).toBeChecked();
-    await follow.uncheck();
+    await follow.click();
+    await expect(follow).not.toBeChecked();
     api.seed(
       makeExecution({
         id: 'exec-third',
@@ -347,7 +723,7 @@ test.describe('bottom panel: Output tab', () => {
     await page.reload();
     await expect(region(page)).toBeVisible();
     await expect(
-      page.getByRole('checkbox', { name: 'Tự chuyển sang execution mới' }),
+      page.getByRole('switch', { name: 'Tự chuyển sang execution mới' }),
     ).not.toBeChecked();
     expect(errors).toEqual([]);
   });
