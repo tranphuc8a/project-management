@@ -299,26 +299,6 @@ export function NotificationsScreen() {
             filters={
               <div role="group" aria-label={t('notifications.filters.group')}>
                 {field(
-                  t('notifications.filter.read'),
-                  <Radio.Group
-                    optionType="button"
-                    buttonStyle="solid"
-                    value={filters.read}
-                    aria-label={t('notifications.filter.readAria')}
-                    onChange={(event) => list.setFilter('read', event.target.value as string)}
-                    options={[
-                      { value: 'all', label: t('notifications.filter.all') },
-                      {
-                        value: 'unread',
-                        label:
-                          unread > 0
-                            ? t('notifications.filter.unreadCount', { n: unread })
-                            : t('notifications.filter.unread'),
-                      },
-                    ]}
-                  />,
-                )}
-                {field(
                   t('notifications.filter.severity'),
                   <Select<NotificationFilters['severity']>
                     value={filters.severity}
@@ -343,6 +323,26 @@ export function NotificationsScreen() {
                     options={[
                       { value: 'all', label: t('notifications.filter.anyProject') },
                       ...projectList.map((project) => ({ value: project.id, label: project.name })),
+                    ]}
+                  />,
+                )}
+                {field(
+                  t('notifications.filter.read'),
+                  <Radio.Group
+                    optionType="button"
+                    buttonStyle="solid"
+                    value={filters.read}
+                    aria-label={t('notifications.filter.readAria')}
+                    onChange={(event) => list.setFilter('read', event.target.value as string)}
+                    options={[
+                      { value: 'all', label: t('notifications.filter.all') },
+                      {
+                        value: 'unread',
+                        label:
+                          unread > 0
+                            ? t('notifications.filter.unreadCount', { n: unread })
+                            : t('notifications.filter.unread'),
+                      },
                     ]}
                   />,
                 )}

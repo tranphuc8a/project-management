@@ -13,6 +13,8 @@ import { openFilters } from './list-support';
 type Api = APIRequestContext;
 
 const PROCESS_TABLE = 'table[aria-label="Danh sách process"] tbody tr.ant-table-row';
+// Rows of the list view: at 1280px a huge table hides its lowest-priority columns, a list shows all.
+const PROCESS_ROWS = 'ul[aria-label="Danh sách process"] > li';
 
 /** The scope filter lives in the Tray's "Bộ lọc" dialog (list frame v2). */
 async function showAllProcesses(page: Page) {
@@ -179,11 +181,11 @@ test.describe('processes & ports (real server)', () => {
     expect(isAlive(pid)).toBe(true);
 
     // Processes (default scope = portal): the process is there, Managed, linked to its execution.
-    // The link to the execution is a field of the huge density.
-    await page.goto('/processes?size=huge');
+    // The link to the execution is a field of the huge density (drawn in the list view).
+    await page.goto('/processes?view=list&size=huge');
     await page.getByLabel('Tìm process').fill(String(pid));
     const row = page
-      .locator(PROCESS_TABLE)
+      .locator(PROCESS_ROWS)
       .filter({ has: page.locator('.dwp-pp-pid', { hasText: new RegExp(`^pid ${pid}$`) }) });
     await expect(row).toHaveCount(1);
     await expect(row.getByText('Do portal quản lý', { exact: true })).toBeVisible();
