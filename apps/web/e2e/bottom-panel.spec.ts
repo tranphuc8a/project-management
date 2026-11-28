@@ -277,8 +277,11 @@ test.describe('bottom panel: resize', () => {
     await page.keyboard.press('End');
     const max = Number(await separator(page).getAttribute('aria-valuemax'));
     expect(max).toBeLessThanOrEqual(360);
-    const main = await page.locator('#main-content').boundingBox();
+    // The page region (bar + body) is what used to be `#main-content`; the body alone is 36px less.
+    const main = await page.locator('.dwp-page').boundingBox();
     expect(main?.height ?? 0).toBeGreaterThanOrEqual(150);
+    const body = await page.locator('#main-content').boundingBox();
+    expect(body?.height ?? 0).toBeGreaterThanOrEqual(100);
     await expectNoHorizontalOverflow(page, 'short viewport');
   });
 });

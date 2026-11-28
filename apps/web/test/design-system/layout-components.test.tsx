@@ -54,12 +54,22 @@ describe('Page', () => {
     expect(query(container, 'h1').textContent).toBe('Dự án');
     const body = query(container, '#main-content');
     expect(body.getAttribute('data-kind')).toBe('flow');
-    expect(body.getAttribute('tabindex')).toBe('-1');
+    // Text only: the scroll area itself is the keyboard stop (axe scrollable-region-focusable).
+    expect(body.getAttribute('tabindex')).toBe('0');
     expect(query(body, '.dwp-page-content #child')).toBeTruthy();
     // The description is a hint button plus a text that describes the heading, not a line.
     expect(query(container, '[aria-label="Mô tả trang"]')).toBeTruthy();
     const describedBy = query(container, 'h1').getAttribute('aria-describedby') ?? '';
     expect(container.querySelector(`[id="${describedBy}"]`)?.textContent).toBe('Mô tả');
+  });
+
+  it('keeps the scroll area out of the Tab order when its content has a focusable control', () => {
+    const { container } = mount(
+      <Page title="Projects">
+        <button>Mở</button>
+      </Page>,
+    );
+    expect(query(container, '#main-content').getAttribute('tabindex')).toBe('-1');
   });
 
   it('hands the whole body to the children of a workbench page', () => {

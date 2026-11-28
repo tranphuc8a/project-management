@@ -119,6 +119,11 @@
   outline: none;
 }
 
+.dwp-page-body:focus-visible {
+  outline: var(--dwp-focus-width) solid var(--dwp-primary);
+  outline-offset: calc(var(--dwp-focus-width) * -1);
+}
+
 .dwp-page-body[data-kind='flow'] {
   overflow: auto;
 }

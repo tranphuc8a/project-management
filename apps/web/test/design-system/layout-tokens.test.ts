@@ -41,7 +41,7 @@ describe('role tokens (docs/design/10-layout-redesign.md §B7)', () => {
         '--dwp-row-height',
         '--dwp-scrollbar-size',
       ]) {
-        expect(vars[name], name).toBeTruthy();
+        expect(vars[name as `--${string}`], name).toBeTruthy();
       }
     },
   );

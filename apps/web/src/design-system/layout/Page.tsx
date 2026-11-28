@@ -15,6 +15,7 @@ import { Button, Tooltip } from 'antd';
 import { KeyHint } from '../KeyHint';
 import { type PageKind } from './page-model';
 import { useTrayState } from './useLayoutPrefs';
+import { useScrollFocusable } from './useScrollFocusable';
 import './layout.css';
 
 // --- Page kind override ----------------------------------------------------------------------
@@ -187,6 +188,7 @@ export function Page({
   const [trayOpen, setTrayOpen] = useTrayState(trayKey);
   const hasTray = tray !== undefined && tray !== null;
   const bodyRef = useRef<HTMLDivElement>(null);
+  useScrollFocusable(bodyRef);
 
   useEffect(() => {
     bodyRef.current?.scrollTo?.({ top: 0 });
@@ -235,7 +237,8 @@ export function Page({
         ) : null}
         <div
           ref={bodyRef}
-          {...(bodyId ? { id: bodyId, tabIndex: -1 } : {})}
+          {...(bodyId ? { id: bodyId } : {})}
+          tabIndex={-1}
           className="dwp-page-body dwp-scroll"
           data-kind={effectiveKind}
         >
