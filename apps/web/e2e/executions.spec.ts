@@ -16,6 +16,7 @@ import {
   viewports,
   type MockOutputEntry,
 } from './support';
+import { fieldIdsOf, listArea, listRows, openDisplay, openFilters, setSize } from './list-support';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -125,10 +126,8 @@ function seeded(...executions: ReturnType<typeof makeExecution>[]) {
   return api;
 }
 
-const historyRows = (page: Page) =>
-  page.getByRole('list', { name: 'Lịch sử execution' }).getByRole('listitem');
-const queueRows = (page: Page) =>
-  page.getByRole('list', { name: 'Hàng đợi và đang chạy' }).getByRole('listitem');
+const historyRows = (page: Page) => listRows(page, 'Lịch sử execution');
+const queueRows = (page: Page) => listRows(page, 'Hàng đợi và đang chạy');
 
 function manyLines(count: number): MockOutputEntry[] {
   return Array.from({ length: count }, (_, index) => {
@@ -157,7 +156,7 @@ test.describe('executions list (mocked API)', () => {
     await expect(page.getByText('1 đang chạy · 1 trong hàng đợi')).toBeVisible();
     await expect(queueRows(page)).toHaveCount(2);
     await expect(historyRows(page)).toHaveCount(allExecutions.length);
-    const history = page.getByRole('list', { name: 'Lịch sử execution' });
+    const history = listArea(page, 'Lịch sử execution');
     for (const label of [
       'Thành công',
       'Thất bại',
@@ -170,8 +169,11 @@ test.describe('executions list (mocked API)', () => {
     }
     // Retried execution shows its attempt counter; newest first.
     await expect(historyRows(page).first()).toContainText('Serve');
-    await expect(history.getByText('Lần 2/3')).toBeVisible();
+    // The attempt counter is a field of the large density (a table cell reads "2/3").
+    await setSize(page, 'large');
+    await expect(history.getByRole('cell', { name: '2/3', exact: true })).toBeVisible();
 
+    await openFilters(page);
     await page.getByLabel('Lọc theo project').click();
     await page.getByTitle('beta-api').click();
     await expect(historyRows(page)).toHaveCount(2);
@@ -230,12 +232,14 @@ test.describe('executions list (mocked API)', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/executions');
     const link = page.getByRole('button', { name: /Mở execution Serve/ }).first();
-    const alignment = await link.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return [style.justifyContent, style.alignSelf];
+    // A narrow viewport draws rows: the link starts at the left edge of its row (inside the padding).
+    const offset = await link.evaluate((element) => {
+      const row = element.closest('li, tr') as HTMLElement;
+      return element.getBoundingClientRect().left - row.getBoundingClientRect().left;
     });
-    // Chrome reports `flex-start` as `flow-start` in some versions; both mean start-aligned.
-    for (const value of alignment) expect(value).toMatch(/^(flex|flow)-start$/);
+    expect(offset).toBeLessThanOrEqual(24);
+    const justify = await link.evaluate((element) => getComputedStyle(element).justifyContent);
+    expect(justify).toMatch(/^(flex|flow)-start$/);
   });
 
   test('opens the detail page from a row', async ({ page }) => {
@@ -294,8 +298,10 @@ test.describe('executions list (mocked API)', () => {
     const filtered = await page.context().newPage();
     await installMock(filtered, api);
     await filtered.goto('/executions');
+    await openFilters(filtered);
     await filtered.getByLabel('Lọc theo trạng thái execution').click();
     await filtered.getByTitle('Quá thời gian').click();
+    await filtered.keyboard.press('Escape');
     await expect(filtered.getByText('Không có execution khớp bộ lọc')).toBeVisible();
     await filtered.getByRole('button', { name: 'Xóa bộ lọc' }).click();
     await expect(historyRows(filtered)).toHaveCount(1);
@@ -317,6 +323,212 @@ test.describe('executions list (mocked API)', () => {
     await queue.getByRole('button', { name: 'Thử lại' }).click();
     await history.getByRole('button', { name: 'Thử lại' }).click();
     await expect(queueRows(page)).toHaveCount(2);
+    await expect(historyRows(page)).toHaveCount(allExecutions.length);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// List frame v2 (LR-4d): density decides the fields, columns are chosen and remembered, one region
+// ---------------------------------------------------------------------------
+
+test.describe('executions on the list frame v2', () => {
+  // The shared machine is slow: each of these walks several densities or reloads the page.
+  test.describe.configure({ timeout: 120_000 });
+  const sizes = ['small', 'normal', 'large', 'huge'] as const;
+  // history: no cancel column; queue: with it.
+  const historyFields: Record<(typeof sizes)[number], string[]> = {
+    small: ['action', 'state', 'when'],
+    normal: ['action', 'state', 'when', 'project', 'duration'],
+    large: ['action', 'state', 'when', 'project', 'duration', 'attempt', 'exit', 'command'],
+    huge: [
+      'action',
+      'state',
+      'when',
+      'project',
+      'duration',
+      'attempt',
+      'exit',
+      'command',
+      'times',
+      'signal',
+      'links',
+    ],
+  };
+
+  test('AC-4: the density decides which fields an execution shows', async ({ page }) => {
+    await installMock(page, seeded());
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const counts: number[] = [];
+    for (const size of sizes) {
+      await page.goto(`/executions?view=list&size=${size}`);
+      await expect(historyRows(page)).toHaveCount(allExecutions.length);
+      // Fields that have no value for an execution (no exit code yet, no signal) are not drawn for
+      // it, so the set of a density is the union over the rows.
+      const union = async (selector: string) => {
+        const lists = await page
+          .locator(selector)
+          .evaluateAll((items) =>
+            items.map((item) =>
+              [...item.querySelectorAll('[data-field]')].map(
+                (node) => node.getAttribute('data-field') ?? '',
+              ),
+            ),
+          );
+        return [...new Set(lists.flat())];
+      };
+      const ids = await union('ul[aria-label="Lịch sử execution"] > li');
+      expect(ids.slice().sort(), `history/${size}`).toEqual(historyFields[size].slice().sort());
+      // The queue draws the same registry plus the cancel action; one item shows at most 4 fields
+      // at the small density.
+      const queueIds = await union('ul[aria-label="Hàng đợi và đang chạy"] > li');
+      expect(queueIds, `queue/${size}`).toContain('actions');
+      for (const id of queueIds)
+        expect([...historyFields[size], 'actions'], `queue/${size}`).toContain(id);
+      const perItem = await fieldIdsOf(page, 'ul[aria-label="Hàng đợi và đang chạy"] > li');
+      if (size === 'small') expect(perItem.length).toBeLessThanOrEqual(4);
+      counts.push(ids.length);
+      // Cancel stays at every density: an icon at small, a labelled button above.
+      const cancel = page.getByRole('button', { name: 'Hủy Serve' });
+      await expect(cancel).toBeVisible();
+      expect(((await cancel.textContent()) ?? '').trim() === 'Hủy', size).toBe(size !== 'small');
+    }
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+    expect(new Set(counts).size).toBe(4);
+  });
+
+  test('AC-4: field content grows too (relative -> absolute time, command 1 -> 2 lines)', async ({
+    page,
+  }) => {
+    await installMock(page, seeded());
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const read = async (size: (typeof sizes)[number]) => {
+      await page.goto(`/executions?view=list&size=${size}`);
+      const item = listRows(page, 'Lịch sử execution').first();
+      await expect(item).toBeVisible();
+      const command = item.locator('[data-field="command"] .dwp-exec-cmd');
+      return {
+        when: ((await item.locator('[data-field="when"]').textContent()) ?? '').trim(),
+        lines:
+          (await command.count()) === 0
+            ? 0
+            : Number(await command.evaluate((node) => getComputedStyle(node).webkitLineClamp)),
+      };
+    };
+    const normal = await read('normal');
+    expect(normal.lines).toBe(0);
+    expect(normal.when).toMatch(/trước|năm|tháng|ngày|giờ|phút|giây/);
+    const large = await read('large');
+    expect(large.lines).toBe(1);
+    expect(large.when).toMatch(/\d{1,2}[/:.]\d{1,2}/);
+    expect((await read('huge')).lines).toBe(2);
+  });
+
+  test('AC-5: hide and reorder columns, keep them across a reload, reset', async ({ page }) => {
+    await installMock(page, seeded());
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/executions?view=detail&size=normal');
+    const history = listArea(page, 'Lịch sử execution');
+    const headers = () =>
+      history
+        .locator('thead th')
+        .evaluateAll((nodes) => nodes.map((n) => (n.textContent ?? '').trim()));
+    await expect(history).toBeVisible();
+    expect(await headers()).toEqual(['Action', 'Trạng thái', 'Project', 'Thời điểm', 'Thời lượng']);
+
+    const dialog = await openDisplay(page);
+    const columns = dialog.getByRole('region', { name: 'Chọn và sắp xếp cột' });
+    await expect(columns.getByRole('checkbox', { name: /Action/ }).first()).toBeDisabled();
+    const duration = columns.getByRole('checkbox', { name: 'Thời lượng' });
+    await duration.focus();
+    await page.keyboard.press('Space');
+    await expect(duration).not.toBeChecked();
+    const up = columns.getByRole('button', { name: /^Chuyển cột Project lên vị trí/ });
+    await up.focus();
+    await page.keyboard.press('Enter');
+    await expect(columns.getByRole('status')).toContainText('Cột Project ở vị trí 2');
+    await page.keyboard.press('Escape');
+    const expected = await headers();
+    expect(expected).not.toContain('Thời lượng');
+    expect(expected.indexOf('Project')).toBeLessThan(expected.indexOf('Trạng thái'));
+    const stored = JSON.parse(
+      (await page.evaluate(() => localStorage.getItem('dwp.list.executions.cols.v1'))) ?? '{}',
+    );
+    expect(stored.custom).toBe(true);
+    expect(stored.hidden).toContain('duration');
+
+    // The user's choice wins over the density and survives a reload.
+    await setSize(page, 'large');
+    expect(await headers()).toEqual(expected);
+    await page.reload();
+    await expect(history).toBeVisible();
+    expect(await headers()).toEqual(expected);
+    await expectNoHorizontalOverflow(page, 'executions custom columns');
+
+    const again = await openDisplay(page);
+    await again.getByRole('button', { name: 'Đặt lại theo cỡ' }).click();
+    expect(await headers()).toContain('Thời lượng');
+    expect(
+      await page.evaluate(() => localStorage.getItem('dwp.list.executions.cols.v1')),
+    ).toBeNull();
+  });
+
+  test('AC-3: 100 executions in one page stay in one scroll region with the pager in view', async ({
+    page,
+  }) => {
+    const api = new MockApi(structuredClone([alpha]));
+    api.seed(
+      ...Array.from({ length: 120 }, (_, index) =>
+        makeExecution({
+          id: `exec-m-${index + 1}`,
+          actionName: `Job ${index + 1}`,
+          state: 'succeeded',
+          exitCode: 0,
+        }),
+      ),
+    );
+    await installMock(page, api);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/executions?view=detail&pageSize=100');
+    await expect(historyRows(page).first()).toBeVisible();
+    const rows = await historyRows(page).count();
+    expect(rows).toBe(100);
+    expect(rows).toBeLessThanOrEqual(110);
+    const metrics = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollHeight,
+      inner: window.innerHeight,
+    }));
+    expect(metrics.scroll).toBeLessThanOrEqual(metrics.inner);
+    const pager = page.getByRole('navigation', { name: 'Phân trang lịch sử' });
+    await expect(pager).toBeInViewport();
+    const box = (await pager.boundingBox())!;
+    console.log(`AC3 executions: ${rows} rows, pager bottom y=${Math.round(box.y + box.height)}`);
+    expect(box.y + box.height).toBeLessThanOrEqual(720);
+    // The table header sticks to the top of the region while the rows scroll.
+    const region = page.locator('.dwp-region-scroll');
+    await region.evaluate((node) => (node.scrollTop = 900));
+    const head = (await listArea(page, 'Lịch sử execution')
+      .locator('thead th')
+      .first()
+      .boundingBox())!;
+    const regionBox = (await region.boundingBox())!;
+    expect(Math.abs(head.y - regionBox.y)).toBeLessThanOrEqual(2);
+  });
+
+  test('search and filters sit in the tray; chips and the clear button follow them', async ({
+    page,
+  }) => {
+    await installMock(page, seeded());
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/executions');
+    await page.getByRole('searchbox', { name: 'Tìm trong trang' }).fill('serve');
+    await expect(historyRows(page)).toHaveCount(1);
+    await expect(page).toHaveURL(/search=serve/);
+    await openFilters(page);
+    await page.getByLabel('Lọc theo trạng thái execution').click();
+    await page.getByTitle('Đã hủy').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Không có execution khớp bộ lọc')).toBeVisible();
+    await page.getByRole('button', { name: /^Bỏ lọc \(\d+\)$/ }).click();
     await expect(historyRows(page)).toHaveCount(allExecutions.length);
   });
 });

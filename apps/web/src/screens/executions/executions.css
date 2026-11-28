@@ -78,6 +78,44 @@
 }
 
 /* Executions screens */
+.dwp-exec-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-block);
+  min-width: 0;
+}
+
+.dwp-exec-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+  min-width: 0;
+}
+
+.dwp-exec-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-exec-stackcell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dwp-exec-cmd.ant-typography {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--dwp-exec-lines, 1);
+  line-clamp: var(--dwp-exec-lines, 1);
+}
+
 .dwp-exec-heading.ant-typography {
   margin: 0;
   font-size: var(--dwp-font-size-body);

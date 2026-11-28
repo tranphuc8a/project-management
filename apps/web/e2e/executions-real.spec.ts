@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { listArea } from './list-support';
 
 // Real API + real child processes (T030): output channels, history, rerun, concurrent,
 // sequential and cancellation. Names are unique per run because the e2e database is shared.
@@ -132,7 +133,7 @@ test.describe('executions (real server)', () => {
     await waitForState(api, b, ['running']);
 
     await page.goto('/executions');
-    const running = page.getByRole('list', { name: 'Hàng đợi và đang chạy' });
+    const running = listArea(page, 'Hàng đợi và đang chạy');
     await expect(running).toContainText(`LongA ${suffix}`);
     await expect(running).toContainText(`LongB ${suffix}`);
 
@@ -166,7 +167,7 @@ test.describe('executions (real server)', () => {
     expect(await executionState(api, quick)).toBe('queued');
 
     await page.goto('/executions');
-    const queue = page.getByRole('list', { name: 'Hàng đợi và đang chạy' });
+    const queue = listArea(page, 'Hàng đợi và đang chạy');
     await expect(queue).toContainText(`Quick ${suffix}`);
     await expect(queue).toContainText('Trong hàng đợi');
 

@@ -48,7 +48,8 @@ async function openToolDialog(page: Page, trigger: Locator, dialog: Locator) {
   }
   await expect(dialog).toBeVisible();
   // Let the opening animation finish so the controls inside are stable.
-  await expect(dialog.locator('button, input').first()).toBeVisible();
+  // (the input of an antd button-style Radio is zero-sized by design: skip it.)
+  await expect(dialog.locator('button, input:not(.ant-radio-button-input)').first()).toBeVisible();
   return dialog;
 }
 
@@ -86,3 +87,11 @@ export const fieldIdsOf = (page: Page, selector: string) =>
     .first()
     .locator('[data-field]')
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-field') ?? ''));
+
+/** The list (`ul`) or table that carries this accessible name, whichever mode the screen is in. */
+export const listArea = (page: Page, name: string) =>
+  page.locator(`ul[aria-label="${name}"], table[aria-label="${name}"]`);
+
+/** One locator per item of that list or table (cards/rows or table body rows). */
+export const listRows = (page: Page, name: string) =>
+  listArea(page, name).locator(':scope > li, :scope > tbody > tr.ant-table-row');

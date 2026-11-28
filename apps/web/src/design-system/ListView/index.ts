@@ -1,4 +1,5 @@
 export { ColumnManager } from './ColumnManager';
+export { FieldDash, inTable, shortenMiddle } from './field-parts';
 export { ListPagination, type ListPaginationProps } from './ListPagination';
 export { ListRegion, useListRegion, type ListRegionProps } from './ListRegion';
 export { ListToolbar, type ListToolbarProps } from './ListToolbar';

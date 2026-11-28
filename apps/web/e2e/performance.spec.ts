@@ -146,8 +146,10 @@ test.describe('output and recovery performance (T067, real server)', () => {
 
       await page.goto('/executions');
       const listRunning = page
-        .getByRole('list', { name: 'Hàng đợi và đang chạy' })
-        .locator('.dwp-exec-row', { hasText: actionName })
+        .locator(
+          'ul[aria-label="Hàng đợi và đang chạy"], table[aria-label="Hàng đợi và đang chạy"]',
+        )
+        .locator('li, tr.ant-table-row', { hasText: actionName })
         .getByText('Đang chạy', { exact: true });
       await expect(listRunning).toBeVisible();
       for (let run = 0; run < runs; run += 1) {
