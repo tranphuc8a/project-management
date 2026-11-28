@@ -98,7 +98,7 @@ export const shell: Dictionary<typeof viShell> = {
   'shell.search.tooltip': 'Search screens or commands',
   'shell.search.label': 'Search / commands',
   'shell.options.label': 'Appearance, density and language options',
-  'shell.theme.system': 'Follow system',
+  'shell.theme.system': 'System theme',
   'shell.theme.dark': 'Dark theme',
   'shell.theme.light': 'Light theme',
   'shell.density.compact': 'Compact density',

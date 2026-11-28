@@ -102,7 +102,7 @@ export const shell = {
   'shell.search.tooltip': 'Tìm màn hình hoặc lệnh',
   'shell.search.label': 'Tìm / lệnh',
   'shell.options.label': 'Tùy chọn giao diện, mật độ và ngôn ngữ',
-  'shell.theme.system': 'Theo hệ thống',
+  'shell.theme.system': 'Giao diện theo hệ thống',
   'shell.theme.dark': 'Giao diện tối',
   'shell.theme.light': 'Giao diện sáng',
   'shell.density.compact': 'Mật độ gọn',
