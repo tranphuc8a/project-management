@@ -1,0 +1,317 @@
+.dwp-term-screen {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+}
+
+.dwp-term-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-term-split-select {
+  min-width: 200px;
+}
+
+/* Session tabs */
+.dwp-term-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-term-tab {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-term-tab.is-active {
+  border-color: var(--dwp-primary);
+  background: var(--dwp-primary-bg);
+}
+
+.dwp-term-tab.is-renaming {
+  padding: var(--dwp-space-1);
+}
+
+.dwp-term-tab-main {
+  display: inline-flex;
+  min-width: 0;
+  min-height: var(--dwp-control-height);
+  align-items: center;
+  gap: var(--dwp-space-2);
+  padding: 0 var(--dwp-space-2);
+  border: 0;
+  border-radius: var(--dwp-radius);
+  background: transparent;
+  color: var(--dwp-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dwp-term-tab.is-active .dwp-term-tab-main {
+  font-weight: 600;
+}
+
+.dwp-term-tab-main:focus-visible {
+  outline: var(--dwp-focus-width) solid var(--dwp-primary);
+  outline-offset: var(--dwp-focus-offset);
+}
+
+.dwp-term-tab-name {
+  overflow: hidden;
+  max-width: 24ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-term-tab-state,
+.dwp-term-tab-pane {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-term-tab-state::before {
+  content: '· ';
+}
+
+.dwp-term-tab-action.ant-btn {
+  min-width: var(--dwp-control-height-sm);
+}
+
+.dwp-term-rename {
+  display: flex;
+  align-items: center;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-term-tabs-narrow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-term-session-select {
+  min-width: 0;
+  flex: 1;
+}
+
+/* Panes */
+.dwp-term-grid {
+  display: grid;
+  min-width: 0;
+  gap: var(--dwp-space-2);
+  height: clamp(420px, calc(100dvh - 300px), 900px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.dwp-term-grid.is-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dwp-term-grid.is-rows {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.dwp-term-grid.is-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  height: clamp(560px, calc(100dvh - 240px), 1000px);
+}
+
+.dwp-term-pane-frame {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-term-pane-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  font-size: var(--dwp-font-size-meta);
+}
+
+.dwp-term-pane-head > .ant-typography {
+  margin: 0;
+  min-width: 0;
+}
+
+.dwp-term-pane-index,
+.dwp-term-pane-badge {
+  flex: none;
+  padding: 0 var(--dwp-space-2);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-term-pane-badge {
+  border-color: var(--dwp-primary);
+  background: var(--dwp-primary-bg);
+  font-weight: 600;
+}
+
+.dwp-term-code {
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-term-lost {
+  padding: var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-term-alert-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-term-lost-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-2);
+}
+
+/* Display settings popover */
+.dwp-term-settings {
+  display: flex;
+  width: min(340px, 80vw);
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+}
+
+.dwp-term-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-3);
+}
+
+/* Profiles drawer */
+.dwp-term-profiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+}
+
+.dwp-term-profile-list,
+.dwp-term-shell-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-term-profile,
+.dwp-term-shell-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-2) var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-term-profile-main,
+.dwp-term-shell-main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  overflow-wrap: anywhere;
+}
+
+.dwp-term-profile-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-term-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-term-form-title.ant-typography {
+  margin: 0;
+}
+
+.dwp-term-form-actions {
+  display: flex;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-term-env-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-term-env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-term-env-row .ant-form-item {
+  margin-bottom: 0;
+}
+
+@media (max-width: 768px) {
+  .dwp-term-grid,
+  .dwp-term-grid.is-grid {
+    height: clamp(420px, calc(100dvh - 260px), 800px);
+  }
+
+  .dwp-term-split-select {
+    display: none;
+  }
+}
+
+/* antd's placeholder colour is too faint on both themes; keep it readable (WCAG AA). */
+.dwp-term-dialog .ant-select-placeholder,
+.dwp-term-dialog .ant-select-selection-placeholder {
+  color: var(--dwp-text-secondary);
+}
+
+/* Unavailable shell: warning icon + text on a neutral tag (the stock warning tag fails contrast in light mode). */
+.dwp-term-warn-tag.ant-tag {
+  border-color: var(--dwp-caution);
+  background: transparent;
+  color: var(--dwp-text);
+}
+
+.dwp-term-warn-tag .anticon {
+  color: var(--dwp-caution);
+}

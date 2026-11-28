@@ -16,9 +16,23 @@ import { ensureSession } from './client';
 export type RealtimeStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting';
 export type ResyncReason = 'gap' | 'resync_required' | 'server_restart';
 
+/** Soft error frame (`{type:'error', topic, code, message}`): not an envelope; the socket stays open. */
+export type TopicErrorFrame = { type: 'error'; topic: string; code: string; message: string };
+
+/**
+ * Raw topics (terminals) own their cursor: the client neither de-duplicates nor gap-checks their
+ * envelope `seq` (it is not the hub's), and on every (re)connect asks the consumer where to
+ * resume (`0` = a full `subscribe`).
+ */
+export type RawTopicOptions = {
+  getResumeSeq: () => number;
+  onError?: (frame: TopicErrorFrame) => void;
+};
+
 export type TopicHandlers = {
   onEvent: (event: RealtimeEnvelope) => void;
   onResync?: (reason: ResyncReason) => void;
+  raw?: RawTopicOptions;
 };
 
 /** Minimal slice of the browser WebSocket the client relies on (also what tests fake). */
@@ -65,7 +79,12 @@ function defaultUrl(): string {
   return `${scheme}://${window.location.host}/ws`;
 }
 
-type TopicEntry = { handlers: Set<TopicHandlers>; lastSeq: number; sent: boolean };
+type TopicEntry = {
+  handlers: Set<TopicHandlers>;
+  lastSeq: number;
+  sent: boolean;
+  raw: RawTopicOptions | null;
+};
 
 function isEnvelope(value: unknown): value is RealtimeEnvelope {
   if (typeof value !== 'object' || value === null) return false;
@@ -116,7 +135,7 @@ export class RealtimeClient {
     }
     let entry = this.topics.get(topic);
     if (!entry) {
-      entry = { handlers: new Set(), lastSeq: 0, sent: false };
+      entry = { handlers: new Set(), lastSeq: 0, sent: false, raw: handlers.raw ?? null };
       this.topics.set(topic, entry);
     }
     entry.handlers.add(handlers);
@@ -134,6 +153,21 @@ export class RealtimeClient {
       }
       if (this.topics.size === 0) this.scheduleIdleClose();
     };
+  }
+
+  /** Sends a client message when the socket is open; false means nothing was sent. */
+  send(message: Record<string, unknown>): boolean {
+    if (this.socket?.readyState !== OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
+  }
+
+  /** Asks the server for a fresh attach (`resume` from the consumer's cursor) of a raw topic. */
+  resubscribe(topic: string): void {
+    const entry = this.topics.get(topic);
+    if (!entry) return;
+    entry.sent = false;
+    this.sendTopic(topic, entry);
   }
 
   /** Closes the socket for good (no reconnect) and forgets all topic state. */
@@ -212,10 +246,9 @@ export class RealtimeClient {
   private sendTopic(topic: string, entry: TopicEntry): void {
     if (!this.socket || this.socket.readyState !== OPEN || entry.sent) return;
     entry.sent = true;
+    const resumeSeq = entry.raw ? entry.raw.getResumeSeq() : entry.lastSeq;
     const message =
-      entry.lastSeq > 0
-        ? { type: 'resume', topic, afterSeq: entry.lastSeq }
-        : { type: 'subscribe', topic };
+      resumeSeq > 0 ? { type: 'resume', topic, afterSeq: resumeSeq } : { type: 'subscribe', topic };
     this.socket.send(JSON.stringify(message));
   }
 
@@ -239,6 +272,10 @@ export class RealtimeClient {
       }
       return;
     }
+    if (record.type === 'error' && typeof record.topic === 'string') {
+      this.topics.get(record.topic)?.raw?.onError?.(record as unknown as TopicErrorFrame);
+      return;
+    }
     if (!isEnvelope(message)) return;
 
     if (message.topic === 'system' && message.type === 'server.hello') {
@@ -247,6 +284,10 @@ export class RealtimeClient {
     }
     const entry = this.topics.get(message.topic);
     if (!entry) return;
+    if (entry.raw) {
+      for (const handlers of [...entry.handlers]) handlers.onEvent(message);
+      return;
+    }
     const verdict = classifySeq(entry.lastSeq, message.seq);
     if (verdict === 'duplicate') return;
     entry.lastSeq = message.seq;
@@ -262,6 +303,7 @@ export class RealtimeClient {
     if (!restarted) return;
     // New backend process: every per-topic seq restarted from 1.
     for (const entry of this.topics.values()) {
+      if (entry.raw) continue; // the consumer's cursor; the server reports what it cannot resume
       entry.lastSeq = 0;
       this.notifyResync(entry, 'server_restart');
     }
