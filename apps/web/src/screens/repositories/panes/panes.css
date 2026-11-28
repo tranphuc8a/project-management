@@ -1,0 +1,71 @@
+/* Split panes of the Repository tabs: shares of the container, divider, hidden panes. */
+.dwp-split {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-split[data-orientation='vertical'] {
+  flex-direction: column;
+}
+
+.dwp-split-item {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-split-item[data-last='true'] {
+  flex: 1 1 0;
+}
+
+.dwp-split[data-orientation='vertical'] > .dwp-split-item {
+  flex-direction: column;
+}
+
+.dwp-split-pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dwp-split-handle {
+  position: relative;
+  flex: 0 0 var(--dwp-space-2);
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.dwp-split[data-orientation='vertical'] > .dwp-split-item > .dwp-split-handle {
+  cursor: row-resize;
+}
+
+.dwp-split-handle::after {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--dwp-border-width);
+  height: 100%;
+  background: var(--dwp-border);
+  content: '';
+}
+
+.dwp-split[data-orientation='vertical'] > .dwp-split-item > .dwp-split-handle::after {
+  width: 100%;
+  height: var(--dwp-border-width);
+}
+
+.dwp-split-handle:hover::after,
+.dwp-split-handle:focus-visible::after {
+  background: var(--dwp-primary);
+}
+
+.dwp-split-handle:focus-visible {
+  outline: none;
+  box-shadow: var(--dwp-focus-ring);
+}

@@ -23,10 +23,11 @@ import { workspaces } from './workspaces';
 import { list } from './list';
 import { monitoring } from './monitoring';
 import { panels } from './panels';
+import { repos } from './repos';
 import { settings } from './settings';
 import { shell } from './shell';
 import { terminals } from './terminals';
 import { viewmode } from './viewmode';
 
 /** Must provide exactly the keys of `vi`: a missing key is a type error. */
-export const en: Dictionary<ViDictionary> = { ...common, ...shell, ...ds, ...executions, ...notifications, ...ports, ...processes, ...workflows, ...workspaces, ...list, ...monitoring, ...panels, ...settings, ...terminals, ...viewmode, ...errors, ...errEnv, ...errFiles, ...errSettings, ...errWorkspace, ...errWorkflow, ...errMisc, ...environments, ...files, ...projects, ...actions, ...overview, ...apiText };
+export const en: Dictionary<ViDictionary> = { ...common, ...shell, ...ds, ...executions, ...notifications, ...ports, ...processes, ...workflows, ...workspaces, ...list, ...monitoring, ...panels, ...repos, ...settings, ...terminals, ...viewmode, ...errors, ...errEnv, ...errFiles, ...errSettings, ...errWorkspace, ...errWorkflow, ...errMisc, ...environments, ...files, ...projects, ...actions, ...overview, ...apiText };

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { GitGraphCommit } from '@dwp/contracts';
 import { useDwpTheme } from '../../../design-system';
+import { useT } from '../../../i18n';
 import { formatCommitTime } from '../git-model';
+import { VirtualRows, type VirtualRowsApi } from '../panes/VirtualRows';
 import { RefChip } from './AdvancedShared';
 import {
   graphGeometry,
@@ -168,12 +170,20 @@ export type CommitGraphProps = {
   revealToken?: number;
   /** Rendered at the end of the selected row (the commit action menu). */
   rowAction?: (commit: GitGraphCommit) => ReactNode;
+  /** Draws the lane column; without it the list is a plain, lighter list of commits. */
+  showLanes?: boolean;
+  /** The last rows came into view: load the next page. */
+  onNearEnd?: () => void;
 };
 
+export const GRAPH_ROW_HEIGHT = 28;
+
 /**
- * The commit graph: one row per commit with an SVG lane column drawn from the server's lane data,
- * ref chips with words, subject, author and time. A `grid` with roving tabindex: arrows move,
- * Home/End/PageUp/PageDown jump, Enter or Space opens the commit.
+ * The commit list with its graph: one 28px row per commit, windowed (10,000 commits keep about
+ * forty rows in the DOM), an SVG lane column drawn from the server's lane data, ref chips,
+ * subject, the "3 files +120 -8" chip when the server sent it, author and time. A `grid` with
+ * roving tabindex: arrows move, Home/End/PageUp/PageDown jump, Enter or Space opens the commit.
+ * The active row stays mounted so focus never falls into a row that was scrolled away.
  */
 export function CommitGraph({
   commits,
@@ -186,15 +196,24 @@ export function CommitGraph({
   onSelect,
   revealToken = 0,
   rowAction,
+  showLanes = true,
+  onNearEnd,
 }: CommitGraphProps) {
   const { mode } = useDwpTheme();
+  const { t } = useT();
   const narrow = useNarrow();
   const geometry = useMemo(
-    () => graphGeometry(laneCount, { maxWidth: narrow ? 64 : 176, maxLaneWidth: narrow ? 12 : 16 }),
+    () =>
+      graphGeometry(laneCount, {
+        maxWidth: narrow ? 64 : 176,
+        maxLaneWidth: narrow ? 12 : 16,
+        rowHeight: GRAPH_ROW_HEIGHT,
+      }),
     [laneCount, narrow],
   );
   const layouts = useMemo(() => layoutRows(commits, geometry), [commits, geometry]);
   const rows = useRef<Array<HTMLDivElement | null>>([]);
+  const api = useRef<VirtualRowsApi | null>(null);
   const focusAfterRender = useRef(false);
 
   useEffect(() => {
@@ -202,11 +221,11 @@ export function CommitGraph({
       focusAfterRender.current = false;
       rows.current[activeIndex]?.focus();
     }
-  }, [activeIndex]);
+  });
 
   useEffect(() => {
-    if (revealToken > 0) rows.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
-    // Only a new token reveals; activeIndex changes by keyboard already scroll via focus().
+    if (revealToken > 0) api.current?.scrollToIndex(activeIndex);
+    // Only a new token reveals; activeIndex changes by keyboard already scroll below.
   }, [revealToken]);
 
   const onKeyDown = (
@@ -225,20 +244,24 @@ export function CommitGraph({
     event.preventDefault();
     if (next !== index) {
       focusAfterRender.current = true;
+      api.current?.scrollToIndex(next);
       onActiveChange(next);
     }
-    rows.current[next]?.focus();
   };
 
   return (
-    <div
-      role="grid"
-      aria-label="Đồ thị lịch sử commit"
-      aria-rowcount={commits.length}
+    <VirtualRows
+      label={t('repo.history.graphLabel')}
       className="dwp-adv-graph"
-    >
-      {commits.map((commit, index) => {
-        const layout = layouts[index] as RowLayout;
+      count={commits.length}
+      rowHeight={GRAPH_ROW_HEIGHT}
+      keepIndex={activeIndex}
+      apiRef={api}
+      {...(onNearEnd ? { onNearEnd } : {})}
+      renderRow={(index, props) => {
+        const commit = commits[index];
+        const layout = layouts[index];
+        if (!commit || !layout) return null;
         const style = laneStyle(commit.lane, mode);
         const selected = commit.sha === selectedSha;
         const classes = [
@@ -253,7 +276,7 @@ export function CommitGraph({
           <div
             key={commit.sha}
             role="row"
-            aria-rowindex={index + 1}
+            {...props}
             aria-selected={selected}
             aria-label={rowLabel(commit, style, commit.sha === compareSha)}
             tabIndex={index === activeIndex ? 0 : -1}
@@ -273,9 +296,11 @@ export function CommitGraph({
             }}
             onKeyDown={(event) => onKeyDown(event, index, commit)}
           >
-            <div role="gridcell" className="dwp-adv-cell-lanes" style={{ width: geometry.width }}>
-              <RowGraph layout={layout} geometry={geometry} mode={mode} />
-            </div>
+            {showLanes ? (
+              <div role="gridcell" className="dwp-adv-cell-lanes" style={{ width: geometry.width }}>
+                <RowGraph layout={layout} geometry={geometry} mode={mode} />
+              </div>
+            ) : null}
             <div role="gridcell" className="dwp-adv-cell-main">
               <span className="dwp-adv-refs">
                 {commit.refs.map((ref) => (
@@ -283,9 +308,27 @@ export function CommitGraph({
                 ))}
               </span>
               <span className="dwp-adv-subject">{commit.subject}</span>
-              {matches.has(commit.sha) ? <span className="dwp-adv-badge">khớp</span> : null}
+              {matches.has(commit.sha) ? (
+                <span className="dwp-adv-badge">{t('repo.history.match')}</span>
+              ) : null}
               {commit.sha === compareSha ? (
-                <span className="dwp-adv-badge">điểm so sánh</span>
+                <span className="dwp-adv-badge">{t('repo.history.comparePoint')}</span>
+              ) : null}
+              {commit.stats ? (
+                <span
+                  className="dwp-adv-stat-chip"
+                  aria-label={t('repo.history.statsAria', {
+                    files: commit.stats.files,
+                    additions: commit.stats.additions,
+                    deletions: commit.stats.deletions,
+                  })}
+                >
+                  {t('repo.history.stats', {
+                    files: commit.stats.files,
+                    additions: commit.stats.additions,
+                    deletions: commit.stats.deletions,
+                  })}
+                </span>
               ) : null}
             </div>
             <div role="gridcell" className="dwp-adv-cell-meta">
@@ -298,7 +341,7 @@ export function CommitGraph({
             </div>
           </div>
         );
-      })}
-    </div>
+      }}
+    />
   );
 }

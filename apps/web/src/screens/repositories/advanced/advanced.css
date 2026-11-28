@@ -115,8 +115,6 @@
   border: var(--dwp-border-width) solid var(--dwp-border);
   border-radius: var(--dwp-radius-sm);
   background: var(--dwp-surface);
-  max-height: 640px;
-  overflow: auto;
   min-width: 0;
 }
 
@@ -124,11 +122,9 @@
   display: flex;
   align-items: center;
   gap: var(--dwp-space-2);
-  height: 34px;
+  height: 28px;
   padding-inline-end: var(--dwp-space-2);
   cursor: pointer;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 34px;
 }
 
 .dwp-adv-row:hover {
@@ -154,7 +150,7 @@
 
 .dwp-adv-cell-lanes {
   flex: none;
-  height: 34px;
+  height: 28px;
   line-height: 0;
 }
 
@@ -767,4 +763,26 @@
   color: var(--dwp-text);
   font-weight: 700;
   text-align: center;
+}
+
+.dwp-adv-graph.dwp-vrows {
+  border: 0;
+  border-radius: 0;
+}
+
+/* The harness has no workbench page around it: give the active tab a bounded height so the
+   windowed History tab (which fills its parent) has room, and let the other tabs scroll. */
+.dwp-adv-harness .ant-tabs-content-active {
+  display: flex;
+  flex-direction: column;
+  height: max(480px, calc(100dvh - 140px));
+  overflow: auto;
+}
+
+.dwp-adv-harness .ant-tabs-content-active > .dwp-adv-tab {
+  flex: 0 0 auto;
+}
+
+.dwp-adv-harness .ant-tabs-content-active > .dwp-history-tab {
+  flex: 1 1 0;
 }

@@ -1,6 +1,33 @@
 import { Alert } from 'antd';
 import type { GitFailure } from './git-model';
 
+/** The files involved and git's own message of a failure (the part that is too long for a strip). */
+export function GitFailureDetails({ failure }: { failure: GitFailure }) {
+  return (
+    <>
+      {failure.files.length > 0 ? (
+        <ul
+          className="dwp-git-file-list"
+          aria-label={
+            failure.kind === 'todo_invalid'
+              ? 'Các điểm không hợp lệ'
+              : failure.kind === 'conflicts'
+                ? 'File xung đột'
+                : 'File có thay đổi chưa commit'
+          }
+        >
+          {failure.files.map((file) => (
+            <li key={file}>
+              <code>{file}</code>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {failure.stderr ? <pre className="dwp-git-stderr">{failure.stderr}</pre> : null}
+    </>
+  );
+}
+
 /** A Git failure in words: what happened, the files involved, and git's own message. */
 export function GitFailureAlert({
   failure,
@@ -26,25 +53,7 @@ export function GitFailureAlert({
       description={
         <>
           <p className="dwp-git-alert-text">{failure.description}</p>
-          {failure.files.length > 0 ? (
-            <ul
-              className="dwp-git-file-list"
-              aria-label={
-                failure.kind === 'todo_invalid'
-                  ? 'Các điểm không hợp lệ'
-                  : failure.kind === 'conflicts'
-                    ? 'File xung đột'
-                    : 'File có thay đổi chưa commit'
-              }
-            >
-              {failure.files.map((file) => (
-                <li key={file}>
-                  <code>{file}</code>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {failure.stderr ? <pre className="dwp-git-stderr">{failure.stderr}</pre> : null}
+          <GitFailureDetails failure={failure} />
         </>
       }
     />

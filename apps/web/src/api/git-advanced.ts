@@ -81,13 +81,19 @@ export const listBranches = (target: GitTarget) => get<GitBranchList>(target, '/
 
 export const getRepoState = (target: GitTarget) => get<GitRepoState>(target, '/state');
 
-export type GraphRequest = GraphScope & { cursor?: string | null; limit?: number };
+export type GraphRequest = GraphScope & {
+  cursor?: string | null;
+  limit?: number;
+  /** Ask for the "files +added -deleted" of every commit. */
+  stats?: boolean;
+};
 
 export const getGraph = (target: GitTarget, request: GraphRequest) =>
   get<GitGraph>(target, '/graph', {
     limit: request.limit ?? 100,
     cursor: request.cursor ?? undefined,
     all: request.all ? 'true' : undefined,
+    stats: request.stats ? 'true' : undefined,
     branches: request.branches.length > 0 ? request.branches.join(',') : undefined,
     since: request.since,
   });
