@@ -10,6 +10,8 @@ export type ActionFormValues = {
   argsText: string;
   useShell: boolean;
   workingDirectory: string;
+  /** TCP port the action listens on (1-65535); null = none. */
+  port: number | null;
   /** Milliseconds; null = no timeout. */
   timeoutMs: number | null;
   maxAttempts: number;
@@ -26,6 +28,7 @@ export const emptyActionForm: ActionFormValues = {
   argsText: '',
   useShell: false,
   workingDirectory: '',
+  port: null,
   timeoutMs: null,
   maxAttempts: 1,
 };
@@ -45,6 +48,7 @@ export function formFromAction(action: ActionDto): ActionFormValues {
     argsText: action.args.join('\n'),
     useShell: action.useShell,
     workingDirectory: action.workingDirectory,
+    port: action.port ?? null,
     timeoutMs: action.timeoutMs ?? null,
     maxAttempts: action.maxAttempts ?? 1,
   };
@@ -86,6 +90,12 @@ export function validateActionForm(values: ActionFormValues): ActionFormErrors {
     errors.workingDirectory = `Tối đa ${LIMITS.cwd} ký tự.`;
   }
 
+  if (values.port !== null && values.port !== undefined) {
+    if (!Number.isInteger(values.port) || values.port < 1 || values.port > 65_535) {
+      errors.port = 'Cổng là số nguyên từ 1 đến 65535, hoặc để trống.';
+    }
+  }
+
   if (values.timeoutMs !== null) {
     if (
       !Number.isInteger(values.timeoutMs) ||
@@ -114,6 +124,8 @@ export function toCreateRequest(values: ActionFormValues): CreateActionRequest {
   if (values.description.trim()) request.description = values.description.trim();
   // Empty = let the server default to the project's working directory.
   if (values.workingDirectory.trim()) request.workingDirectory = values.workingDirectory.trim();
+  // Only a set port is sent on create; clearing one is an explicit null on update.
+  if (values.port !== null && values.port !== undefined) request.port = values.port;
   return request;
 }
 
@@ -138,6 +150,7 @@ export function toUpdateRequest(
   if (next.workingDirectory && next.workingDirectory !== original.workingDirectory) {
     patch.workingDirectory = next.workingDirectory;
   }
+  if ((next.port ?? null) !== (original.port ?? null)) patch.port = next.port ?? null;
   if ((next.timeoutMs ?? null) !== (original.timeoutMs ?? null)) patch.timeoutMs = next.timeoutMs;
   if (next.maxAttempts !== (original.maxAttempts ?? 1)) patch.maxAttempts = next.maxAttempts;
   return Object.keys(patch).length > 0 ? patch : null;

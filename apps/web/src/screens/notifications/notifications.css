@@ -1,0 +1,85 @@
+/* Notification centre + bell */
+.dwp-notif-item.is-unread {
+  border-left: var(--dwp-active-bar-width) solid var(--dwp-primary);
+  padding-left: var(--dwp-space-2);
+}
+
+.dwp-notif-title {
+  overflow-wrap: anywhere;
+}
+
+.dwp-notif-unread-tag {
+  padding: 0 var(--dwp-space-1);
+  border: var(--dwp-border-width) solid var(--dwp-primary);
+  border-radius: var(--dwp-radius-sm);
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-notif-body.ant-typography {
+  overflow-wrap: anywhere;
+}
+
+.dwp-notif-delivery-note {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.dwp-notif-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-notif-prefs-wrap,
+.dwp-notif-prefs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-notif-pref-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  padding-bottom: var(--dwp-space-3);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-notif-pref-block:last-child {
+  border-bottom: 0;
+}
+
+.dwp-notif-pref-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-notif-pref-label {
+  min-width: 96px;
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-notif-select {
+  min-width: 220px;
+  max-width: 100%;
+}
+
+.dwp-notif-hint.ant-typography {
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.dwp-bell .ant-badge {
+  color: inherit;
+}
+
+/* Placeholder text keeps AA contrast on both themes. */
+.dwp-notif-select .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}

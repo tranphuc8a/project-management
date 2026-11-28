@@ -340,6 +340,8 @@ export function dwpCssVars(mode: Mode, density: Density = 'compact'): ThemeVaria
     '--dwp-text-tertiary': palette.colorTextTertiary,
     '--dwp-primary': palette.colorPrimary,
     '--dwp-primary-bg': palette.colorPrimaryBg,
+    // Caution marks (border/icon); text on it keeps `--dwp-text` so contrast stays >= 4.5:1.
+    '--dwp-caution': palette.colorWarning,
     '--dwp-focus-ring': `0 0 0 2px ${palette.colorPrimary}`,
     '--dwp-tooltip-bg': palette.colorBgSpotlight,
     '--dwp-tooltip-text': tooltip.text,

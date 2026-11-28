@@ -1,8 +1,8 @@
 import {
   ArrowLeftOutlined,
-  BorderOutlined,
   DownloadOutlined,
   RedoOutlined,
+  WarningFilled,
 } from '@ant-design/icons';
 import { Button, Descriptions, Tag, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,8 +28,10 @@ import {
   isTerminalState,
   stateLabel,
 } from './execution-state';
+import { describeRunError } from '../environments/env-model';
 import { executionPath } from './ExecutionRow';
 import { OutputViewer } from './OutputViewer';
+import { StopExecutionButton } from './StopExecutionButton';
 import { useExecutionOutput } from './useExecutionOutput';
 import './executions.css';
 import '../projects/projects.css';
@@ -105,7 +107,14 @@ function Environment({ environment }: { environment: Record<string, string> }) {
   );
 }
 
-export function ExecutionDetailScreen({ executionId }: { executionId: string }) {
+export function ExecutionDetailScreen({
+  executionId,
+  focusSeq = null,
+}: {
+  executionId: string;
+  /** Output line to mark and scroll to (`?seq=`), e.g. the first error of a failed run. */
+  focusSeq?: number | null;
+}) {
   const queryClient = useQueryClient();
   const status = useRealtimeStatus();
   const pollMs = status === 'connected' ? POLL_CONNECTED_MS : POLL_DISCONNECTED_MS;
@@ -188,20 +197,20 @@ export function ExecutionDetailScreen({ executionId }: { executionId: string }) 
         {back}
         <span className="dwp-projects-toolbar-spacer" />
         {active ? (
-          <Button
-            danger
-            icon={<BorderOutlined aria-hidden="true" />}
+          <StopExecutionButton
+            execution={data}
             loading={cancel.isPending}
-            onClick={() => cancel.mutate()}
+            onStop={() => cancel.mutate()}
           >
             Hủy execution
-          </Button>
+          </StopExecutionButton>
         ) : null}
         {isTerminalState(data.state) ? (
           <Button
             type="primary"
             icon={<RedoOutlined aria-hidden="true" />}
             loading={rerun.isPending}
+            aria-describedby="rerun-note"
             onClick={() => rerun.mutate()}
           >
             Chạy lại
@@ -216,11 +225,16 @@ export function ExecutionDetailScreen({ executionId }: { executionId: string }) 
         </Button>
       </div>
 
+      {isTerminalState(data.state) ? (
+        <Typography.Text type="secondary" id="rerun-note" className="dwp-exec-note">
+          Chạy lại dùng đúng lệnh ở mục “Lệnh đã chạy”, không dùng cấu hình action hiện tại.
+        </Typography.Text>
+      ) : null}
       {cancel.isError ? (
         <InlineError title="Không hủy được execution" description={cancel.error.message} />
       ) : null}
       {rerun.isError ? (
-        <InlineError title="Không chạy lại được" description={rerun.error.message} />
+        <InlineError title="Không chạy lại được" description={describeRunError(rerun.error)} />
       ) : null}
 
       <section className="dwp-exec-panel" aria-labelledby="execution-title">
@@ -229,7 +243,14 @@ export function ExecutionDetailScreen({ executionId }: { executionId: string }) 
             {data.actionName}
           </Typography.Title>
           <ExecutionStatus state={data.state} />
-          <Typography.Text type="secondary">{stateLabel(data.state)}</Typography.Text>
+          {/* Screen readers hear state changes and the end of the run without a reload. */}
+          <span className="dwp-visually-hidden" role="status">
+            {isTerminalState(data.state)
+              ? `Execution kết thúc: ${stateLabel(data.state)}${
+                  data.exitCode !== null ? `, exit code ${data.exitCode}` : ''
+                }`
+              : `Execution ${stateLabel(data.state)}`}
+          </span>
         </div>
         <Descriptions
           size="small"
@@ -284,7 +305,12 @@ export function ExecutionDetailScreen({ executionId }: { executionId: string }) 
 
       <section className="dwp-exec-panel" aria-labelledby="command-heading">
         <Typography.Title level={3} id="command-heading" className="dwp-exec-heading">
-          Lệnh đã chạy {data.command.useShell ? <Tag color="warning">shell</Tag> : null}
+          Lệnh đã chạy{' '}
+          {data.command.useShell ? (
+            <Tag icon={<WarningFilled aria-hidden="true" />} className="dwp-tag-caution">
+              shell
+            </Tag>
+          ) : null}
         </Typography.Title>
         <pre className="dwp-exec-command" role="region" tabIndex={0} aria-label="Command snapshot">
           {describeCommand(data.command)}
@@ -308,6 +334,12 @@ export function ExecutionDetailScreen({ executionId }: { executionId: string }) 
           onRetry={reload}
           live={active}
           logUrl={executionLogUrl(data.id)}
+          focusSeq={focusSeq}
+          focusLabel={
+            data.state === 'failed' || data.state === 'timed_out'
+              ? 'Dòng lỗi đầu tiên'
+              : 'Dòng được chọn'
+          }
         />
       </section>
 

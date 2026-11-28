@@ -25,6 +25,17 @@ export class ApiClientError extends Error {
 }
 
 let sessionBootstrap: Promise<void> | null = null;
+/** True once this page load has seen an authenticated response or created a session. */
+let sessionKnown = false;
+
+/**
+ * Makes sure the local session cookie exists before a request that cannot be retried after a 401
+ * (the WebSocket upgrade). REST calls recover from a 401 by themselves.
+ */
+export async function ensureSession(): Promise<void> {
+  if (sessionKnown) return;
+  await bootstrapSession();
+}
 
 /** Creates the local session cookie; concurrent callers share one in-flight request. */
 function bootstrapSession(): Promise<void> {
@@ -40,6 +51,7 @@ function bootstrapSession(): Promise<void> {
           'Không thể tạo phiên làm việc cục bộ.',
         );
       }
+      sessionKnown = true;
     })
     .finally(() => {
       sessionBootstrap = null;
@@ -87,6 +99,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     await bootstrapSession();
     response = await send(path, init);
   }
+  if (response.status !== 401) sessionKnown = true;
   if (!response.ok) throw await toError(response);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

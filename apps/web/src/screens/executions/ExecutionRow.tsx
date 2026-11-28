@@ -1,4 +1,3 @@
-import { BorderOutlined } from '@ant-design/icons';
 import { Button, Typography } from 'antd';
 import type { ExecutionDto } from '@dwp/contracts';
 import { navigateTo } from '../../shell/navigation';
@@ -9,6 +8,7 @@ import {
   formatTimestamp,
   isActiveState,
 } from './execution-state';
+import { StopExecutionButton } from './StopExecutionButton';
 import './executions.css';
 
 export function executionPath(id: string): string {
@@ -57,16 +57,15 @@ export function ExecutionRow({ execution, projectName, onCancel, cancelling = fa
         <span>{displayDuration(execution)}</span>
         {execution.exitCode !== null ? <span>exit {execution.exitCode}</span> : null}
         {active && onCancel ? (
-          <Button
-            danger
+          <StopExecutionButton
+            execution={execution}
             size="small"
-            icon={<BorderOutlined aria-hidden="true" />}
             loading={cancelling}
-            onClick={() => onCancel(execution)}
-            aria-label={`Hủy ${execution.actionName}`}
+            ariaLabel={`Hủy ${execution.actionName}`}
+            onStop={() => onCancel(execution)}
           >
             Hủy
-          </Button>
+          </StopExecutionButton>
         ) : null}
       </div>
     </li>

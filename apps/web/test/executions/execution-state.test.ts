@@ -8,7 +8,9 @@ import {
   formatDuration,
   isActiveState,
   isTerminalState,
+  needsStopConfirmation,
   stateLabel,
+  stopConfirmTitle,
   stateOptionLabel,
   statusKey,
 } from '../../src/screens/executions/execution-state';
@@ -45,6 +47,21 @@ describe('execution states', () => {
     expect(stateLabel('timed_out')).toBe('quá thời gian');
     expect(stateOptionLabel('queued')).toBe('Trong hàng đợi');
     for (const state of ExecutionStateSchema.options) expect(stateLabel(state)).toMatch(/\S/);
+  });
+});
+
+describe('stop confirmation', () => {
+  it('asks only when a process is already started; a queued execution is cancelled directly', () => {
+    expect(needsStopConfirmation('running')).toBe(true);
+    expect(needsStopConfirmation('starting')).toBe(true);
+    for (const state of ['pending', 'queued', 'succeeded', 'failed', 'cancelled', 'timed_out']) {
+      expect(needsStopConfirmation(state as never)).toBe(false);
+    }
+    expect(needsStopConfirmation(undefined)).toBe(false);
+  });
+
+  it('names the action being stopped', () => {
+    expect(stopConfirmTitle('Run')).toBe('Dừng Run?');
   });
 });
 

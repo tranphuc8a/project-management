@@ -1,0 +1,315 @@
+/* Repositories screen: changes, diff, commit, history, branches. */
+.dwp-git-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 4fr) minmax(0, 6fr);
+  gap: var(--dwp-space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+.dwp-git-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-git-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--dwp-control-height);
+  font-weight: 600;
+}
+
+.dwp-git-select {
+  min-width: 240px;
+}
+
+.dwp-git-select .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-git-chip.ant-tag {
+  margin-inline-start: var(--dwp-space-2);
+}
+
+.dwp-git-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-git-group-title.ant-typography {
+  margin: 0;
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-git-files,
+.dwp-git-branches,
+.dwp-git-history,
+.dwp-git-danger-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-git-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1) var(--dwp-space-2);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-left: var(--dwp-active-bar-width) solid var(--dwp-border);
+  min-width: 0;
+}
+
+.dwp-git-file.is-selected {
+  border-left-color: var(--dwp-primary);
+  background: var(--dwp-hover);
+}
+
+.dwp-git-file-button {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: baseline;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--dwp-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dwp-git-file-button:focus-visible {
+  outline: none;
+  box-shadow: var(--dwp-focus-ring);
+}
+
+.dwp-git-kind {
+  flex: none;
+  width: 1.4em;
+  font-family: var(--dwp-font-family-code);
+  font-weight: 700;
+  text-align: center;
+}
+
+.dwp-git-path {
+  min-width: 0;
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.dwp-git-kind-label {
+  flex: none;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-diff {
+  max-height: 520px;
+  overflow: auto;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-diff:focus-visible {
+  outline: none;
+  box-shadow: var(--dwp-focus-ring);
+}
+
+.dwp-diff-line {
+  display: grid;
+  grid-template-columns: 4.5ch 4.5ch 2ch max-content;
+  min-width: 100%;
+  width: max-content;
+  color: var(--dwp-text);
+}
+
+.dwp-diff-no,
+.dwp-diff-sym {
+  padding: 0 var(--dwp-space-1);
+  color: var(--dwp-text-secondary);
+  text-align: right;
+  user-select: none;
+}
+
+.dwp-diff-sym {
+  text-align: center;
+  font-weight: 700;
+  color: var(--dwp-text);
+}
+
+.dwp-diff-text {
+  padding-inline-end: var(--dwp-space-3);
+  white-space: pre;
+  font-family: inherit;
+}
+
+.dwp-diff-line.is-add {
+  background: color-mix(in srgb, #3fb950 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-line.is-del {
+  background: color-mix(in srgb, #f85149 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-line.is-hunk {
+  background: var(--dwp-hover);
+  font-weight: 600;
+}
+
+.dwp-diff-line.is-hunk .dwp-diff-text,
+.dwp-diff-line.is-note .dwp-diff-text {
+  font-style: italic;
+}
+
+.dwp-diff-hint {
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-git-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-git-commit {
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-left: var(--dwp-active-bar-width) solid var(--dwp-border);
+}
+
+.dwp-git-commit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dwp-space-1) var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-git-subject {
+  overflow-wrap: anywhere;
+}
+
+.dwp-git-commit-meta {
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-git-branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1) var(--dwp-space-3);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-left: var(--dwp-active-bar-width) solid var(--dwp-border);
+  min-width: 0;
+}
+
+.dwp-git-branch-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1);
+  overflow-wrap: anywhere;
+}
+
+.dwp-git-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-git-create {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-git-danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-2);
+  border: var(--dwp-border-width) dashed var(--dwp-caution);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-git-danger > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.dwp-git-danger-note {
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-git-file-list,
+.dwp-git-consequences {
+  margin: var(--dwp-space-1) 0 0;
+  padding-inline-start: var(--dwp-space-4);
+  max-height: 200px;
+  overflow: auto;
+}
+
+.dwp-git-file-list {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.dwp-git-file-list code {
+  overflow-wrap: anywhere;
+}
+
+.dwp-git-dialog-block {
+  margin-bottom: var(--dwp-space-3);
+}
+
+.dwp-git-alert-text {
+  margin: 0 0 var(--dwp-space-1);
+}
+
+.dwp-git-stderr {
+  margin: var(--dwp-space-1) 0 0;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-git-remote-branches summary {
+  cursor: pointer;
+  margin-bottom: var(--dwp-space-1);
+}
+
+@media (max-width: 1024px) {
+  .dwp-git-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tabs must fit a 390px viewport without the overflow menu (it breaks the tablist semantics). */
+.dwp-git-tabs .ant-tabs-tab {
+  padding-inline: var(--dwp-space-2);
+}
+
+.dwp-git-tabs .ant-tabs-tab + .ant-tabs-tab {
+  margin-inline-start: var(--dwp-space-2);
+}

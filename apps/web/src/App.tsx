@@ -2,8 +2,18 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { App as AntdApp, Result } from 'antd';
 import { AppShell } from './shell/AppShell';
 import { routeForPath } from './shell/navigation';
-import { executionsPage } from './screens/executions/ExecutionsRoutes';
+import { environmentsPage } from './screens/environments/environments-page';
+import { executionsPage } from './screens/executions/executions-page';
+import { filesPage } from './screens/files/files-page';
+import { notificationsPage } from './screens/notifications/notifications-page';
+import { overviewPage } from './screens/overview/overview-page';
+import { portsPage } from './screens/ports/ports-page';
+import { processesPage } from './screens/processes/processes-page';
 import { projectsPage } from './screens/projects/ProjectsRoutes';
+import { repositoriesPage } from './screens/repositories/repositories-page';
+import { settingsPage } from './screens/settings/settings-page';
+import { workflowsPage } from './screens/workflows/workflows-page';
+import { workspacesPage } from './screens/workspaces/workspaces-page';
 import { ExecutionRegistryProvider } from './screens/projects/executions';
 import { EmptyState, LoadingState } from './design-system/StatePanel';
 
@@ -16,6 +26,66 @@ const ProjectsRoutes = lazy(() =>
 const ExecutionsRoutes = lazy(() =>
   import('./screens/executions/ExecutionsRoutes').then((module) => ({
     default: module.ExecutionsRoutes,
+  })),
+);
+
+const ProcessesRoutes = lazy(() =>
+  import('./screens/processes/ProcessesRoutes').then((module) => ({
+    default: module.ProcessesRoutes,
+  })),
+);
+
+const PortsRoutes = lazy(() =>
+  import('./screens/ports/PortsRoutes').then((module) => ({
+    default: module.PortsRoutes,
+  })),
+);
+
+const EnvironmentsRoutes = lazy(() =>
+  import('./screens/environments/EnvironmentsRoutes').then((module) => ({
+    default: module.EnvironmentsRoutes,
+  })),
+);
+
+const RepositoriesRoutes = lazy(() =>
+  import('./screens/repositories/RepositoriesRoutes').then((module) => ({
+    default: module.RepositoriesRoutes,
+  })),
+);
+
+const WorkspacesRoutes = lazy(() =>
+  import('./screens/workspaces/WorkspacesRoutes').then((module) => ({
+    default: module.WorkspacesRoutes,
+  })),
+);
+
+const WorkflowsRoutes = lazy(() =>
+  import('./screens/workflows/WorkflowsRoutes').then((module) => ({
+    default: module.WorkflowsRoutes,
+  })),
+);
+
+const OverviewScreen = lazy(() =>
+  import('./screens/overview/OverviewScreen').then((module) => ({
+    default: module.OverviewScreen,
+  })),
+);
+
+const NotificationsScreen = lazy(() =>
+  import('./screens/notifications/NotificationsScreen').then((module) => ({
+    default: module.NotificationsScreen,
+  })),
+);
+
+const FilesRoutes = lazy(() =>
+  import('./screens/files/FilesRoutes').then((module) => ({
+    default: module.FilesRoutes,
+  })),
+);
+
+const SettingsRoutes = lazy(() =>
+  import('./screens/settings/SettingsRoutes').then((module) => ({
+    default: module.SettingsRoutes,
   })),
 );
 
@@ -54,19 +124,40 @@ export default function App() {
   const notFound = route.key === 'not-found' || (pathname === '/_ds' && !gallery);
   const projects = route.key === 'projects' && !notFound ? projectsPage(pathname) : null;
   const executions = route.key === 'executions' && !notFound ? executionsPage(pathname) : null;
+  const processes = route.key === 'processes' && !notFound ? processesPage() : null;
+  const ports = route.key === 'ports' && !notFound ? portsPage() : null;
+  const environments = route.key === 'environments' && !notFound ? environmentsPage() : null;
+  const repositories = route.key === 'repositories' && !notFound ? repositoriesPage() : null;
+  const workspaces = route.key === 'workspaces' && !notFound ? workspacesPage(pathname) : null;
+  const workflows = route.key === 'workflows' && !notFound ? workflowsPage(pathname) : null;
+  const overview = route.key === 'overview' && !notFound ? overviewPage() : null;
+  const notifications = route.key === 'notifications' && !notFound ? notificationsPage() : null;
+  const files = route.key === 'files' && !notFound ? filesPage() : null;
+  const settings = route.key === 'settings' && !notFound ? settingsPage(pathname) : null;
+  const page =
+    overview ??
+    notifications ??
+    files ??
+    settings ??
+    projects ??
+    executions ??
+    processes ??
+    ports ??
+    environments ??
+    repositories ??
+    workspaces ??
+    workflows;
 
   return (
     <AntdApp>
       <ExecutionRegistryProvider>
         <AppShell
           pathname={pathname}
-          title={gallery ? 'Design System' : (projects?.title ?? executions?.title ?? route.label)}
+          title={gallery ? 'Design System' : (page?.title ?? route.label)}
           description={
             gallery
               ? undefined
-              : (projects?.description ??
-                executions?.description ??
-                'Developer Workspace Portal · nền tảng giao diện')
+              : (page?.description ?? 'Developer Workspace Portal · nền tảng giao diện')
           }
           showPageHeader={!gallery}
         >
@@ -87,7 +178,47 @@ export default function App() {
             </Suspense>
           ) : executions ? (
             <Suspense fallback={<LoadingState label="Đang tải màn hình Executions" />}>
-              <ExecutionsRoutes pathname={pathname} />
+              <ExecutionsRoutes pathname={pathname} search={search} />
+            </Suspense>
+          ) : processes ? (
+            <Suspense fallback={<LoadingState label="Đang tải màn hình Processes" />}>
+              <ProcessesRoutes search={search} />
+            </Suspense>
+          ) : ports ? (
+            <Suspense fallback={<LoadingState label="Đang tải màn hình Ports" />}>
+              <PortsRoutes />
+            </Suspense>
+          ) : environments ? (
+            <Suspense fallback={<LoadingState label="Đang tải màn hình Environments" />}>
+              <EnvironmentsRoutes />
+            </Suspense>
+          ) : repositories ? (
+            <Suspense fallback={<LoadingState label="Đang tải màn hình Repositories" />}>
+              <RepositoriesRoutes search={search} />
+            </Suspense>
+          ) : workspaces ? (
+            <Suspense fallback={<LoadingState label="Đang tải màn hình Workspaces" />}>
+              <WorkspacesRoutes pathname={pathname} />
+            </Suspense>
+          ) : workflows ? (
+            <Suspense fallback={<LoadingState label="Đang tải màn hình Workflows" />}>
+              <WorkflowsRoutes pathname={pathname} />
+            </Suspense>
+          ) : overview ? (
+            <Suspense fallback={<LoadingState label="Đang tải Tổng quan" />}>
+              <OverviewScreen />
+            </Suspense>
+          ) : notifications ? (
+            <Suspense fallback={<LoadingState label="Đang tải Thông báo" />}>
+              <NotificationsScreen />
+            </Suspense>
+          ) : files ? (
+            <Suspense fallback={<LoadingState label="Đang tải màn hình Files" />}>
+              <FilesRoutes search={search} />
+            </Suspense>
+          ) : settings ? (
+            <Suspense fallback={<LoadingState label="Đang tải Cài đặt" />}>
+              <SettingsRoutes pathname={pathname} />
             </Suspense>
           ) : (
             <EmptyState

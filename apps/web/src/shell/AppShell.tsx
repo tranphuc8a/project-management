@@ -27,6 +27,7 @@ import {
   useDwpTheme,
   type PaletteCommand,
 } from '../design-system';
+import { NotificationBell } from '../screens/notifications/NotificationBell';
 import { navigationKeyForPath, navigationRoutes, navigateTo } from './navigation';
 import './shell.css';
 
@@ -306,6 +307,7 @@ export function AppShell({
               <KeyHint keys="mod+k" />
             </Button>
           </Tooltip>
+          <NotificationBell />
           <Dropdown menu={{ items: themeMenuItems, onClick: onThemeMenuClick }} trigger={['click']}>
             <Button
               type="text"

@@ -27,6 +27,7 @@ const action: ActionDto = {
   updatedAt: 1,
   timeoutMs: null,
   maxAttempts: 1,
+  port: null,
 };
 
 const valid: ActionFormValues = {
@@ -99,6 +100,28 @@ describe('action form', () => {
         },
       ),
     ).toEqual({ timeoutMs: null });
+  });
+
+  it('validates, sends and clears the port', () => {
+    expect(validateActionForm({ ...valid, port: 0 }).port).toBeDefined();
+    expect(validateActionForm({ ...valid, port: 65_536 }).port).toBeDefined();
+    expect(validateActionForm({ ...valid, port: 1.5 }).port).toBeDefined();
+    expect(validateActionForm({ ...valid, port: 65_535 }).port).toBeUndefined();
+    expect(validateActionForm({ ...valid, port: null }).port).toBeUndefined();
+    expect(toCreateRequest({ ...valid, port: 3000 }).port).toBe(3000);
+    expect(toCreateRequest(valid)).not.toHaveProperty('port');
+    expect(CreateActionSchema.safeParse(toCreateRequest({ ...valid, port: 3000 })).success).toBe(
+      true,
+    );
+    const withPort = { ...action, port: 3000 };
+    expect(toUpdateRequest(formFromAction(withPort), withPort)).toBeNull();
+    expect(toUpdateRequest({ ...formFromAction(action), port: 3001 }, action)).toEqual({
+      port: 3001,
+    });
+    // Clearing the port is an explicit null.
+    expect(toUpdateRequest({ ...formFromAction(withPort), port: null }, withPort)).toEqual({
+      port: null,
+    });
   });
 
   it('previews the command the way it will run', () => {

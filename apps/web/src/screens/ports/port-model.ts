@@ -1,0 +1,140 @@
+import type {
+  PortBindingDto,
+  PortListenerDto,
+  PortOwnerDto,
+  PortPreflightDto,
+} from '@dwp/contracts';
+import { ApiClientError } from '../../api/client';
+
+// Pure logic of the Ports screen and of the run preflight, kept apart for unit tests.
+
+export type OwnerKind = 'managed' | 'unmanaged' | 'unknown';
+
+export const ownerKindLabels: Record<OwnerKind, string> = {
+  managed: 'Managed',
+  unmanaged: 'Unmanaged',
+  unknown: 'Không rõ quyền',
+};
+
+export const ownerKindDescriptions: Record<OwnerKind, string> = {
+  managed: 'Do portal khởi chạy và đang quản lý.',
+  unmanaged: 'Không do portal quản lý.',
+  unknown: 'Backend không đủ quyền đọc chủ của cổng này.',
+};
+
+/** `managed` follows process identity (never the port), `unknown` when the owner is hidden. */
+export function ownerKind(owner: PortOwnerDto | null | undefined): OwnerKind {
+  if (!owner) return 'unknown';
+  return owner.managed ? 'managed' : 'unmanaged';
+}
+
+export function describeOwner(owner: PortOwnerDto | null | undefined): string {
+  if (!owner) return 'Không rõ chủ cổng (không đủ quyền đọc).';
+  const command = [owner.command, ...owner.args].join(' ');
+  return `pid ${owner.pid} · ${command}`;
+}
+
+export const PORT_MIN = 1;
+export const PORT_MAX = 65_535;
+
+export function isValidPort(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isInteger(value) && value >= PORT_MIN && value <= PORT_MAX
+  );
+}
+
+export type PortParse = { ok: true; port: number } | { ok: false; error: string };
+
+/** Parses a typed port: digits only, 1-65535. */
+export function parsePortInput(text: string): PortParse {
+  const trimmed = text.trim();
+  if (!trimmed) return { ok: false, error: 'Nhập số cổng (1-65535).' };
+  if (!/^\d+$/.test(trimmed)) return { ok: false, error: 'Cổng chỉ gồm chữ số.' };
+  const port = Number(trimmed);
+  if (!isValidPort(port)) return { ok: false, error: 'Cổng phải nằm trong khoảng 1-65535.' };
+  return { ok: true, port };
+}
+
+/** The first suggested port that is valid and differs from the one in conflict. */
+export function chooseSuggestion(
+  suggestions: readonly number[],
+  conflicting: number | null,
+): number | null {
+  return suggestions.find((port) => isValidPort(port) && port !== conflicting) ?? null;
+}
+
+/** Suggestions the UI offers: valid, distinct, not the conflicting port, at most `limit`. */
+export function usableSuggestions(
+  suggestions: readonly number[],
+  conflicting: number | null,
+  limit = 3,
+): number[] {
+  const result: number[] = [];
+  for (const port of suggestions) {
+    if (isValidPort(port) && port !== conflicting && !result.includes(port)) result.push(port);
+    if (result.length >= limit) break;
+  }
+  return result;
+}
+
+export function listenerKey(listener: PortListenerDto): string {
+  return `${listener.family}:${listener.address}:${listener.port}`;
+}
+
+export type PreflightOutcome =
+  | { kind: 'clear' }
+  | {
+      kind: 'conflict';
+      port: number;
+      owner: PortOwnerDto | null;
+      ownerUnknown: boolean;
+      suggestions: number[];
+    };
+
+/** Whether the run may proceed silently (`clear`) or the user must decide (`conflict`). */
+export function preflightOutcome(result: PortPreflightDto): PreflightOutcome {
+  if (!result.conflict || result.port === null) return { kind: 'clear' };
+  return {
+    kind: 'conflict',
+    port: result.port,
+    owner: result.owner,
+    ownerUnknown: result.ownerUnknown || result.owner === null,
+    suggestions: usableSuggestions(result.suggestions, result.port),
+  };
+}
+
+/** An action needs a preflight only when it has a port configured. */
+export function needsPreflight(action: { port?: number | null | undefined }): boolean {
+  return isValidPort(action.port);
+}
+
+export type BindingFailure = { conflict: boolean; message: string };
+
+/** Binding errors: `BINDING_CONFLICT` (409) is shown as such; the rest keep the server message. */
+export function describeBindingError(error: unknown): BindingFailure {
+  if (error instanceof ApiClientError && error.status === 409) {
+    return {
+      conflict: true,
+      message:
+        'Cổng này đã được gán cho project hoặc action khác. Chọn cổng khác hoặc xóa binding cũ trước.',
+    };
+  }
+  if (error instanceof ApiClientError && error.status === 404) {
+    return { conflict: false, message: 'Project, action hoặc binding không còn tồn tại.' };
+  }
+  return {
+    conflict: false,
+    message: error instanceof Error ? error.message : 'Không rõ nguyên nhân.',
+  };
+}
+
+export function bindingTargetLabel(
+  binding: Pick<PortBindingDto, 'projectId' | 'actionId'>,
+  projectName: (id: string) => string,
+  actionName: (id: string) => string,
+): string {
+  const project = projectName(binding.projectId);
+  return binding.actionId
+    ? `${project} · ${actionName(binding.actionId)}`
+    : `${project} (toàn project)`;
+}

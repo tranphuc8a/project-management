@@ -1,12 +1,14 @@
 import {
   ApiOutlined,
   ApartmentOutlined,
+  BellOutlined,
   BranchesOutlined,
   CodeOutlined,
   ControlOutlined,
   DashboardOutlined,
   DesktopOutlined,
   EnvironmentOutlined,
+  FileTextOutlined,
   ProjectOutlined,
   SettingOutlined,
   ThunderboltOutlined,
@@ -69,6 +71,20 @@ export const navigationRoutes: NavigationRoute[] = [
   },
   { key: 'workflows', path: '/workflows', label: 'Workflows', icon: <CodeOutlined /> },
   {
+    key: 'files',
+    path: '/files',
+    label: 'Files',
+    icon: <FileTextOutlined />,
+    shortcut: 'f',
+  },
+  {
+    key: 'notifications',
+    path: '/notifications',
+    label: 'Thông báo',
+    icon: <BellOutlined />,
+    shortcut: 'i',
+  },
+  {
     key: 'settings',
     path: '/settings/appearance',
     label: 'Settings',
@@ -85,6 +101,14 @@ export function routeForPath(pathname: string): NavigationRoute {
       label: 'Design System',
       icon: <ControlOutlined />,
     };
+  }
+  // Every settings tab (/settings/profiles…) belongs to the Settings entry.
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) {
+    return navigationRoutes.find((item) => item.key === 'settings') as NavigationRoute;
+  }
+  // Workflow runs live under their own prefix but belong to the Workflows entry.
+  if (pathname === '/workflow-runs' || pathname.startsWith('/workflow-runs/')) {
+    return navigationRoutes.find((item) => item.key === 'workflows') as NavigationRoute;
   }
   const route = [...navigationRoutes]
     .sort((left, right) => right.path.length - left.path.length)
@@ -107,8 +131,67 @@ export function navigationKeyForPath(pathname: string): string {
   return routeForPath(pathname).key;
 }
 
+// --- Navigation guard -----------------------------------------------------------------------
+// A screen with unsaved work registers a guard; every in-app navigation (menu, bell, command
+// palette, `g x` chords, links) and the browser Back/Forward buttons ask it first.
+
+export type NavigationGuard = () => boolean | Promise<boolean>;
+
+let activeGuard: NavigationGuard | null = null;
+let currentHref =
+  typeof window === 'undefined' ? '/' : window.location.pathname + window.location.search;
+let internalNavigation = false;
+
+/** Registers the guard of the visible screen; returns the function that removes it. */
+export function registerNavigationGuard(guard: NavigationGuard): () => void {
+  activeGuard = guard;
+  return () => {
+    if (activeGuard === guard) activeGuard = null;
+  };
+}
+
+/** Call after `history.replaceState` so Back-guarding restores the current URL, not a stale one. */
+export function noteLocationReplaced(): void {
+  currentHref = window.location.pathname + window.location.search;
+}
+
+function go(path: string): void {
+  window.history.pushState({}, '', path);
+  currentHref = window.location.pathname + window.location.search;
+  internalNavigation = true;
+  try {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  } finally {
+    internalNavigation = false;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  // Registered when this module loads, i.e. before App's own popstate listener, so the URL is
+  // already restored when App reads it while the guard is being asked.
+  window.addEventListener('popstate', () => {
+    if (internalNavigation) return;
+    const target = window.location.pathname + window.location.search;
+    const guard = activeGuard;
+    if (!guard || target === currentHref) {
+      currentHref = target;
+      return;
+    }
+    window.history.pushState({}, '', currentHref);
+    void Promise.resolve(guard()).then((allowed) => {
+      if (allowed) go(target);
+    });
+  });
+}
+
 export function navigateTo(path: string): void {
   if (window.location.pathname === path) return;
-  window.history.pushState({}, '', path);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  const guard = activeGuard;
+  if (!guard) {
+    go(path);
+    return;
+  }
+  void Promise.resolve(guard()).then((allowed) => {
+    if (allowed) go(path);
+  });
 }

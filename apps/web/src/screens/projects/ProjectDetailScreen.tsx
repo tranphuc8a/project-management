@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { ArrowLeftOutlined, BorderOutlined, DeleteOutlined } from '@ant-design/icons';
-import { Alert, App as AntdApp, Button, Descriptions, Modal, Tag, Typography } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeftOutlined, DeleteOutlined } from '@ant-design/icons';
+import { Alert, App as AntdApp, Button, Descriptions, Modal, Radio, Tag, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ExecutionDto } from '@dwp/contracts';
 import {
   deleteProjectRecord,
   getProject,
@@ -16,23 +17,56 @@ import { navigateTo } from '../../shell/navigation';
 import { ActionsPanel } from '../actions/ActionsPanel';
 import { isActiveState, isTerminalState, stateLabel } from '../executions/execution-state';
 import { OutputViewer } from '../executions/OutputViewer';
+import { StopExecutionButton } from '../executions/StopExecutionButton';
 import { useExecutionOutput } from '../executions/useExecutionOutput';
-import { useProjectExecution, type ProjectExecutionControls } from './executions';
+import {
+  useExecutionState,
+  useProjectActiveExecutions,
+  useProjectExecution,
+  useStopExecution,
+  type ProjectExecutionControls,
+} from './executions';
+import { executionChoices, resolveSelectedId, type ExecutionChoice } from './project-executions';
 import { ExecutionStatus } from './ExecutionStatus';
 import './projects.css';
 
 function ExecutionPanel({
   controls,
   actions,
+  active,
 }: {
   controls: ProjectExecutionControls;
   actions: ActionDto[];
+  active: readonly ExecutionDto[];
 }) {
   const queryClient = useQueryClient();
+  const [picked, setPicked] = useState<ExecutionChoice | undefined>();
+  const trackedId = controls.tracked?.executionId;
   const trackedAction = actions.find((action) => action.id === controls.tracked?.actionId);
-  const execution = controls.lost ? undefined : controls.execution;
+  // A run started from this screen takes over the panel.
+  useEffect(() => setPicked(undefined), [trackedId]);
+  const pickedState = useExecutionState(picked?.id).execution?.state;
+
+  const choices = useMemo(
+    () =>
+      executionChoices(
+        active,
+        trackedId && controls.execution
+          ? {
+              id: trackedId,
+              actionName: trackedAction?.name ?? controls.execution.actionName,
+              state: controls.execution.state,
+            }
+          : undefined,
+        picked && { ...picked, state: pickedState ?? picked.state },
+      ),
+    [active, trackedId, trackedAction, controls.execution, picked, pickedState],
+  );
+  const executionId = resolveSelectedId(choices, picked?.id, trackedId);
+  const { execution: selected, lost } = useExecutionState(executionId);
+  const execution = lost ? undefined : selected;
   const live = isActiveState(execution?.state);
-  const executionId = execution?.id;
+  const stop = useStopExecution();
   const { output, loading, error, reload } = useExecutionOutput(executionId, live, () => {
     if (executionId) {
       void queryClient.invalidateQueries({ queryKey: executionKeys.state(executionId) });
@@ -46,18 +80,17 @@ function ExecutionPanel({
           Thực thi
         </Typography.Title>
         {execution ? <ExecutionStatus state={execution.state} /> : null}
-        {trackedAction ? (
-          <Typography.Text type="secondary">{trackedAction.name}</Typography.Text>
+        {execution ? (
+          <Typography.Text type="secondary">{execution.actionName}</Typography.Text>
         ) : null}
-        {controls.running ? (
-          <Button
-            danger
-            icon={<BorderOutlined aria-hidden="true" />}
-            loading={controls.stopping}
-            onClick={controls.stop}
+        {execution && live ? (
+          <StopExecutionButton
+            execution={execution}
+            loading={stop.isPending}
+            onStop={() => stop.mutate(execution.id)}
           >
             Stop
-          </Button>
+          </StopExecutionButton>
         ) : null}
         <span className="dwp-projects-toolbar-spacer" />
         {execution ? (
@@ -69,7 +102,29 @@ function ExecutionPanel({
           </Button>
         ) : null}
       </div>
-      {controls.lost ? (
+      {choices.length > 1 ? (
+        <div className="dwp-project-form-row">
+          <Typography.Text id="execution-choice-label">Execution đang xem:</Typography.Text>
+          <div role="group" aria-labelledby="execution-choice-label">
+            <Radio.Group
+              size="small"
+              optionType="button"
+              value={executionId}
+              onChange={(event) =>
+                setPicked(choices.find((choice) => choice.id === event.target.value))
+              }
+              options={choices.map((choice) => ({
+                value: choice.id,
+                label: `${choice.actionName} · ${stateLabel(choice.state)}`,
+              }))}
+            />
+          </div>
+        </div>
+      ) : null}
+      {stop.isError ? (
+        <InlineError title="Không dừng được execution" description={stop.error.message} />
+      ) : null}
+      {lost ? (
         <InlineError
           title="Không đọc được execution"
           description="Execution không còn tồn tại hoặc backend không trả lời; xem lịch sử trong màn hình Executions."
@@ -100,7 +155,7 @@ function ExecutionPanel({
             logUrl={executionLogUrl(execution.id)}
           />
         </>
-      ) : controls.lost ? null : (
+      ) : lost ? null : (
         <Typography.Text type="secondary">
           Chưa có lần chạy nào. Chọn Run ở một action bên trên.
         </Typography.Text>
@@ -114,11 +169,13 @@ function ActionsAndExecution({
   workingDirectory,
   controls,
   actions,
+  active,
 }: {
   projectId: string;
   workingDirectory: string;
   controls: ProjectExecutionControls;
   actions: ActionDto[];
+  active: ReturnType<typeof useProjectActiveExecutions>;
 }) {
   return (
     <>
@@ -127,8 +184,9 @@ function ActionsAndExecution({
         projectWorkingDirectory={workingDirectory}
         controls={controls}
         actions={actions}
+        activeByAction={active.byAction}
       />
-      <ExecutionPanel controls={controls} actions={actions} />
+      <ExecutionPanel controls={controls} actions={actions} active={active.executions} />
     </>
   );
 }
@@ -139,6 +197,9 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   // Owned here so the delete confirmation can see a running execution.
   const controls = useProjectExecution(projectId);
+  const active = useProjectActiveExecutions(projectId);
+  // Any queued/running execution of the project (not only the last one started here) blocks it.
+  const anyRunning = controls.running || active.executions.length > 0;
 
   const project = useQuery({
     queryKey: projectKeys.detail(projectId),
@@ -279,6 +340,7 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
           workingDirectory={data.workingDirectory}
           controls={controls}
           actions={actions.data}
+          active={active}
         />
       )}
 
@@ -287,7 +349,7 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
         title="Xóa record project?"
         okText="Xóa record"
         cancelText="Hủy"
-        okButtonProps={{ danger: true, loading: remove.isPending, disabled: controls.running }}
+        okButtonProps={{ danger: true, loading: remove.isPending, disabled: anyRunning }}
         onOk={() => remove.mutate()}
         onCancel={() => {
           setConfirmOpen(false);
@@ -300,12 +362,12 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
         <Typography.Paragraph>
           Thư mục và file tại <code>{data.path}</code> <strong>không bị xóa</strong>.
         </Typography.Paragraph>
-        {controls.running ? (
+        {anyRunning ? (
           <Alert
             type="warning"
             showIcon
             title="Đang có action chạy"
-            description="Hãy Stop action trước khi xóa record; nếu không tiến trình vẫn chạy mà không còn project nào để dừng nó."
+            description="Hãy Stop mọi action đang chạy hoặc chờ trước khi xóa record; nếu không tiến trình vẫn chạy mà không còn project nào để dừng nó."
           />
         ) : null}
         {remove.isError ? (

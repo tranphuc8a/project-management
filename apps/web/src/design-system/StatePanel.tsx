@@ -90,7 +90,7 @@ export function InlineError({
     <Alert
       type="error"
       showIcon
-      message={title}
+      title={title}
       description={description}
       action={
         onRetry ? (

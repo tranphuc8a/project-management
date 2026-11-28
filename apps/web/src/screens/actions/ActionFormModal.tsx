@@ -1,9 +1,26 @@
-import { useState } from 'react';
-import { Alert, App as AntdApp, Form, Input, InputNumber, Modal, Switch, Typography } from 'antd';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import {
+  Alert,
+  App as AntdApp,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Switch,
+  Typography,
+} from 'antd';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiClientError } from '../../api/client';
 import { createAction, executionKeys, updateAction, type ActionDto } from '../../api/executions';
+import {
+  envKeys,
+  getActionEnvProfile,
+  listEnvProfiles,
+  selectActionEnvProfile,
+} from '../../api/environments';
 import { projectKeys } from '../../api/projects';
+import { describeEnvError } from '../environments/env-model';
 import {
   emptyActionForm,
   formFromAction,
@@ -35,6 +52,7 @@ const fieldNames: ActionFormField[] = [
   'argsText',
   'useShell',
   'workingDirectory',
+  'port',
   'timeoutMs',
   'maxAttempts',
 ];
@@ -47,6 +65,18 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
   const values = Form.useWatch([], form) as ActionFormValues | undefined;
   const [formError, setFormError] = useState<string | null>(null);
   const editing = action !== undefined;
+  // A created action whose env profile could not be applied: a retry updates it, never re-creates.
+  const createdRef = useRef<ActionDto | null>(null);
+  const [envChoice, setEnvChoice] = useState<string | null | undefined>(undefined);
+  const profiles = useQuery({ queryKey: envKeys.profiles, queryFn: listEnvProfiles });
+  const currentEnv = useQuery({
+    queryKey: envKeys.actionProfile(action?.id ?? ''),
+    queryFn: () => getActionEnvProfile((action as ActionDto).id),
+    enabled: editing,
+  });
+  const storedEnv = currentEnv.data?.profileId ?? null;
+  const selectedEnv = envChoice !== undefined ? envChoice : storedEnv;
+  const envChanged = envChoice !== undefined && envChoice !== storedEnv;
 
   const showErrors = (errors: ActionFormErrors) =>
     form.setFields(
@@ -58,11 +88,23 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
 
   const save = useMutation({
     mutationFn: async (input: ActionFormValues) => {
-      if (!action) return createAction(projectId, toCreateRequest(input));
-      const patch = toUpdateRequest(input, action);
-      return patch ? updateAction(action.id, patch) : action;
+      const base = action ?? createdRef.current;
+      let saved: ActionDto;
+      if (!base) {
+        saved = await createAction(projectId, toCreateRequest(input));
+        createdRef.current = saved;
+      } else {
+        const patch = toUpdateRequest(input, base);
+        saved = patch ? await updateAction(base.id, patch) : base;
+      }
+      if (envChanged) await selectActionEnvProfile(saved.id, selectedEnv);
+      return saved;
     },
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
+      if (envChanged) {
+        await queryClient.invalidateQueries({ queryKey: envKeys.actionProfile(saved.id) });
+        await queryClient.invalidateQueries({ queryKey: envKeys.preview(saved.id, null) });
+      }
       await queryClient.invalidateQueries({ queryKey: projectKeys.actions(projectId) });
       // Listing rows show action summaries.
       await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
@@ -79,7 +121,11 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
         setFormError(null);
         return;
       }
-      setFormError(error.message);
+      setFormError(
+        envChanged && (action ?? createdRef.current)
+          ? `${describeEnvError(error).title}: ${describeEnvError(error).description} Action đã được lưu; chưa áp dụng được env profile.`
+          : error.message,
+      );
     },
   });
 
@@ -103,13 +149,14 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
       confirmLoading={save.isPending}
       onOk={submit}
       onCancel={onClose}
-      maskClosable={false}
+      mask={{ closable: false }}
       width={640}
+      // Long forms scroll inside the modal so Lưu/Hủy stay visible.
+      styles={{ body: { maxHeight: '65vh', overflowY: 'auto' } }}
     >
       <Form<ActionFormValues>
         form={form}
         layout="vertical"
-        requiredMark="optional"
         initialValues={action ? formFromAction(action) : emptyActionForm}
         onFinish={submit}
         autoComplete="off"
@@ -156,6 +203,19 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
           <Input spellCheck={false} maxLength={4096} />
         </Form.Item>
         <Form.Item
+          name="port"
+          label="Cổng (TCP)"
+          extra="Để trống nếu action không mở cổng. Khi có cổng, portal kiểm tra cổng còn trống trước khi chạy và gợi ý cổng thay thế nếu bị chiếm."
+        >
+          <InputNumber
+            min={1}
+            max={65_535}
+            precision={0}
+            style={{ width: '100%' }}
+            placeholder="Ví dụ 3000"
+          />
+        </Form.Item>
+        <Form.Item
           name="timeoutMs"
           label="Timeout (ms)"
           extra="Để trống nếu không giới hạn; quá hạn thì execution chuyển sang “Quá thời gian”."
@@ -168,6 +228,29 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
           extra="Thất bại sẽ được thử lại tới giới hạn này; hủy thủ công không thử lại."
         >
           <InputNumber min={1} max={10} precision={0} style={{ width: '100%' }} />
+        </Form.Item>
+        <Form.Item
+          label="Env profile"
+          htmlFor="action-env-profile"
+          extra={
+            profiles.isError
+              ? 'Không tải được danh sách profile.'
+              : 'Biến của profile được trộn vào môi trường khi chạy action. Dùng nút “Xem biến môi trường” trên action để xem kết quả giải biến.'
+          }
+        >
+          <Select
+            id="action-env-profile"
+            allowClear
+            placeholder="Không dùng profile"
+            loading={profiles.isPending || (editing && currentEnv.isPending)}
+            disabled={editing && currentEnv.isPending}
+            value={selectedEnv ?? undefined}
+            options={(profiles.data ?? []).map((profile) => ({
+              value: profile.id,
+              label: profile.name,
+            }))}
+            onChange={(value: string | undefined) => setEnvChoice(value ?? null)}
+          />
         </Form.Item>
         <Form.Item name="description" label="Mô tả">
           <Input.TextArea rows={2} maxLength={4000} />

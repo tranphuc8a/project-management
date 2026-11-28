@@ -1,0 +1,214 @@
+/* Processes and Ports screens: shared badges, rows and cards. */
+.dwp-pp-tag.ant-tag {
+  margin-inline-end: 0;
+  background: transparent;
+  color: var(--dwp-text);
+  border-color: var(--dwp-control-border);
+  font-weight: 600;
+}
+
+.dwp-pp-tag-managed.ant-tag {
+  border-color: var(--dwp-primary);
+}
+
+.dwp-pp-tag-orphan.ant-tag,
+.dwp-pp-tag-unmanaged.ant-tag {
+  border-color: var(--dwp-caution);
+  border-style: dashed;
+}
+
+.dwp-pp-tag-lost.ant-tag,
+.dwp-pp-tag-unknown.ant-tag {
+  border-style: dotted;
+}
+
+.dwp-pp-tag-protected.ant-tag {
+  border-style: solid;
+}
+
+.dwp-pp-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-pp-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dwp-pp-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dwp-space-1) var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-pp-link.ant-btn {
+  height: auto;
+  min-height: 24px;
+  padding: 0 var(--dwp-space-1);
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+}
+
+.dwp-pp-pid {
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-pp-command.ant-typography,
+.dwp-pp-command {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-pp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-1) var(--dwp-space-3);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-pp-depth {
+  min-width: 0;
+}
+
+.dwp-pp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-pp-blocked {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-pp-status {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-pp-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-pp-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-pp-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-pp-tree-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1) var(--dwp-space-2);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-left: 2px solid var(--dwp-border);
+  min-width: 0;
+}
+
+.dwp-pp-tree-item.is-selected {
+  border-left-color: var(--dwp-primary);
+  background: var(--dwp-hover);
+}
+
+.dwp-pp-facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: var(--dwp-space-1) var(--dwp-space-3);
+  margin: 0;
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-pp-facts dt {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-pp-facts dt,
+.dwp-pp-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dwp-pp-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-pp-ack {
+  display: block;
+  margin-top: var(--dwp-space-3);
+  white-space: normal;
+}
+
+.dwp-pp-confirm-facts {
+  margin: var(--dwp-space-2) 0;
+}
+
+.dwp-pp-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-pp-table-wrap .ant-table-cell {
+  overflow-wrap: anywhere;
+}
+
+.dwp-pp-port-number {
+  font-family: var(--dwp-font-family-code);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .dwp-pp-filter-group {
+    gap: var(--dwp-space-1);
+  }
+}
+
+.dwp-pp-check-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-pp-select .ant-select-placeholder,
+.dwp-pp-select.ant-select-disabled .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}

@@ -25,6 +25,17 @@ export function isTerminalState(state: ExecutionStateDto | undefined): boolean {
   return state !== undefined && TERMINAL_STATES.includes(state);
 }
 
+/** Cancelling a started execution kills its process tree, so it needs an explicit confirmation. */
+export function needsStopConfirmation(state: ExecutionStateDto | undefined): boolean {
+  return state === 'starting' || state === 'running';
+}
+
+export function stopConfirmTitle(actionName: string): string {
+  return `Dừng ${actionName}?`;
+}
+
+export const STOP_CONFIRM_DESCRIPTION = 'Tiến trình đang chạy sẽ bị kết thúc, không thử lại.';
+
 /** Key of the shared `StatusTag` execution collection (see `statusTokens.*.execution`). */
 export type ExecutionStatusKey =
   | 'Pending'

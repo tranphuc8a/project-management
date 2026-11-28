@@ -3,18 +3,24 @@ import {
   CaretRightOutlined,
   DeleteOutlined,
   EditOutlined,
+  EnvironmentOutlined,
   PlusOutlined,
   WarningFilled,
 } from '@ant-design/icons';
-import { App as AntdApp, Button, Modal, Radio, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App as AntdApp, Button, Modal, Radio, Tag, Tooltip, Typography } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { RunActionRequest } from '@dwp/contracts';
+import type { ExecutionDto, RunActionRequest } from '@dwp/contracts';
 import { deleteAction, executionKeys, type ActionDto } from '../../api/executions';
 import { projectKeys } from '../../api/projects';
 import { EmptyState, InlineError } from '../../design-system';
 import type { ProjectExecutionControls } from '../projects/executions';
-import { describeCommand, formatDuration } from '../executions/execution-state';
+import { runBlockReason } from '../projects/project-executions';
+import { ExecutionStatus } from '../projects/ExecutionStatus';
+import { describeCommand, formatDuration, stateLabel } from '../executions/execution-state';
+import { describeRunError } from '../environments/env-model';
+import { EnvPreview } from '../environments/EnvPreview';
 import { ActionFormModal } from './ActionFormModal';
+import { usePortPreflight } from './PortPreflight';
 import '../projects/projects.css';
 import '../executions/executions.css';
 
@@ -34,15 +40,35 @@ type Props = {
   projectWorkingDirectory: string;
   actions: ActionDto[];
   controls: ProjectExecutionControls;
+  /** The queued/starting/running execution of each action (at most one per action). */
+  activeByAction: ReadonlyMap<string, ExecutionDto>;
 };
+
+/** Resolved, masked environment of one action: what it would receive and what is missing. */
+function ActionEnvPreviewModal({ action, onClose }: { action: ActionDto; onClose: () => void }) {
+  return (
+    <Modal
+      open
+      title={`Biến môi trường của ${action.name}`}
+      width={760}
+      footer={<Button onClick={onClose}>Đóng</Button>}
+      onCancel={onClose}
+      styles={{ body: { maxHeight: '65vh', overflowY: 'auto' } }}
+    >
+      <EnvPreview actionId={action.id} actionLabel={action.name} />
+    </Modal>
+  );
+}
 
 function DeleteActionModal({
   action,
   projectId,
+  activeExecution,
   onClose,
 }: {
   action: ActionDto;
   projectId: string;
+  activeExecution: ExecutionDto | undefined;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -74,6 +100,14 @@ function DeleteActionModal({
       <Typography.Paragraph>
         Lịch sử các lần chạy đã có <strong>vẫn được giữ</strong> trong màn hình Executions.
       </Typography.Paragraph>
+      {activeExecution ? (
+        <Alert
+          type="warning"
+          showIcon
+          title="Action đang có lượt chạy"
+          description={`Lượt chạy ${stateLabel(activeExecution.state)} sẽ không bị dừng khi xóa action. Hãy Stop nó trước nếu muốn kết thúc tiến trình.`}
+        />
+      ) : null}
       {remove.isError ? (
         <InlineError title="Không xóa được action" description={remove.error.message} />
       ) : null}
@@ -82,10 +116,18 @@ function DeleteActionModal({
 }
 
 /** Action configuration (list, create, edit, delete) plus Run with a concurrent/sequential mode. */
-export function ActionsPanel({ projectId, projectWorkingDirectory, actions, controls }: Props) {
+export function ActionsPanel({
+  projectId,
+  projectWorkingDirectory,
+  actions,
+  controls,
+  activeByAction,
+}: Props) {
   const [mode, setMode] = useState<RunMode>('concurrent');
   const [editing, setEditing] = useState<ActionDto | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ActionDto | null>(null);
+  const [previewing, setPreviewing] = useState<ActionDto | null>(null);
+  const preflight = usePortPreflight(projectId, controls.start);
 
   return (
     <section className="dwp-project-panel" aria-labelledby="actions-heading">
@@ -128,69 +170,96 @@ export function ActionsPanel({ projectId, projectWorkingDirectory, actions, cont
             </Typography.Text>
           </div>
           {controls.error ? (
-            <InlineError title="Thao tác thất bại" description={controls.error.message} />
-          ) : null}
-          {controls.running ? (
-            <Typography.Text type="secondary" role="status">
-              Đang có một action chạy; hãy dừng hoặc chờ nó kết thúc trước khi chạy action khác.
-            </Typography.Text>
+            <InlineError title="Thao tác thất bại" description={describeRunError(controls.error)} />
           ) : null}
           <ul className="dwp-project-action-list">
-            {actions.map((action) => (
-              <li key={action.id} className="dwp-project-action-item">
-                <div className="dwp-project-identity">
-                  <span>
-                    <strong>{action.name}</strong> <Tag>{action.category}</Tag>
-                    {action.useShell ? (
-                      <Tooltip title="Chạy qua shell: ký tự đặc biệt trong lệnh được shell diễn giải.">
-                        <Tag color="warning" icon={<WarningFilled aria-hidden="true" />}>
-                          shell
-                        </Tag>
-                      </Tooltip>
+            {actions.map((action) => {
+              const activeExecution = activeByAction.get(action.id);
+              const blockReason = runBlockReason(activeExecution);
+              const reasonId = `run-reason-${action.id}`;
+              return (
+                <li key={action.id} className="dwp-project-action-item">
+                  <div className="dwp-project-identity">
+                    <span>
+                      <strong>{action.name}</strong> <Tag>{action.category}</Tag>
+                      {action.useShell ? (
+                        <Tooltip title="Chạy qua shell: ký tự đặc biệt trong lệnh được shell diễn giải.">
+                          <Tag
+                            icon={<WarningFilled aria-hidden="true" />}
+                            className="dwp-tag-caution"
+                          >
+                            shell
+                          </Tag>
+                        </Tooltip>
+                      ) : null}
+                      {action.timeoutMs ? (
+                        <Tag>timeout {formatDuration(action.timeoutMs)}</Tag>
+                      ) : null}
+                      {action.port ? <Tag>cổng {action.port}</Tag> : null}
+                      {(action.maxAttempts ?? 1) > 1 ? (
+                        <Tag>tối đa {action.maxAttempts} lần</Tag>
+                      ) : null}
+                    </span>
+                    <Typography.Text
+                      type="secondary"
+                      className="dwp-project-path"
+                      title={describeCommand(action)}
+                    >
+                      {describeCommand(action)}
+                    </Typography.Text>
+                  </div>
+                  <div className="dwp-project-form-row">
+                    {activeExecution && blockReason ? (
+                      <>
+                        <ExecutionStatus state={activeExecution.state} />
+                        <Typography.Text type="secondary" id={reasonId} className="dwp-run-reason">
+                          {blockReason}
+                        </Typography.Text>
+                      </>
                     ) : null}
-                    {action.timeoutMs ? (
-                      <Tag>timeout {formatDuration(action.timeoutMs)}</Tag>
-                    ) : null}
-                    {(action.maxAttempts ?? 1) > 1 ? (
-                      <Tag>tối đa {action.maxAttempts} lần</Tag>
-                    ) : null}
-                  </span>
-                  <Typography.Text
-                    type="secondary"
-                    className="dwp-project-path"
-                    title={describeCommand(action)}
-                  >
-                    {describeCommand(action)}
-                  </Typography.Text>
-                </div>
-                <div className="dwp-project-form-row">
-                  <Button
-                    type="primary"
-                    icon={<CaretRightOutlined aria-hidden="true" />}
-                    disabled={controls.running}
-                    loading={controls.starting}
-                    onClick={() => controls.start(action.id, runRequestFor(mode))}
-                  >
-                    Chạy {action.name}
-                  </Button>
-                  <Button
-                    icon={<EditOutlined aria-hidden="true" />}
-                    aria-label={`Sửa ${action.name}`}
-                    onClick={() => setEditing(action)}
-                  />
-                  <Button
-                    danger
-                    icon={<DeleteOutlined aria-hidden="true" />}
-                    aria-label={`Xóa ${action.name}`}
-                    onClick={() => setDeleting(action)}
-                  />
-                </div>
-              </li>
-            ))}
+                    <Button
+                      type="primary"
+                      icon={<CaretRightOutlined aria-hidden="true" />}
+                      // Only this action is locked; others in the project still run in the chosen mode.
+                      disabled={
+                        blockReason !== null ||
+                        (controls.starting && controls.startingActionId !== action.id) ||
+                        (preflight.checking && preflight.checkingActionId !== action.id)
+                      }
+                      loading={
+                        controls.startingActionId === action.id ||
+                        preflight.checkingActionId === action.id
+                      }
+                      {...(blockReason ? { 'aria-describedby': reasonId } : {})}
+                      onClick={() => preflight.requestRun(action, runRequestFor(mode))}
+                    >
+                      Chạy {action.name}
+                    </Button>
+                    <Button
+                      icon={<EnvironmentOutlined aria-hidden="true" />}
+                      aria-label={`Xem biến môi trường của ${action.name}`}
+                      onClick={() => setPreviewing(action)}
+                    />
+                    <Button
+                      icon={<EditOutlined aria-hidden="true" />}
+                      aria-label={`Sửa ${action.name}`}
+                      onClick={() => setEditing(action)}
+                    />
+                    <Button
+                      danger
+                      icon={<DeleteOutlined aria-hidden="true" />}
+                      aria-label={`Xóa ${action.name}`}
+                      onClick={() => setDeleting(action)}
+                    />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
 
+      {preflight.dialog}
       {editing ? (
         <ActionFormModal
           key={editing === 'new' ? 'new' : editing.id}
@@ -200,10 +269,14 @@ export function ActionsPanel({ projectId, projectWorkingDirectory, actions, cont
           onClose={() => setEditing(null)}
         />
       ) : null}
+      {previewing ? (
+        <ActionEnvPreviewModal action={previewing} onClose={() => setPreviewing(null)} />
+      ) : null}
       {deleting ? (
         <DeleteActionModal
           action={deleting}
           projectId={projectId}
+          activeExecution={activeByAction.get(deleting.id)}
           onClose={() => setDeleting(null)}
         />
       ) : null}

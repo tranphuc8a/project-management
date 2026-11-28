@@ -16,7 +16,9 @@ class FakeSocket implements SocketLike {
   onmessage: SocketLike['onmessage'] = null;
   onclose: SocketLike['onclose'] = null;
   onerror: SocketLike['onerror'] = null;
-  constructor(readonly url: string) {
+  readonly url: string;
+  constructor(url: string) {
+    this.url = url;
     FakeSocket.instances.push(this);
   }
   send(data: string) {
@@ -136,10 +138,27 @@ describe('RealtimeClient', () => {
       { type: 'resume', topic: 'execution:e1', afterSeq: 5 },
       { type: 'subscribe', topic: 'executions' },
     ]);
-    // Success resets the backoff.
+    // A connection that stays up resets the backoff.
+    vi.advanceTimersByTime(3000);
     last().drop();
     vi.advanceTimersByTime(100);
     expect(FakeSocket.instances).toHaveLength(4);
+    client.close();
+  });
+
+  it('does not reset the backoff for a socket that drops right after opening', () => {
+    const client = makeClient();
+    client.subscribe('a', { onEvent: () => undefined });
+    last().open();
+    last().drop();
+    vi.advanceTimersByTime(100);
+    expect(FakeSocket.instances).toHaveLength(2);
+    last().open();
+    last().drop();
+    vi.advanceTimersByTime(199);
+    expect(FakeSocket.instances).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(FakeSocket.instances).toHaveLength(3);
     client.close();
   });
 

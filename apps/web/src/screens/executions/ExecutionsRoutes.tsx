@@ -1,24 +1,16 @@
 import { ExecutionDetailScreen } from './ExecutionDetailScreen';
 import { ExecutionsScreen } from './ExecutionsScreen';
+import { parseFocusSeq } from './output-focus';
 
-export type ExecutionsPage = { title: string; description: string };
-
-export function executionsPage(pathname: string): ExecutionsPage {
-  if (pathname === '/executions') {
-    return {
-      title: 'Executions',
-      description: 'Hàng đợi, lịch sử và output của các lần chạy action.',
-    };
-  }
-  return {
-    title: 'Chi tiết execution',
-    description: 'Trạng thái, các lần thử, lệnh đã chạy và output.',
-  };
-}
-
-/** Maps /executions and /executions/:id onto their screens. */
-export function ExecutionsRoutes({ pathname }: { pathname: string }) {
+/** Maps /executions and /executions/:id (optionally `?seq=` to mark one output line). */
+export function ExecutionsRoutes({ pathname, search = '' }: { pathname: string; search?: string }) {
   const id = pathname.slice('/executions/'.length).split('/')[0] ?? '';
   if (pathname === '/executions' || id === '') return <ExecutionsScreen />;
-  return <ExecutionDetailScreen key={id} executionId={decodeURIComponent(id)} />;
+  return (
+    <ExecutionDetailScreen
+      key={id}
+      executionId={decodeURIComponent(id)}
+      focusSeq={parseFocusSeq(search)}
+    />
+  );
 }

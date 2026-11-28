@@ -106,4 +106,18 @@ describe('apiRequest', () => {
       code: 'INTERNAL_ERROR',
     });
   });
+
+  it('ensureSession creates the session once and is a no-op after an authenticated response', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json(201, { data: { authenticated: true } }));
+    vi.stubGlobal('fetch', fetchMock);
+    // Fresh module state: earlier tests in this file already marked the session as known.
+    vi.resetModules();
+    const { ensureSession } = await import('../../src/api/client');
+    await ensureSession();
+    await ensureSession();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/v1/session');
+  });
 });

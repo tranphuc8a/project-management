@@ -1,4 +1,5 @@
 import type { RealtimeEnvelope } from '@dwp/contracts';
+import { ensureSession } from './client';
 
 /**
  * Small same-origin WebSocket client for `/ws`.
@@ -39,6 +40,8 @@ export type RealtimeClientOptions = {
   /** How long the socket stays open after the last unsubscribe. */
   idleCloseMs?: number;
   pingIntervalMs?: number;
+  /** A connection must stay open this long before the reconnect backoff resets. */
+  stableAfterMs?: number;
 };
 
 const OPEN = 1;
@@ -86,6 +89,7 @@ export class RealtimeClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private stableTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: RealtimeClientOptions = {}) {
     this.options = {
@@ -93,6 +97,7 @@ export class RealtimeClient {
       maxDelayMs: 15_000,
       idleCloseMs: 2_000,
       pingIntervalMs: 25_000,
+      stableAfterMs: 3_000,
       ...options,
     };
   }
@@ -141,9 +146,28 @@ export class RealtimeClient {
     this.setStatus('idle');
   }
 
+  private sessionPending = false;
+
   private connect(): void {
     // A retry stays "reconnecting" until the socket actually opens.
     this.setStatus(this.status === 'reconnecting' ? 'reconnecting' : 'connecting');
+    if (this.options.createSocket) {
+      this.openSocket();
+      return;
+    }
+    // The WebSocket upgrade cannot recover from a 401 like REST calls do, so make sure the
+    // local session exists first (a fresh browser opens the socket before any REST call).
+    if (this.sessionPending) return;
+    this.sessionPending = true;
+    void ensureSession()
+      .catch(() => undefined)
+      .then(() => {
+        this.sessionPending = false;
+        if (this.topics.size > 0 && !this.socket) this.openSocket();
+      });
+  }
+
+  private openSocket(): void {
     const url = this.options.url ?? defaultUrl();
     let socket: SocketLike;
     try {
@@ -157,7 +181,11 @@ export class RealtimeClient {
     this.socket = socket;
     socket.onopen = () => {
       if (this.socket !== socket) return;
-      this.attempt = 0;
+      // Only a connection that survives for a while resets the backoff, so a server that
+      // accepts and immediately drops sockets cannot cause a reconnect storm.
+      this.stableTimer = setTimeout(() => {
+        this.attempt = 0;
+      }, this.options.stableAfterMs);
       this.setStatus('connected');
       for (const entry of this.topics.values()) entry.sent = false;
       for (const [topic, entry] of this.topics) this.sendTopic(topic, entry);
@@ -277,7 +305,9 @@ export class RealtimeClient {
 
   private clearPing(): void {
     if (this.pingTimer) clearInterval(this.pingTimer);
+    if (this.stableTimer) clearTimeout(this.stableTimer);
     this.pingTimer = null;
+    this.stableTimer = null;
   }
 
   private clearTimers(): void {

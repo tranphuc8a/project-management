@@ -38,6 +38,18 @@
   background: color-mix(in srgb, var(--dwp-output-stderr) 8%, transparent);
 }
 
+.dwp-output-line.is-focus {
+  /* The focused line keeps a text label and a thick border: not marked by colour alone. */
+  border-left: 6px solid var(--dwp-primary);
+  background: var(--dwp-primary-bg);
+  outline: var(--dwp-border-width) solid var(--dwp-primary);
+  outline-offset: -1px;
+}
+
+.dwp-output-focus-label {
+  color: var(--dwp-text);
+}
+
 .dwp-output-channel {
   color: var(--dwp-text-secondary);
   font-weight: 600;
@@ -45,7 +57,8 @@
 }
 
 .dwp-output-line.is-stderr .dwp-output-channel {
-  color: var(--dwp-output-stderr);
+  /* Channel identity comes from the text label and the coloured border; text stays high-contrast. */
+  color: var(--dwp-text);
 }
 
 .dwp-output-text {
@@ -122,6 +135,8 @@
   font-weight: 600;
   text-align: left;
   white-space: normal;
+  justify-content: flex-start;
+  align-self: flex-start;
 }
 
 .dwp-exec-command {
@@ -162,10 +177,25 @@
 /* Action configuration */
 .dwp-action-warning {
   margin-top: var(--dwp-space-2);
+  margin-bottom: var(--dwp-space-2);
+}
+
+.dwp-run-reason {
+  max-width: 36ch;
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-exec-note {
+  font-size: var(--dwp-font-size-caption);
 }
 
 @media (max-width: 768px) {
   .dwp-output-log {
     max-height: 280px;
   }
+}
+
+.dwp-tag-caution.ant-tag {
+  color: var(--dwp-text);
+  border-color: var(--dwp-caution);
 }

@@ -1,6 +1,6 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Alert, Button, Radio, Typography } from 'antd';
-import { PauseOutlined, VerticalAlignBottomOutlined } from '@ant-design/icons';
+import { AimOutlined, PauseOutlined, VerticalAlignBottomOutlined } from '@ant-design/icons';
 import { InlineError, LoadingState, statusTokens, useDwpTheme } from '../../design-system';
 import {
   entryText,
@@ -9,6 +9,7 @@ import {
   type OutputChannelFilter,
   type OutputState,
 } from './output-model';
+import { describeMissingFocus, locateFocus, renderLimitFor } from './output-focus';
 import './executions.css';
 
 type Props = {
@@ -21,6 +22,10 @@ type Props = {
   renderLimit?: number;
   /** Where the full log can be downloaded; shown in the "hidden rows" note. */
   logUrl?: string;
+  /** Output line (by `seq`) to mark and scroll to, e.g. the first error of a failed execution. */
+  focusSeq?: number | null;
+  /** Visible text on the focused line (not colour alone). */
+  focusLabel?: string;
 };
 
 /** Distance from the bottom (px) within which the viewer counts as "following the tail". */
@@ -38,15 +43,38 @@ export function OutputViewer({
   live = false,
   renderLimit = RENDER_LIMIT,
   logUrl,
+  focusSeq = null,
+  focusLabel = 'Dòng được chọn',
 }: Props) {
   const { mode } = useDwpTheme();
   const [filter, setFilter] = useState<OutputChannelFilter>('all');
-  const [following, setFollowing] = useState(true);
+  // A focused line stops the tail-following so the page opens on that line, not on the end.
+  const [following, setFollowing] = useState(focusSeq === null);
   const logRef = useRef<HTMLDivElement>(null);
+  const focus = useMemo(() => locateFocus(output, filter, focusSeq), [output, filter, focusSeq]);
   const view = useMemo(
-    () => viewOutput(output, filter, renderLimit),
-    [output, filter, renderLimit],
+    () => viewOutput(output, filter, renderLimitFor(renderLimit, focus)),
+    [output, filter, renderLimit, focus],
   );
+  const scrolledFor = useRef<number | null>(null);
+
+  const scrollToFocus = () => {
+    const row = logRef.current?.querySelector('[data-focus="true"]');
+    if (row && typeof (row as HTMLElement).scrollIntoView === 'function') {
+      (row as HTMLElement).scrollIntoView({ block: 'center' });
+    }
+  };
+
+  useEffect(() => {
+    if (focusSeq === null) {
+      scrolledFor.current = null;
+      return;
+    }
+    if (focus.kind !== 'found' || scrolledFor.current === focusSeq) return;
+    scrolledFor.current = focusSeq;
+    setFollowing(false);
+    scrollToFocus();
+  }, [focus, focusSeq]);
 
   useLayoutEffect(() => {
     const element = logRef.current;
@@ -82,6 +110,11 @@ export function OutputViewer({
           />
         </div>
         <span className="dwp-projects-toolbar-spacer" />
+        {focus.kind === 'found' ? (
+          <Button size="small" icon={<AimOutlined aria-hidden="true" />} onClick={scrollToFocus}>
+            Tới dòng #{focusSeq}
+          </Button>
+        ) : null}
         <Button
           size="small"
           aria-pressed={!following}
@@ -125,6 +158,21 @@ export function OutputViewer({
         </Typography.Text>
       ) : null}
 
+      {focusSeq !== null && focus.kind === 'missing'
+        ? (() => {
+            const note = describeMissingFocus(focusSeq, output, loading);
+            return note ? (
+              <Alert
+                type="info"
+                showIcon
+                role="status"
+                title={note}
+                {...(logUrl ? { description: <a href={logUrl}>Tải log đầy đủ</a> } : {})}
+              />
+            ) : null;
+          })()
+        : null}
+
       {error ? (
         <InlineError
           title="Không tải được output"
@@ -151,12 +199,27 @@ export function OutputViewer({
           {view.rows.length === 0 ? (
             <div className="dwp-output-empty">{emptyText}</div>
           ) : (
-            view.rows.map((entry) => (
-              <div key={entry.seq} className={`dwp-output-line is-${entry.stream}`}>
-                <span className="dwp-output-channel">{entry.stream}</span>
-                <span className="dwp-output-text">{entryText(entry)}</span>
-              </div>
-            ))
+            view.rows.map((entry) => {
+              const focused = focusSeq !== null && entry.seq === focusSeq;
+              return (
+                <div
+                  key={entry.seq}
+                  className={`dwp-output-line is-${entry.stream}${focused ? ' is-focus' : ''}`}
+                  {...(focused
+                    ? { 'data-focus': 'true', 'aria-current': 'location' as const }
+                    : {})}
+                  data-seq={entry.seq}
+                >
+                  <span className="dwp-output-channel">{entry.stream}</span>
+                  <span className="dwp-output-text">
+                    {focused ? (
+                      <strong className="dwp-output-focus-label">{focusLabel} · </strong>
+                    ) : null}
+                    {entryText(entry)}
+                  </span>
+                </div>
+              );
+            })
           )}
         </div>
       )}
