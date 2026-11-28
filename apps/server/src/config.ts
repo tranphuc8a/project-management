@@ -12,6 +12,8 @@ export interface ServerConfig {
   maxConcurrentExecutions: number;
   /** Interval of the periodic metric sampler in ms; 0 turns the sampler off. */
   metricsIntervalMs: number;
+  /** Terminal sessions running at once (`DWP_MAX_TERMINAL_SESSIONS`); omitted = the module default (16). */
+  maxTerminalSessions?: number;
 }
 
 function parsePort(name: string, value: string | undefined, fallback?: number): number {
@@ -35,6 +37,15 @@ function parseMaxConcurrentExecutions(value: string | undefined): number {
   const parsed = Number(value.trim());
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 64) {
     throw new Error('DWP_MAX_CONCURRENT_EXECUTIONS must be an integer between 1 and 64.');
+  }
+  return parsed;
+}
+
+function parseMaxTerminalSessions(value: string | undefined): number | undefined {
+  if (value === undefined || value.trim().length === 0) return undefined;
+  const parsed = Number(value.trim());
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 64) {
+    throw new Error('DWP_MAX_TERMINAL_SESSIONS must be an integer between 1 and 64.');
   }
   return parsed;
 }
@@ -77,6 +88,7 @@ export function loadServerConfig(environment: NodeJS.ProcessEnv = process.env): 
   }
   const dataDirectory = configuredDataDirectory ?? defaultDataDirectory;
 
+  const maxTerminalSessions = parseMaxTerminalSessions(environment.DWP_MAX_TERMINAL_SESSIONS);
   return {
     host: '127.0.0.1',
     port: parsePort('DWP_PORT', environment.DWP_PORT, 7800),
@@ -87,5 +99,6 @@ export function loadServerConfig(environment: NodeJS.ProcessEnv = process.env): 
       environment.DWP_MAX_CONCURRENT_EXECUTIONS,
     ),
     metricsIntervalMs: parseMetricsIntervalMs(environment.DWP_METRICS_INTERVAL_MS),
+    ...(maxTerminalSessions === undefined ? {} : { maxTerminalSessions }),
   };
 }

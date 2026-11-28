@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { TerminalColsSchema, TerminalRowsSchema, TERMINAL_MAX_INPUT_CHARS } from './terminals';
+
+/** Topic of one terminal session: the only topic that accepts `terminal_input` / `terminal_resize`. */
+export const TerminalTopicSchema = z.string().regex(/^terminal:[a-zA-Z0-9._-]{1,200}$/);
 
 export const RealtimeEnvelopeSchema = z.object({
   v: z.literal(1),
@@ -25,6 +29,18 @@ export const RealtimeClientMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('ping'),
+  }),
+  /** Text typed into a terminal (control keys included). Needs a prior `subscribe` of the topic. */
+  z.object({
+    type: z.literal('terminal_input'),
+    topic: TerminalTopicSchema,
+    data: z.string().min(1).max(TERMINAL_MAX_INPUT_CHARS),
+  }),
+  z.object({
+    type: z.literal('terminal_resize'),
+    topic: TerminalTopicSchema,
+    cols: TerminalColsSchema,
+    rows: TerminalRowsSchema,
   }),
 ]);
 

@@ -1,5 +1,6 @@
 import { RealtimeClientMessageSchema } from '@dwp/contracts';
 import type { FastifyInstance } from 'fastify';
+import { isTerminalTopic, TerminalSocketChannel } from './terminal-socket';
 
 export function isAllowedTopic(topic: string): boolean {
   return (
@@ -8,6 +9,7 @@ export function isAllowedTopic(topic: string): boolean {
     topic === 'executions' ||
     topic === 'workspaces' ||
     topic === 'workflows' ||
+    topic === 'terminals' ||
     /^(execution|terminal|workflow|workspace|workflow-run):[a-zA-Z0-9._-]+$/.test(topic)
   );
 }
@@ -20,9 +22,12 @@ export function registerRealtimeRoutes(server: FastifyInstance): void {
     });
     socket.send(JSON.stringify(hello));
 
+    const terminalChannel = new TerminalSocketChannel(server.projectsRuntime.terminals, socket);
+
     const unsubscribe = (topic: string) => {
       unsubscribeByTopic.get(topic)?.();
       unsubscribeByTopic.delete(topic);
+      terminalChannel.detach(topic);
     };
 
     socket.on('message', (message) => {
@@ -48,6 +53,28 @@ export function registerRealtimeRoutes(server: FastifyInstance): void {
 
       if (!isAllowedTopic(clientMessage.topic)) {
         socket.close(1008, 'Unsupported realtime topic.');
+        return;
+      }
+
+      if (clientMessage.type === 'terminal_input') {
+        terminalChannel.input(clientMessage.topic, clientMessage.data);
+        return;
+      }
+      if (clientMessage.type === 'terminal_resize') {
+        terminalChannel.resize(clientMessage.topic, clientMessage.cols, clientMessage.rows);
+        return;
+      }
+
+      if (isTerminalTopic(clientMessage.topic)) {
+        // Terminal output is not replayed by the hub: the session's scrollback is (see the channel).
+        if (clientMessage.type === 'unsubscribe') {
+          terminalChannel.detach(clientMessage.topic);
+        } else {
+          terminalChannel.attach(
+            clientMessage.topic,
+            clientMessage.type === 'resume' ? clientMessage.afterSeq : undefined,
+          );
+        }
         return;
       }
 
@@ -85,9 +112,10 @@ export function registerRealtimeRoutes(server: FastifyInstance): void {
     });
 
     socket.on('close', () => {
-      for (const topic of unsubscribeByTopic.keys()) {
+      for (const topic of [...unsubscribeByTopic.keys()]) {
         unsubscribe(topic);
       }
+      terminalChannel.dispose();
     });
     socket.on('error', (error) => {
       server.log.warn({ err: error }, 'Realtime socket closed with an error.');

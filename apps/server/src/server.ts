@@ -7,6 +7,8 @@ import {
   NOTIFICATION_CREATED_EVENT,
   NOTIFICATIONS_CHANGED_EVENT,
   NOTIFICATIONS_TOPIC,
+  TERMINALS_CHANGED_EVENT,
+  TERMINALS_TOPIC,
   WORKFLOW_NODE_STATE_EVENT,
   WORKFLOW_RUN_STATE_EVENT,
   WORKFLOWS_CHANGED_EVENT,
@@ -18,6 +20,7 @@ import {
   workspaceTopic,
   type NotificationCreatedEventData,
   type NotificationsChangedEventData,
+  type TerminalsChangedEventData,
   type WorkflowNodeStateEventData,
   type WorkflowRunStateEventData,
   type WorkflowsChangedEventData,
@@ -29,6 +32,7 @@ import {
   type ExecutionEvent,
   type NotificationEvent,
   type ProjectsRuntime,
+  type TerminalServiceEvent,
   type WorkflowEvent,
   type WorkspaceEvent,
 } from '@dwp/modules';
@@ -55,8 +59,12 @@ import { registerGitRoutes } from './routes/git';
 import { registerPortRoutes } from './routes/ports';
 import { registerProcessRoutes } from './routes/processes';
 import { registerWorkflowRoutes } from './routes/workflows';
+import { registerTerminalRoutes } from './routes/terminals';
 import { registerWorkspaceRoutes } from './routes/workspaces';
 import { registerLocalSecurity } from './plugins/security';
+
+/** Bytes one WebSocket message may carry (larger ones close the socket with 1009). */
+const TERMINAL_SOCKET_MAX_PAYLOAD = 512 * 1024;
 
 function hasValidationError(error: unknown): boolean {
   return (
@@ -168,6 +176,22 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
         realtimeHub.publish(NOTIFICATIONS_TOPIC, NOTIFICATIONS_CHANGED_EVENT, data);
       }
     });
+  /**
+   * Terminal output and per-session state reach clients through the WebSocket channel of each
+   * socket (`realtime/terminal-socket.ts`), which follows the session's own scrollback: output is
+   * high-rate and must not fill the hub's retained events. The hub only carries the low-rate
+   * "the list changed" hint on topic `terminals`.
+   */
+  const publishTerminalEvent = (event: TerminalServiceEvent): void =>
+    safely('terminal', () => {
+      if (event.type !== 'state') return;
+      const data: TerminalsChangedEventData = {
+        id: event.session.id,
+        projectId: event.session.projectId,
+        state: event.session.state,
+      };
+      realtimeHub.publish(TERMINALS_TOPIC, TERMINALS_CHANGED_EVENT, data);
+    });
   const projectsRuntime = createProjectsRuntime(join(config.dataDirectory, 'app.db'), {
     logDirectory: join(config.dataDirectory, 'logs'),
     maxConcurrentExecutions: config.maxConcurrentExecutions,
@@ -175,6 +199,10 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
     publishWorkspace: publishWorkspaceEvent,
     publishWorkflow: publishWorkflowEvent,
     publishNotification: publishNotificationEvent,
+    publishTerminal: publishTerminalEvent,
+    ...(config.maxTerminalSessions === undefined
+      ? {}
+      : { maxTerminalSessions: config.maxTerminalSessions }),
     monitoring: {
       onError: (error) =>
         server.log.warn({ errorName: getErrorName(error) }, 'Metric sampling failed.'),
@@ -190,7 +218,8 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
   }
 
   await server.register(cookie);
-  await server.register(websocket);
+  // Largest legitimate message is a 64 KiB terminal input whose JSON escaping can grow it ~6x.
+  await server.register(websocket, { options: { maxPayload: TERMINAL_SOCKET_MAX_PAYLOAD } });
   server.decorate('bootId', randomUUID());
   server.decorate('realtimeHub', realtimeHub);
   server.decorate('projectsRuntime', projectsRuntime);
@@ -200,6 +229,9 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
     projectsRuntime.monitoring.stop();
     await projectsRuntime.monitoring.whenIdle();
     // Orchestrators first: they cancel their runs through the executions they started.
+    // Terminals hold shells and pseudo-terminals (and the sessions' rows stay `running`, so the
+    // next backend reports them as lost): stop them before the database goes away.
+    await projectsRuntime.terminals.close();
     await projectsRuntime.workspaces.close();
     await projectsRuntime.workflows.close();
     // Stop running processes and flush logs before the database they report to goes away.
@@ -222,6 +254,7 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
   registerAnalyticsRoutes(server);
   registerNotificationRoutes(server);
   registerFileRoutes(server);
+  registerTerminalRoutes(server);
   registerConfigBackupRoutes(server);
   registerProfileRoutes(server);
   await registerSessionRoutes(server);

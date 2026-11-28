@@ -381,6 +381,7 @@ export class PtyTerminalDriver implements TerminalDriver {
         'SHELL_UNAVAILABLE',
         `Shell "${options.executable}" is not available (${found.reason ?? 'executable_not_found'}).`,
         options.executable,
+        found.reason ?? 'executable_not_found',
       );
     }
     this.spawnPromise ??= this.options.spawn ? Promise.resolve(this.options.spawn) : loadPtySpawn();

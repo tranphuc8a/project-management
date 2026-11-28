@@ -16,6 +16,8 @@ export interface ApiFixture {
   projectPath: string;
   outsidePath: string;
   projectId: string;
+  /** Headers (host, origin, session cookie) that make a request or WebSocket upgrade acceptable. */
+  headers: Record<string, string>;
   api(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
@@ -36,13 +38,18 @@ export interface ApiFixture {
 export interface ReopenedApi {
   server: FastifyInstance;
   api: ApiFixture['api'];
+  headers: Record<string, string>;
 }
 
 const terminalStates = ['succeeded', 'failed', 'cancelled', 'timed_out'];
 
 /** A server with a session cookie and one registered project (with a `sub` directory and a symlink out). */
 export async function createApiFixture(
-  options: { maxConcurrentExecutions?: number; metricsIntervalMs?: number } = {},
+  options: {
+    maxConcurrentExecutions?: number;
+    metricsIntervalMs?: number;
+    maxTerminalSessions?: number;
+  } = {},
 ): Promise<ApiFixture> {
   const dataDirectory = await mkdtemp(join(tmpdir(), 'dwp-server-exec-data-'));
   const projectPath = await mkdtemp(join(tmpdir(), 'dwp-server-exec-project-'));
@@ -68,16 +75,17 @@ export async function createApiFixture(
       headers: { host: requestHost, origin: requestOrigin },
     });
     const cookie = String(session.headers['set-cookie']).split(';', 1)[0] ?? '';
+    const headers = { host: requestHost, origin: requestOrigin, cookie };
     const api: ApiFixture['api'] = async (method, url, payload) =>
       await server.inject({
         method,
         url,
-        headers: { host: requestHost, origin: requestOrigin, cookie },
+        headers,
         ...(payload === undefined ? {} : { payload }),
       });
-    return { server, api };
+    return { server, api, headers };
   };
-  const { server, api } = await open();
+  const { server, api, headers } = await open();
 
   const created = await api('POST', '/api/v1/projects', {
     name: 'exec-fixture',
@@ -92,6 +100,7 @@ export async function createApiFixture(
     projectPath,
     outsidePath,
     projectId,
+    headers,
     api,
     async createAction(name, script, extra = {}) {
       const response = await api('POST', `/api/v1/projects/${projectId}/actions`, {
