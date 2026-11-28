@@ -45,6 +45,8 @@ import type {
   WorkspaceRun,
   WorkspaceRunMember,
   WorkspaceRunOperation,
+  WorkspaceRunReason,
+  WorkspaceRunReasonCode,
   WorkspaceRunStatus,
   WorkspaceStatus,
 } from './types';
@@ -99,6 +101,49 @@ function sleep(ms: number): Promise<void> {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+const REASON_TEXT: Record<WorkspaceRunReasonCode, (params: Record<string, string | number>) => string> = {
+  start_cancelled: () => 'The start was cancelled.',
+  dependency_blocked: (p) => `Blocked because a dependency did not start: ${p.names}.`,
+  no_start_action: () => 'No start action is configured.',
+  execution_record_missing: () => 'The execution record disappeared.',
+  process_failed_to_start: () => 'The process failed to start.',
+  process_exit_code: (p) => `The process exited with code ${p.code}.`,
+  process_timed_out: () => 'The process timed out.',
+  cancelled_before_ready: () => 'The execution was cancelled before it became ready.',
+  finish_timeout: (p) => `Did not finish within ${p.ms} ms.`,
+  ready_timeout: (p) => `Did not become ready within ${p.ms} ms.`,
+  not_running: () => 'It was not running.',
+  still_running_after_stop: () => 'It is still running after the stop.',
+  stop_failed: (p) => `Could not stop it: ${p.detail}`,
+};
+
+/** A reason with its English text (kept for old clients and logs) and its stable code. */
+function reasonOf(
+  reasonCode: WorkspaceRunReasonCode,
+  reasonParams?: Record<string, string | number>,
+): WorkspaceRunReason {
+  return {
+    reason: REASON_TEXT[reasonCode](reasonParams ?? {}),
+    reasonCode,
+    ...(reasonParams ? { reasonParams } : {}),
+  };
+}
+
+function exitReason(exitCode: number | null): WorkspaceRunReason {
+  return exitCode === null
+    ? reasonOf('process_failed_to_start')
+    : reasonOf('process_exit_code', { code: exitCode });
+}
+
+/** Sets the reason fields of a member; the code fields exist only while the reason has a code. */
+function applyReason(member: WorkspaceRunMember, reason: Partial<WorkspaceRunReason>): void {
+  member.reason = reason.reason ?? null;
+  if (reason.reasonCode) member.reasonCode = reason.reasonCode;
+  else delete member.reasonCode;
+  if (reason.reasonParams) member.reasonParams = reason.reasonParams;
+  else delete member.reasonParams;
 }
 
 /**
@@ -385,7 +430,7 @@ export class WorkspacesService {
     const upstream = await Promise.all(dependencyOutcomes);
 
     if (run.cancelRequested || upstream.includes('cancelled')) {
-      this.setMember(run, member, 'skipped', { reason: 'The start was cancelled.' });
+      this.setMember(run, member, 'skipped', reasonOf('start_cancelled'));
       return 'cancelled';
     }
 
@@ -397,13 +442,13 @@ export class WorkspacesService {
       const names = blockers.map((id) => this.runMember(run, id).projectName).join(', ');
       this.setMember(run, member, 'blocked', {
         blockedBy: blockers,
-        reason: `Blocked because a dependency did not start: ${names}.`,
+        ...reasonOf('dependency_blocked', { names }),
       });
       return 'blocked';
     }
 
     if (record.actionId === null) {
-      this.setMember(run, member, 'skipped', { reason: 'No start action is configured.' });
+      this.setMember(run, member, 'skipped', reasonOf('no_start_action'));
       return 'skipped';
     }
 
@@ -434,18 +479,18 @@ export class WorkspacesService {
     const result = await this.awaitReady(run, member, execution.id, policy, options);
     if (result === 'ready') return 'ready';
     if (result === 'cancelled') return 'cancelled';
-    this.setMember(run, member, 'failed', { reason: result });
+    this.setMember(run, member, 'failed', result);
     return 'failed';
   }
 
-  /** Resolves `ready`, `cancelled`, or the human reason the dependency never became ready. */
+  /** Resolves `ready`, `cancelled`, or the reason the dependency never became ready. */
   private async awaitReady(
     run: RunInternal,
     member: WorkspaceRunMember,
     executionId: string,
     policy: 'running' | 'succeeded',
     options: StartWorkspaceOptions,
-  ): Promise<'ready' | 'cancelled' | string> {
+  ): Promise<'ready' | 'cancelled' | WorkspaceRunReason> {
     const settleMs = options.settleMs ?? this.deps.settleMs ?? DEFAULT_SETTLE_MS;
     const timeoutMs =
       options.readyTimeoutMs ?? this.deps.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
@@ -456,20 +501,18 @@ export class WorkspacesService {
     for (;;) {
       if (run.cancelRequested) return 'cancelled';
       const record = this.deps.executions.get(executionId);
-      if (!record) return 'The execution record disappeared.';
+      if (!record) return reasonOf('execution_record_missing');
       this.syncMember(run, member, record);
 
       switch (record.state) {
         case 'succeeded':
           return 'ready';
         case 'failed':
-          return record.exitCode === null
-            ? 'The process failed to start.'
-            : `The process exited with code ${record.exitCode}.`;
+          return exitReason(record.exitCode);
         case 'timed_out':
-          return 'The process timed out.';
+          return reasonOf('process_timed_out');
         case 'cancelled':
-          return 'The execution was cancelled before it became ready.';
+          return reasonOf('cancelled_before_ready');
         case 'running':
           if (policy === 'running') {
             runningSince ??= this.now();
@@ -486,8 +529,8 @@ export class WorkspacesService {
           await this.deps.executions.cancel(executionId).catch(() => undefined);
         }
         return policy === 'succeeded' && record.state === 'running'
-          ? `Did not finish within ${timeoutMs} ms.`
-          : `Did not become ready within ${timeoutMs} ms.`;
+          ? reasonOf('finish_timeout', { ms: timeoutMs })
+          : reasonOf('ready_timeout', { ms: timeoutMs });
       }
       await sleep(poll);
     }
@@ -526,21 +569,24 @@ export class WorkspacesService {
     await Promise.all(dependentsSettled);
     const active = record.actionId === null ? undefined : this.activeExecution(record.actionId);
     if (!active) {
-      this.setMember(run, member, 'skipped', { reason: 'It was not running.' });
+      this.setMember(run, member, 'skipped', reasonOf('not_running'));
       return;
     }
     this.setMember(run, member, 'stopping', { executionId: active.id });
     try {
       const result = await this.deps.executions.cancel(active.id);
       if (result.state === 'queued' || result.state === 'starting' || result.state === 'running') {
-        this.setMember(run, member, 'failed', { reason: 'It is still running after the stop.' });
+        this.setMember(run, member, 'failed', reasonOf('still_running_after_stop'));
       } else {
         this.setMember(run, member, 'stopped', {});
       }
     } catch (error) {
-      this.setMember(run, member, 'failed', {
-        reason: `Could not stop it: ${errorMessage(error)}`,
-      });
+      this.setMember(
+        run,
+        member,
+        'failed',
+        reasonOf('stop_failed', { detail: errorMessage(error) }),
+      );
     }
   }
 
@@ -614,12 +660,12 @@ export class WorkspacesService {
     run: RunInternal,
     member: WorkspaceRunMember,
     state: WorkspaceMemberState,
-    patch: { executionId?: string; blockedBy?: string[]; reason?: string },
+    patch: { executionId?: string; blockedBy?: string[] } & Partial<WorkspaceRunReason>,
   ): void {
     member.state = state;
     if (patch.executionId !== undefined) member.executionId = patch.executionId;
     if (patch.blockedBy !== undefined) member.blockedBy = patch.blockedBy;
-    member.reason = patch.reason ?? null;
+    applyReason(member, patch);
     member.updatedAt = this.now();
     this.emit(run);
   }
@@ -635,12 +681,7 @@ export class WorkspacesService {
     const next = this.memberStateOf(record);
     if (next === member.state) return;
     member.state = next;
-    member.reason =
-      next === 'failed'
-        ? record.exitCode === null
-          ? 'The process failed to start.'
-          : `The process exited with code ${record.exitCode}.`
-        : null;
+    applyReason(member, next === 'failed' ? exitReason(record.exitCode) : {});
     member.updatedAt = this.now();
     this.emit(run);
   }

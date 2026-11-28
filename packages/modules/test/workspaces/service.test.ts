@@ -239,6 +239,10 @@ describe('WorkspacesService', { timeout: 30_000 }, () => {
     expect(run.status).toBe('partial');
     expect(ws.state(run, 'db')).toMatchObject({ state: 'failed' });
     expect(ws.state(run, 'db').reason).toContain('code 3');
+    expect(ws.state(run, 'db')).toMatchObject({
+      reasonCode: 'process_exit_code',
+      reasonParams: { code: 3 },
+    });
     expect(ws.state(run, 'api')).toMatchObject({
       state: 'blocked',
       blockedBy: [ws.id('db')],
@@ -250,6 +254,10 @@ describe('WorkspacesService', { timeout: 30_000 }, () => {
       executionId: null,
     });
     expect(ws.state(run, 'api').reason).toContain('db');
+    expect(ws.state(run, 'api')).toMatchObject({
+      reasonCode: 'dependency_blocked',
+      reasonParams: { names: 'db' },
+    });
     // Independent of the failure: carried on, and not rolled back.
     for (const name of ['cache', 'worker', 'lonely']) {
       expect(ws.state(run, name).state).toBe('running');
@@ -326,6 +334,10 @@ describe('WorkspacesService', { timeout: 30_000 }, () => {
     );
     expect(ws.state(run, 'db')).toMatchObject({ state: 'failed' });
     expect(ws.state(run, 'db').reason).toContain('500 ms');
+    expect(ws.state(run, 'db')).toMatchObject({
+      reasonCode: 'finish_timeout',
+      reasonParams: { ms: 500 },
+    });
     expect(ws.state(run, 'api').state).toBe('blocked');
     // The service itself is not rolled back.
     expect(executionOf(run, ws.id('db')).state).toBe('running');
@@ -396,6 +408,7 @@ describe('WorkspacesService', { timeout: 30_000 }, () => {
     expect(ws.state(stop, 'web').state).toBe('stopped');
     expect(ws.state(stop, 'api')).toMatchObject({ state: 'failed' });
     expect(ws.state(stop, 'api').reason).toContain('refused');
+    expect(ws.state(stop, 'api').reasonCode).toBe('stop_failed');
     expect(ws.state(stop, 'db').state).toBe('stopped');
     expect(execution.get(stuck)!.state).toBe('running');
     port.cancel = realCancel;

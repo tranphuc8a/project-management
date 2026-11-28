@@ -411,7 +411,10 @@ describe('workflow API routes', () => {
       expect(nodes.deploy).toMatchObject({
         state: 'skipped',
         reason: 'a dependency did not succeed',
+        reasonCode: 'dependency_not_succeeded',
       });
+      // script stderr is data: it keeps its text and gets no code
+      expect(nodes.build).not.toHaveProperty('errorCode');
       expect(nodes.alert?.state).toBe('succeeded');
       expect(nodes.code?.state).toBe('succeeded');
       expect(nodes.never?.state).toBe('skipped');
@@ -529,7 +532,11 @@ describe('workflow API routes', () => {
       const nodes = nodesById(detail);
       expect(nodes.first?.state).toBe('succeeded');
       expect(nodes.tree?.state).toBe('cancelled');
-      expect(nodes.later).toMatchObject({ state: 'skipped', reason: 'run cancelled' });
+      expect(nodes.later).toMatchObject({
+        state: 'skipped',
+        reason: 'run cancelled',
+        reasonCode: 'run_cancelled',
+      });
       await waitUntil(() => !isAlive(parent) && !isAlive(child), 5000, 'the tree to stop');
 
       // Cancelling a finished run changes nothing.

@@ -177,6 +177,23 @@ export interface WorkflowRunDto {
   endedAt: number | null;
 }
 
+/** Stable codes of `WorkflowNodeRunDto.reasonCode` / `errorCode` (the web app translates them). */
+export const WORKFLOW_NODE_REASON_CODES = [
+  'condition_false',
+  'dependency_not_succeeded',
+  'no_dependency_failed',
+  'run_cancelled',
+  'condition_error',
+] as const;
+export const WORKFLOW_NODE_ERROR_CODES = [
+  'script_failed',
+  'script_timed_out',
+  'script_cancelled',
+  'script_start_failed',
+] as const;
+export type WorkflowNodeReasonCodeDto = (typeof WORKFLOW_NODE_REASON_CODES)[number];
+export type WorkflowNodeErrorCodeDto = (typeof WORKFLOW_NODE_ERROR_CODES)[number];
+
 export interface WorkflowNodeRunDto {
   runId: string;
   nodeId: string;
@@ -187,9 +204,17 @@ export interface WorkflowNodeRunDto {
   executionId: string | null;
   /** Captured stdout of the last attempt (tail, capped at 64 KiB). */
   output: string;
+  /** English text of the engine's own error (script stderr is data and has no code). */
   error: string | null;
-  /** Why a node was skipped. */
+  /** Stable code of `error` when it is one of the engine's own messages; absent otherwise. */
+  errorCode?: WorkflowNodeErrorCodeDto;
+  /** Values of the code's wording (`detail`). */
+  errorParams?: Record<string, string>;
+  /** Why a node was skipped (English text). */
   reason: string | null;
+  /** Stable code of `reason`; absent when the node was not skipped or the text is unknown. */
+  reasonCode?: WorkflowNodeReasonCodeDto;
+  reasonParams?: Record<string, string>;
   startedAt: number | null;
   endedAt: number | null;
 }

@@ -242,6 +242,24 @@ export interface WorkspaceStatusDto {
   activeRunId: string | null;
 }
 
+/** Stable codes of `WorkspaceRunMemberDto.reasonCode`; the web app translates them. */
+export const WORKSPACE_RUN_REASON_CODES = [
+  'start_cancelled',
+  'dependency_blocked',
+  'no_start_action',
+  'execution_record_missing',
+  'process_failed_to_start',
+  'process_exit_code',
+  'process_timed_out',
+  'cancelled_before_ready',
+  'finish_timeout',
+  'ready_timeout',
+  'not_running',
+  'still_running_after_stop',
+  'stop_failed',
+] as const;
+export type WorkspaceRunReasonCodeDto = (typeof WORKSPACE_RUN_REASON_CODES)[number];
+
 export interface WorkspaceRunMemberDto {
   memberId: string;
   projectId: string;
@@ -253,7 +271,12 @@ export interface WorkspaceRunMemberDto {
   executionId: string | null;
   /** Failed members keeping this one from starting (state `blocked`). */
   blockedBy: string[];
+  /** English text of the reason (a fallback); null when the member has none. */
   reason: string | null;
+  /** Stable code of `reason`; absent for a free-form reason (older snapshots, unexpected errors). */
+  reasonCode?: WorkspaceRunReasonCodeDto;
+  /** Values the wording of `reasonCode` needs: `names`, `code`, `ms` or `detail`. */
+  reasonParams?: Record<string, string | number>;
   updatedAt: number;
 }
 

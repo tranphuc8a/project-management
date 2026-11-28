@@ -6,6 +6,7 @@ import type {
   WorkflowRunDetailDto,
   WorkflowRunDto,
 } from '@dwp/contracts';
+import { classifyNodeError, classifyNodeReason } from '@dwp/core';
 import type { NodeOutputView, WorkflowRunDetail } from '@dwp/modules';
 import type { WorkflowNodeRunRecord, WorkflowRecord, WorkflowRunRecord } from '@dwp/storage';
 
@@ -40,7 +41,13 @@ export function toWorkflowRunDto(record: WorkflowRunRecord): WorkflowRunDto {
   };
 }
 
+/**
+ * Texts of the engine are stored as English sentences; the codes are recovered here (so rows
+ * written before the codes existed carry them too) and the sentence stays as the fallback.
+ */
 export function toNodeRunDto(record: WorkflowNodeRunRecord): WorkflowNodeRunDto {
+  const reason = classifyNodeReason(record.reason);
+  const error = classifyNodeError(record.error);
   return {
     runId: record.runId,
     nodeId: record.nodeId,
@@ -50,7 +57,13 @@ export function toNodeRunDto(record: WorkflowNodeRunRecord): WorkflowNodeRunDto 
     executionId: record.executionId,
     output: record.output,
     error: record.error,
+    ...(error
+      ? { errorCode: error.code, ...(error.params ? { errorParams: error.params } : {}) }
+      : {}),
     reason: record.reason,
+    ...(reason
+      ? { reasonCode: reason.code, ...(reason.params ? { reasonParams: reason.params } : {}) }
+      : {}),
     startedAt: record.startedAt,
     endedAt: record.endedAt,
   };

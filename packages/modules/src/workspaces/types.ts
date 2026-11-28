@@ -28,6 +28,28 @@ export type WorkspaceRunOperation = 'start' | 'stop';
  */
 export type WorkspaceRunStatus = 'in_progress' | 'completed' | 'partial' | 'failed' | 'cancelled';
 
+export type WorkspaceRunReasonCode =
+  | 'start_cancelled'
+  | 'dependency_blocked'
+  | 'no_start_action'
+  | 'execution_record_missing'
+  | 'process_failed_to_start'
+  | 'process_exit_code'
+  | 'process_timed_out'
+  | 'cancelled_before_ready'
+  | 'finish_timeout'
+  | 'ready_timeout'
+  | 'not_running'
+  | 'still_running_after_stop'
+  | 'stop_failed';
+
+/** A member reason: the English text plus its stable code (and the values it was built from). */
+export interface WorkspaceRunReason {
+  reason: string;
+  reasonCode?: WorkspaceRunReasonCode;
+  reasonParams?: Record<string, string | number>;
+}
+
 export interface WorkspaceRunMember {
   memberId: string;
   projectId: string;
@@ -40,8 +62,12 @@ export interface WorkspaceRunMember {
   executionId: string | null;
   /** Failed members that keep this one from starting (state `blocked`), transitively. */
   blockedBy: string[];
-  /** Why the member failed, was blocked or skipped; null otherwise. */
+  /** Why the member failed, was blocked or skipped; null otherwise (English, a fallback). */
   reason: string | null;
+  /** Stable code of `reason`, so clients can translate it; absent for free-form reasons. */
+  reasonCode?: WorkspaceRunReasonCode;
+  /** Values the code's wording needs (`names`, `code`, `ms`, `detail`). */
+  reasonParams?: Record<string, string | number>;
   updatedAt: number;
 }
 

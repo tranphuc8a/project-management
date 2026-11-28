@@ -19,6 +19,7 @@ import {
   type WorkflowGraph,
   type WorkflowNode,
 } from './graph';
+import { nodeReasonText } from './reasons';
 
 export type NodeStatus =
   'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'timed_out';
@@ -204,18 +205,18 @@ export class WorkflowEngine {
         if (typeof condition === 'object') {
           return evaluateCondition(parseCondition(condition.expression), lookup)
             ? { run: true }
-            : { run: false, reason: 'condition is false' };
+            : { run: false, reason: nodeReasonText('condition_false') };
         }
         const keyword: NodeConditionKeyword = condition;
         if (keyword === 'always') return { run: true };
         if (keyword === 'success') {
           return preds.every((status) => status === 'succeeded')
             ? { run: true }
-            : { run: false, reason: 'a dependency did not succeed' };
+            : { run: false, reason: nodeReasonText('dependency_not_succeeded') };
         }
         return preds.some((status) => status === 'failed' || status === 'timed_out')
           ? { run: true }
-          : { run: false, reason: 'no dependency failed' };
+          : { run: false, reason: nodeReasonText('no_dependency_failed') };
       };
 
       const settle = () => {
@@ -250,7 +251,7 @@ export class WorkflowEngine {
           for (const state of states.values()) {
             if (state.result.status !== 'pending') continue;
             if (cancelled()) {
-              skip(state, 'run cancelled');
+              skip(state, nodeReasonText('run_cancelled'));
               progressed = true;
               continue;
             }
@@ -264,7 +265,7 @@ export class WorkflowEngine {
             } catch (error) {
               decision = {
                 run: false,
-                reason: `condition could not be evaluated: ${errorText(error)}`,
+                reason: nodeReasonText('condition_error', { detail: errorText(error) }),
               };
             }
             if (!decision.run) {
