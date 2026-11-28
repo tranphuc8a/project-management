@@ -1,3 +1,4 @@
+import { formatDateTime, formatDuration as formatDurationShared } from '../../i18n';
 import type { ExecutionDto, ExecutionStateDto } from '@dwp/contracts';
 
 /** States in which the server may still produce output or change state. */
@@ -86,20 +87,11 @@ export function stateOptionLabel(state: ExecutionStateDto): string {
 }
 
 export function formatDuration(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined) return '—';
-  if (ms < 1000) return `${ms} ms`;
-  const totalSeconds = Math.round(ms / 1000);
-  if (totalSeconds < 60) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  if (minutes < 60) return `${minutes} phút ${seconds} giây`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours} giờ ${minutes % 60} phút`;
+  return formatDurationShared(ms);
 }
 
 export function formatTimestamp(epochMs: number | null | undefined): string {
-  if (epochMs === null || epochMs === undefined) return '—';
-  return new Date(epochMs).toLocaleString('vi-VN', { hour12: false });
+  return formatDateTime(epochMs, { hour12: false });
 }
 
 /** Duration shown for a row: the server value, or elapsed time for a started execution. */

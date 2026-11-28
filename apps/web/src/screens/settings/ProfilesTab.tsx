@@ -19,6 +19,7 @@ import {
   LoadingState,
   useDwpTheme,
 } from '../../design-system';
+import { LANGUAGE_NATIVE_NAMES, setLanguagePreference, useT } from '../../i18n';
 import { formatTimestamp } from '../environments/env-model';
 import {
   describeActivation,
@@ -42,6 +43,7 @@ function ProfileFormModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { t } = useT();
   const [values, setValues] = useState<ProfileFormValues>(
     profile ? formFromProfile(profile) : emptyProfileForm,
   );
@@ -137,6 +139,20 @@ function ProfileFormModal({
             { value: 'comfortable', label: 'Thoáng' },
           ]}
         />
+        <label htmlFor="profile-language" className="dwp-set-label">
+          {t('language.label')}
+        </label>
+        <Select
+          id="profile-language"
+          value={values.language}
+          onChange={(value) => set('language', value)}
+          options={[
+            { value: '', label: t('settings.profile.unset') },
+            { value: 'vi', label: LANGUAGE_NATIVE_NAMES.vi },
+            { value: 'en', label: LANGUAGE_NATIVE_NAMES.en },
+            { value: 'system', label: t('language.system') },
+          ]}
+        />
         <label htmlFor="profile-editor" className="dwp-set-label">
           Editor mặc định
         </label>
@@ -195,6 +211,9 @@ export function ProfilesTab() {
       }
       if (result.applied.includes('density') && result.profile.settings.density) {
         setDensity(result.profile.settings.density);
+      }
+      if (result.applied.includes('language') && result.profile.settings.language) {
+        setLanguagePreference(result.profile.settings.language);
       }
       refresh();
     },

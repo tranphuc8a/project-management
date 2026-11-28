@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../i18n';
 import type {
   GitBranchStatus,
   GitChangeKind,
@@ -736,7 +737,7 @@ export function maskRemoteUrl(url: string | null): string {
 
 export function formatCommitTime(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('vi-VN');
+  return Number.isNaN(date.getTime()) ? value : formatDateTime(date);
 }
 
 export function pluralFiles(count: number): string {

@@ -1,3 +1,4 @@
+import { compareText, formatDateTime } from '../../i18n';
 import type {
   EnvLayerKindDto,
   EnvPreviewDto,
@@ -34,9 +35,7 @@ export function layerLabel(layer: EnvLayerKindDto): string {
 }
 
 export function formatTimestamp(value: number | string | null | undefined): string {
-  if (value === null || value === undefined) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('vi-VN');
+  return formatDateTime(value);
 }
 
 // --- Errors ---------------------------------------------------------------------------------
@@ -167,7 +166,7 @@ export function profileTree(profiles: readonly EnvProfileDto[]): ProfileNode[] {
     const parent = profile.parentId && byId.has(profile.parentId) ? profile.parentId : null;
     children.set(parent, [...(children.get(parent) ?? []), profile]);
   }
-  const byName = (a: EnvProfileDto, b: EnvProfileDto) => a.name.localeCompare(b.name, 'vi');
+  const byName = (a: EnvProfileDto, b: EnvProfileDto) => compareText(a.name, b.name);
   const result: ProfileNode[] = [];
   const seen = new Set<string>();
   const visit = (profile: EnvProfileDto, depth: number) => {

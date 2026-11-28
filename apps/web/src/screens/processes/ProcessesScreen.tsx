@@ -1,3 +1,4 @@
+import { formatTime } from '../../i18n';
 import { useCallback, useMemo, useState } from 'react';
 import { BorderOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Radio, Switch, Typography, type TableColumnsType } from 'antd';
@@ -290,9 +291,7 @@ export function ProcessesScreen({ initialPid }: { initialPid?: number | undefine
   const columns = processColumns(rowProps);
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: processKeys.all });
-  const updatedAt = data.dataUpdatedAt
-    ? new Date(data.dataUpdatedAt).toLocaleTimeString('vi-VN', { hour12: false })
-    : null;
+  const updatedAt = data.dataUpdatedAt ? formatTime(data.dataUpdatedAt, { hour12: false }) : null;
 
   return (
     <div className="dwp-projects-screen">

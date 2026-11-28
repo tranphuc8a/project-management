@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../i18n';
 import { useMemo, useState } from 'react';
 import {
   BranchesOutlined,
@@ -204,7 +205,7 @@ function TagList({ tags }: { tags: string[] }) {
 }
 
 function formatUpdated(timestamp: number): string {
-  return new Date(timestamp).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+  return formatDateTime(timestamp, { dateStyle: 'short', timeStyle: 'short' });
 }
 
 /** Grid card: richer with density (small: identity only; large and huge add description/meta). */

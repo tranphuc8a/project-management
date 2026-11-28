@@ -1,3 +1,4 @@
+import { formatDate } from '../../i18n';
 import type {
   CloneJobDto,
   CloneRepoRequest,
@@ -623,7 +624,7 @@ export const tagKindLabel = (tag: Pick<GitTag, 'annotated'>): string =>
 export function formatTagTime(value: string | null): string {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('vi-VN');
+  return Number.isNaN(date.getTime()) ? value : formatDate(date);
 }
 
 // --- Clone jobs on the list screen -------------------------------------------------------------

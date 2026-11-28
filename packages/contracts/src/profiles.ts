@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 export const AppProfileThemeSchema = z.enum(['light', 'dark', 'system']);
 export const AppProfileDensitySchema = z.enum(['comfortable', 'compact']);
+/** Interface language: Vietnamese, English, or follow the system language. */
+export const AppProfileLanguageSchema = z.enum(['vi', 'en', 'system']);
 
 /**
  * What an application profile stores. `defaultEditorId` and `terminal.shell` name tools: when
@@ -14,7 +16,7 @@ export const AppProfileSettingsSchema = z
   .object({
     theme: AppProfileThemeSchema.optional(),
     density: AppProfileDensitySchema.optional(),
-    language: z.string().min(2).max(35).optional(),
+    language: AppProfileLanguageSchema.optional(),
     defaultWorkspaceId: z.string().min(1).max(200).nullable().optional(),
     defaultEditorId: z.string().min(1).max(200).nullable().optional(),
     terminal: z

@@ -88,10 +88,21 @@ describe('profiles', () => {
         name: 'x',
         theme: '',
         density: 'compact',
+        language: '',
         defaultEditorId: '',
         shell: ' ',
       }),
     ).toEqual({ density: 'compact' });
+  });
+
+  it('carries the interface language of a profile', () => {
+    const values = { ...formFromProfile(profile), language: 'en' as const };
+    expect(settingsFromForm(values, profile.settings).language).toBe('en');
+    expect(settingsFromForm({ ...values, language: '' }, { language: 'en' })).not.toHaveProperty(
+      'language',
+    );
+    expect(summarizeProfile({ language: 'en' })).toEqual(['Ngôn ngữ: English']);
+    expect(summarizeProfile({ language: 'system' })).toEqual(['Ngôn ngữ: Theo hệ thống']);
   });
 
   it('summarises a profile in words', () => {

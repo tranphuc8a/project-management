@@ -10,7 +10,7 @@ import type {
   ValidationReportDto,
 } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
-import { translate } from '../../i18n';
+import { formatFileSize, LANGUAGE_NATIVE_NAMES, translate } from '../../i18n';
 import { describeEditorReason } from '../files/files-model';
 
 // Pure logic of the Settings screens (docs/18): tabs, application profiles, external editors and
@@ -123,6 +123,8 @@ export type ProfileFormValues = {
   name: string;
   theme: '' | 'light' | 'dark' | 'system';
   density: '' | 'comfortable' | 'compact';
+  /** Interface language the profile sets ('' = leave the current one). */
+  language: '' | 'vi' | 'en' | 'system';
   defaultEditorId: string;
   shell: string;
 };
@@ -131,6 +133,7 @@ export const emptyProfileForm: ProfileFormValues = {
   name: '',
   theme: '',
   density: '',
+  language: '',
   defaultEditorId: '',
   shell: '',
 };
@@ -141,6 +144,7 @@ export function formFromProfile(profile: AppProfileDto): ProfileFormValues {
     name: profile.name,
     theme: settings.theme ?? '',
     density: settings.density ?? '',
+    language: settings.language ?? '',
     defaultEditorId: settings.defaultEditorId ?? '',
     shell: settings.terminal?.shell ?? '',
   };
@@ -166,6 +170,8 @@ export function settingsFromForm(
   else delete next.theme;
   if (values.density) next.density = values.density;
   else delete next.density;
+  if (values.language) next.language = values.language;
+  else delete next.language;
   if (values.defaultEditorId.trim()) next.defaultEditorId = values.defaultEditorId.trim();
   else delete next.defaultEditorId;
   const shell = values.shell.trim();
@@ -177,6 +183,11 @@ export function settingsFromForm(
   return next;
 }
 
+/** A language by its own name; "system" is a word, so it follows the interface language. */
+function languageText(language: 'vi' | 'en' | 'system'): string {
+  return language === 'system' ? translate('language.system') : LANGUAGE_NATIVE_NAMES[language];
+}
+
 const themeLabels = { light: 'sáng', dark: 'tối', system: 'theo hệ thống' } as const;
 const densityLabels = { comfortable: 'thoáng', compact: 'gọn' } as const;
 
@@ -185,6 +196,8 @@ export function summarizeProfile(settings: AppProfileSettingsDto): string[] {
   const parts: string[] = [];
   if (settings.theme) parts.push(`Giao diện ${themeLabels[settings.theme]}`);
   if (settings.density) parts.push(`Mật độ ${densityLabels[settings.density]}`);
+  if (settings.language)
+    parts.push(`${translate('language.label')}: ${languageText(settings.language)}`);
   if (settings.defaultEditorId) parts.push(`Editor mặc định: ${settings.defaultEditorId}`);
   if (settings.terminal?.shell) parts.push(`Shell: ${settings.terminal.shell}`);
   if (settings.defaultWorkspaceId) parts.push(`Workspace mặc định: ${settings.defaultWorkspaceId}`);
@@ -319,12 +332,7 @@ export function exportFileName(secrets: 'none' | 'plaintext', now: Date = new Da
     : `dwp-config-${stamp}.json`;
 }
 
-export function formatBytes(bytes: number | null | undefined): string {
-  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return '—';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round((bytes / 1024) * 10) / 10} KiB`;
-  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MiB`;
-}
+export const formatBytes = formatFileSize;
 
 export type SnapshotParse = { ok: true; snapshot: unknown } | { ok: false; error: string };
 

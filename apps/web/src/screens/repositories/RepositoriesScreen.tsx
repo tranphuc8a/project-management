@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../i18n';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CloudDownloadOutlined,
@@ -58,7 +59,7 @@ type ItemHandlers = {
 };
 
 function formatUpdated(timestamp: number): string {
-  return new Date(timestamp).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+  return formatDateTime(timestamp, { dateStyle: 'short', timeStyle: 'short' });
 }
 
 /** Git / not a git folder / missing folder, never by colour alone. */

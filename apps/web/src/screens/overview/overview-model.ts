@@ -1,3 +1,7 @@
+import {
+  formatPercent as formatPercentShared,
+  formatUptime as formatUptimeShared,
+} from '../../i18n';
 import type {
   AlertDto,
   DashboardSummaryDto,
@@ -51,21 +55,11 @@ export const metricStatusLabels: Record<MetricStatus, string> = {
 };
 
 export function formatPercent(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  return `${Math.round(value * 10) / 10}%`;
+  return formatPercentShared(value);
 }
 
 export function formatUptime(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
-    return '—';
-  }
-  const total = Math.floor(seconds);
-  const days = Math.floor(total / 86_400);
-  const hours = Math.floor((total % 86_400) / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  if (days > 0) return `${days} ngày ${hours} giờ`;
-  if (hours > 0) return `${hours} giờ ${minutes} phút`;
-  return `${minutes} phút`;
+  return formatUptimeShared(seconds);
 }
 
 // --- Sparkline ------------------------------------------------------------------------------

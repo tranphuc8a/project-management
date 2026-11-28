@@ -1,3 +1,4 @@
+import { compareText, formatFileSize } from '../../i18n';
 import type {
   ExternalEditorInfoDto,
   FileBackupDto,
@@ -60,12 +61,7 @@ export function validateNewFilePath(path: string): string | null {
   return null;
 }
 
-export function formatSize(bytes: number | null | undefined): string {
-  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return '—';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round((bytes / 1024) * 10) / 10} KiB`;
-  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MiB`;
-}
+export const formatSize = formatFileSize;
 
 // --- Directory entries ----------------------------------------------------------------------
 
@@ -112,7 +108,7 @@ export function entryAccess(entry: FileEntryDto): EntryAccess {
 export function sortEntries(entries: readonly FileEntryDto[]): FileEntryDto[] {
   const rank = (entry: FileEntryDto) => (entry.kind === 'directory' ? 0 : 1);
   return [...entries].sort(
-    (left, right) => rank(left) - rank(right) || left.name.localeCompare(right.name, 'vi'),
+    (left, right) => rank(left) - rank(right) || compareText(left.name, right.name),
   );
 }
 
