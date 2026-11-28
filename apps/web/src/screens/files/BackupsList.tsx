@@ -3,6 +3,7 @@ import { Button, Popconfirm, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FileBackupDto, FileWriteResultDto } from '@dwp/contracts';
 import { fileKeys, listFileBackups, restoreFileBackup } from '../../api/files';
+import { useT } from '../../i18n';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
 import { formatTimestamp } from '../environments/env-model';
 import {
@@ -30,6 +31,7 @@ export function BackupsList({
   dirty: boolean;
   onRestored: (result: FileWriteResultDto) => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const backups = useQuery({
     queryKey: fileKeys.backups(projectId, path),
@@ -51,38 +53,32 @@ export function BackupsList({
   return (
     <section className="dwp-files-backups" aria-labelledby="files-backups-heading">
       <Typography.Title level={3} id="files-backups-heading" className="dwp-exec-heading">
-        <HistoryOutlined aria-hidden="true" /> Bản sao phục hồi
+        <HistoryOutlined aria-hidden="true" /> {t('files.backups.title')}
       </Typography.Title>
       {failure ? (
         <InlineError
-          title={
-            conflicted
-              ? 'File đã đổi trên đĩa nên chưa khôi phục'
-              : describeFileError(failure).title
-          }
+          title={conflicted ? t('files.backups.conflictTitle') : describeFileError(failure).title}
           description={
-            conflicted
-              ? 'Tải lại file để thấy bản mới nhất rồi khôi phục lại.'
-              : describeFileError(failure).description
+            conflicted ? t('files.backups.conflictDesc') : describeFileError(failure).description
           }
         />
       ) : null}
       {backups.isPending ? (
-        <LoadingState label="Đang tải bản sao" />
+        <LoadingState label={t('files.backups.loading')} />
       ) : backups.isError ? (
         <ErrorState
-          title="Không tải được bản sao phục hồi"
+          title={t('files.backups.loadError')}
           description={describeFileError(backups.error).description}
           onRetry={() => void backups.refetch()}
         />
       ) : backups.data.backups.length === 0 ? (
         <EmptyState
           compact
-          title="Chưa có bản sao nào"
-          description="Mỗi lần ghi đè file, portal giữ lại bản cũ ở đây."
+          title={t('files.backups.empty')}
+          description={t('files.backups.emptyHint')}
         />
       ) : (
-        <ul className="dwp-exec-list" aria-label="Bản sao phục hồi">
+        <ul className="dwp-exec-list" aria-label={t('files.backups.title')}>
           {backups.data.backups.map((backup) => (
             <li key={backup.id} className="dwp-exec-row">
               <div className="dwp-exec-row-main">
@@ -92,23 +88,25 @@ export function BackupsList({
                 </span>
               </div>
               <Popconfirm
-                title={`Khôi phục bản sao lúc ${formatTimestamp(backup.createdAt)}?`}
+                title={t('files.backups.confirmTitle', { time: formatTimestamp(backup.createdAt) })}
                 description={
                   <span className="dwp-ws-confirm">
-                    Nội dung hiện tại trên đĩa sẽ được sao lưu rồi bị thay bằng bản này.
-                    {dirty ? ' Thay đổi chưa lưu trong trình sửa sẽ mất.' : ''}
+                    {t('files.backups.confirmBody')}
+                    {dirty ? t('files.backups.confirmDirty') : ''}
                   </span>
                 }
-                okText="Khôi phục"
-                cancelText="Hủy"
+                okText={t('files.backups.restore')}
+                cancelText={t('files.btn.cancel')}
                 onConfirm={() => restore.mutate(backup)}
               >
                 <Button
                   size="small"
                   loading={restore.isPending && restore.variables?.id === backup.id}
-                  aria-label={`Khôi phục bản sao lúc ${formatTimestamp(backup.createdAt)}`}
+                  aria-label={t('files.backups.restoreAria', {
+                    time: formatTimestamp(backup.createdAt),
+                  })}
                 >
-                  Khôi phục
+                  {t('files.backups.restore')}
                 </Button>
               </Popconfirm>
             </li>

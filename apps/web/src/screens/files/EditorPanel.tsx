@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ExternalEditorInfoDto, FileReadDto, FileWriteResultDto } from '@dwp/contracts';
 import { fileKeys, readFile, writeFile } from '../../api/files';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { formatTimestamp } from '../environments/env-model';
 import { BackupsList } from './BackupsList';
 import { ConflictDialog } from './ConflictDialog';
@@ -58,6 +59,7 @@ export function EditorPanel({
   editorsLoading,
   onDirtyChange,
 }: Props) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLPreElement>(null);
@@ -113,9 +115,9 @@ export function EditorPanel({
       setSaved(
         result.changed
           ? result.backup
-            ? 'Đã lưu. Bản cũ được sao lưu ở mục Bản sao phục hồi.'
-            : 'Đã lưu.'
-          : 'Nội dung không đổi nên không ghi gì và không tạo bản sao.',
+            ? t('files.editor.savedBackup')
+            : t('files.editor.saved')
+          : t('files.editor.unchanged'),
       );
       void queryClient.invalidateQueries({ queryKey: fileKeys.backups(projectId, path) });
       void queryClient.invalidateQueries({ queryKey: ['files', 'listing', projectId] });
@@ -151,11 +153,11 @@ export function EditorPanel({
   };
 
   const onRestored = () => {
-    setSaved('Đã khôi phục bản sao. Bản trước đó cũng được sao lưu.');
+    setSaved(t('files.editor.restored'));
     void adoptDisk();
   };
 
-  if (!isNew && read.isPending) return <LoadingState label={`Đang mở ${path}`} />;
+  if (!isNew && read.isPending) return <LoadingState label={t('files.editor.opening', { path })} />;
   if (!isNew && read.isError) {
     const failure = describeFileError(read.error);
     return (
@@ -194,13 +196,16 @@ export function EditorPanel({
       <div className="dwp-files-editor-head">
         <Typography.Title level={2} id="files-editor-heading" className="dwp-exec-heading">
           {path}
-          {isNew ? ' (file mới)' : ''}
+          {isNew ? t('files.editor.newSuffix') : ''}
         </Typography.Title>
         <span className="dwp-files-editor-meta">
           {isNew
-            ? 'Chưa có trên đĩa'
-            : `${formatSize(baseline.size)} · sửa lúc ${formatTimestamp(baseline.mtimeMs)}`}{' '}
-          · {lines} dòng
+            ? t('files.editor.notOnDisk')
+            : t('files.editor.sizeAndTime', {
+                size: formatSize(baseline.size),
+                time: formatTimestamp(baseline.mtimeMs),
+              })}{' '}
+          · {t('files.editor.lines', { n: lines })}
         </span>
       </div>
 
@@ -209,12 +214,12 @@ export function EditorPanel({
           type="info"
           showIcon
           icon={<LockOutlined aria-hidden="true" />}
-          title=".git chỉ đọc"
-          description="Portal không ghi vào .git. Bạn có thể xem nội dung nhưng không lưu được."
+          title={t('files.editor.gitTitle')}
+          description={t('files.editor.gitDesc')}
         />
       ) : null}
 
-      <div className="dwp-files-toolbar" role="group" aria-label="Thao tác với file">
+      <div className="dwp-files-toolbar" role="group" aria-label={t('files.editor.toolbarAria')}>
         <Button
           type="primary"
           icon={<SaveOutlined aria-hidden="true" />}
@@ -223,17 +228,13 @@ export function EditorPanel({
           onClick={trySave}
           aria-keyshortcuts="Control+S"
         >
-          Lưu
+          {t('files.editor.save')}
         </Button>
         <Popconfirm
-          title="Bỏ thay đổi chưa lưu?"
-          description={
-            <span className="dwp-ws-confirm">
-              Nội dung quay về bản đang lưu trên đĩa lúc mở file.
-            </span>
-          }
-          okText="Bỏ thay đổi"
-          cancelText="Giữ lại"
+          title={t('files.editor.discardTitle')}
+          description={<span className="dwp-ws-confirm">{t('files.editor.discardBody')}</span>}
+          okText={t('files.editor.discardOk')}
+          cancelText={t('files.editor.discardCancel')}
           disabled={!dirty}
           onConfirm={() => {
             setDraft(baseline.content);
@@ -241,28 +242,26 @@ export function EditorPanel({
           }}
         >
           <Button icon={<UndoOutlined aria-hidden="true" />} disabled={!dirty}>
-            Hoàn tác thay đổi
+            {t('files.editor.undo')}
           </Button>
         </Popconfirm>
         {!isNew ? (
           <Popconfirm
-            title="Tải lại từ đĩa?"
+            title={t('files.editor.reloadTitle')}
             description={
               <span className="dwp-ws-confirm">
-                {dirty
-                  ? 'Thay đổi chưa lưu trong trình sửa sẽ mất.'
-                  : 'Đọc lại nội dung hiện có trên đĩa.'}
+                {dirty ? t('files.editor.reloadDirty') : t('files.editor.reloadClean')}
               </span>
             }
-            okText="Tải lại"
-            cancelText="Hủy"
+            okText={t('files.editor.reloadOk')}
+            cancelText={t('files.btn.cancel')}
             onConfirm={reloadFromDisk}
           >
-            <Button loading={read.isFetching && !read.isPending}>Tải lại từ đĩa</Button>
+            <Button loading={read.isFetching && !read.isPending}>{t('files.editor.reload')}</Button>
           </Popconfirm>
         ) : null}
         <span className="dwp-files-state" role="status">
-          {dirty ? 'Có thay đổi chưa lưu' : (saved ?? '')}
+          {dirty ? t('files.editor.dirty') : (saved ?? '')}
         </span>
       </div>
 
@@ -288,7 +287,7 @@ export function EditorPanel({
           wrap="off"
           spellCheck={false}
           autoCapitalize="off"
-          aria-label={`Nội dung ${path}`}
+          aria-label={t('files.editor.contentAria', { path })}
           aria-readonly={readOnly}
           onChange={(event) => {
             setDraft(event.target.value);
@@ -317,8 +316,8 @@ export function EditorPanel({
       ) : (
         <EmptyState
           compact
-          title="File mới"
-          description="Lưu để tạo file. Nếu đã có file cùng đường dẫn, portal sẽ báo xung đột và không ghi đè."
+          title={t('files.editor.newTitle')}
+          description={t('files.editor.newDesc')}
         />
       )}
 

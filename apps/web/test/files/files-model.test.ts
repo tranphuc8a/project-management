@@ -178,10 +178,10 @@ describe('describeFileError', () => {
     ).toContain('hết hạn');
   });
 
-  it('falls back to the server message', () => {
+  it('falls back to the labelled server message', () => {
     expect(describeFileError(new Error('boom'))).toMatchObject({
       kind: 'other',
-      description: 'boom',
+      description: 'Nội dung từ máy chủ: boom',
     });
     expect(describeFileError(new ApiClientError(404, 'NOT_FOUND', 'x')).kind).toBe('not-found');
   });

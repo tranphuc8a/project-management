@@ -3,6 +3,7 @@ import { Alert, Button, Select } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import type { ExternalEditorInfoDto } from '@dwp/contracts';
 import { openInEditor } from '../../api/files';
+import { useT } from '../../i18n';
 import { describeFileError, editorStatusText, pickEditor } from './files-model';
 
 /**
@@ -22,6 +23,7 @@ export function EditorOpenControl({
   editors: readonly ExternalEditorInfoDto[];
   loading: boolean;
 }) {
+  const { t } = useT();
   const [chosen, setChosen] = useState<string | null>(null);
   const editorId = pickEditor(editors, chosen);
   const open = useMutation({
@@ -35,32 +37,32 @@ export function EditorOpenControl({
   const nameOf = (id: string) => editors.find((editor) => editor.id === id)?.name ?? id;
 
   return (
-    <div className="dwp-files-editors" role="group" aria-label="Mở trong editor ngoài">
+    <div className="dwp-files-editors" role="group" aria-label={t('files.open.groupAria')}>
       <div className="dwp-files-search-row">
         <Select
           className="dwp-files-editor-select"
           value={editorId}
           loading={loading}
-          placeholder={editors.length === 0 ? 'Chưa cấu hình editor' : 'Không có editor sẵn sàng'}
-          aria-label="Editor ngoài"
+          placeholder={
+            editors.length === 0 ? t('files.open.noneConfigured') : t('files.open.noneReady')
+          }
+          aria-label={t('files.open.selectAria')}
           onChange={setChosen}
           options={editors.map((editor) => ({
             value: editor.id,
             disabled: !editor.available,
-            label: `${editor.name}${editor.available ? '' : ' (không khả dụng)'}`,
+            label: `${editor.name}${editor.available ? '' : t('files.editor.unavailableSuffix')}`,
           }))}
         />
         <Button disabled={editorId === null} loading={open.isPending} onClick={() => open.mutate()}>
-          Mở trong editor
+          {t('files.open.button')}
         </Button>
       </div>
       {editors.length === 0 && !loading ? (
-        <span className="dwp-files-hint">
-          Chưa có editor ngoài nào. Thêm ở Settings, mục Editor ngoài.
-        </span>
+        <span className="dwp-files-hint">{t('files.open.noneHint')}</span>
       ) : null}
       {editors.length > 0 ? (
-        <ul className="dwp-files-editor-status" aria-label="Trạng thái editor ngoài">
+        <ul className="dwp-files-editor-status" aria-label={t('files.open.statusAria')}>
           {editors.map((editor) => (
             <li key={editor.id} data-editor-available={editor.available ? 'true' : 'false'}>
               <strong>{editor.name}</strong>: {editorStatusText(editor)}
@@ -73,7 +75,11 @@ export function EditorOpenControl({
           type="success"
           showIcon
           role="status"
-          title={`Đã yêu cầu ${nameOf(open.data.editorId)} mở ${path}${line ? ` tại dòng ${line}` : ''}.`}
+          title={
+            line
+              ? t('files.open.requestedLine', { editor: nameOf(open.data.editorId), path, line })
+              : t('files.open.requested', { editor: nameOf(open.data.editorId), path })
+          }
         />
       ) : null}
       {open.isError ? (

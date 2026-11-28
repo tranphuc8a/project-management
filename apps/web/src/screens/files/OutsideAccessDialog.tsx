@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, Input, Modal, Select, Typography } from 'antd'
 import { useMutation } from '@tanstack/react-query';
 import type { ExternalEditorInfoDto } from '@dwp/contracts';
 import { openInEditor, requestOutsideAccess } from '../../api/files';
+import { useT } from '../../i18n';
 import { describeFileError, editorStatusText, pickEditor } from './files-model';
 
 /**
@@ -19,6 +20,7 @@ export function OutsideAccessDialog({
   editors: readonly ExternalEditorInfoDto[];
   onClose: () => void;
 }) {
+  const { t } = useT();
   const [path, setPath] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -45,12 +47,12 @@ export function OutsideAccessDialog({
   return (
     <Modal
       open
-      title="Mở file ngoài project"
+      title={t('files.outside.title')}
       onCancel={onClose}
       mask={{ closable: false }}
       footer={
         <>
-          <Button onClick={onClose}>Đóng</Button>
+          <Button onClick={onClose}>{t('files.outside.close')}</Button>
           <Button
             type="primary"
             danger
@@ -58,24 +60,24 @@ export function OutsideAccessDialog({
             loading={open.isPending}
             onClick={() => open.mutate()}
           >
-            Cấp quyền một lần và mở
+            {t('files.outside.grant')}
           </Button>
         </>
       }
     >
       <Typography.Paragraph>
-        File này nằm ngoài các thư mục project nên portal chỉ mở nó trong editor ngoài, một lần.
-        Quyền chỉ áp dụng cho đúng file bạn nhập, hết hạn sau khoảng 1 phút và{' '}
-        <strong>không</strong> thêm thư mục nào vào quyền truy cập thường trực của project.
+        {t('files.outside.intro1')}
+        <strong>{t('files.outside.not')}</strong>
+        {t('files.outside.intro2')}
       </Typography.Paragraph>
       <label htmlFor="outside-path" className="dwp-files-newfile-label">
-        Đường dẫn tuyệt đối của file
+        {t('files.outside.pathLabel')}
       </label>
       <Input
         id="outside-path"
         value={path}
         onChange={(event) => setPath(event.target.value)}
-        placeholder="/home/ban/ghi-chu.txt"
+        placeholder={t('files.outside.pathPlaceholder')}
         status={trimmed !== '' && !absolute ? 'error' : ''}
         aria-describedby="outside-path-hint"
       />
@@ -84,16 +86,16 @@ export function OutsideAccessDialog({
         id="outside-path-hint"
         className="dwp-files-hint"
       >
-        Phải là đường dẫn tuyệt đối tới một file có sẵn.
+        {t('files.outside.pathHint')}
       </Typography.Text>
       <label htmlFor="outside-editor" className="dwp-files-newfile-label">
-        Editor
+        {t('files.outside.editorLabel')}
       </label>
       <Select
         id="outside-editor"
         className="dwp-files-editor-select"
         value={editorId}
-        placeholder="Không có editor sẵn sàng"
+        placeholder={t('files.open.noneReady')}
         onChange={setChosen}
         style={{ width: '100%' }}
         options={editors.map((editor) => ({
@@ -107,8 +109,9 @@ export function OutsideAccessDialog({
         checked={confirmed}
         onChange={(event) => setConfirmed(event.target.checked)}
       >
-        Tôi xác nhận cho phép mở đúng file {trimmed ? <code>{trimmed}</code> : 'này'} một lần, ngoài
-        phạm vi project.
+        {t('files.outside.ack1')}
+        {trimmed ? <code>{trimmed}</code> : t('files.outside.ackThis')}
+        {t('files.outside.ack2')}
       </Checkbox>
       {open.isSuccess ? (
         <Alert
@@ -116,8 +119,11 @@ export function OutsideAccessDialog({
           type="success"
           showIcon
           role="status"
-          title={`Đã yêu cầu ${editorName} mở ${open.data.grant.path}.`}
-          description="Quyền một lần đã được dùng; muốn mở lại phải xác nhận lại."
+          title={t('files.open.requested', {
+            editor: editorName ?? '',
+            path: open.data.grant.path,
+          })}
+          description={t('files.outside.doneDesc')}
         />
       ) : null}
       {failure ? (

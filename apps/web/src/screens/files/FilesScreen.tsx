@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fileKeys, listEditors } from '../../api/files';
 import { listProjects, projectKeys } from '../../api/projects';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
+import { describeError, useT } from '../../i18n';
 import { DirectoryPanel } from './DirectoryPanel';
 import { EditorPanel } from './EditorPanel';
 import { OutsideAccessDialog } from './OutsideAccessDialog';
@@ -40,6 +41,7 @@ type OpenFile = { path: string; line: number | null; isNew: boolean };
 
 /** `/files`: pick a project, browse/search it and edit text files. */
 export function FilesScreen({ initialProjectId }: { initialProjectId?: string | undefined }) {
+  const { t } = useT();
   const projects = useQuery({
     queryKey: projectKeys.list({ includeArchived: false }),
     queryFn: () => listProjects({ includeArchived: false }),
@@ -109,12 +111,12 @@ export function FilesScreen({ initialProjectId }: { initialProjectId?: string | 
 
   const changeDirectory = (path: string) => guarded(() => setDirectory(path));
 
-  if (projects.isPending) return <LoadingState label="Đang tải danh sách project" />;
+  if (projects.isPending) return <LoadingState label={t('files.screen.loadingProjects')} />;
   if (projects.isError) {
     return (
       <ErrorState
-        title="Không tải được danh sách project"
-        description={projects.error.message}
+        title={t('files.screen.loadProjectsError')}
+        description={describeError(projects.error).description}
         onRetry={() => void projects.refetch()}
       />
     );
@@ -122,8 +124,8 @@ export function FilesScreen({ initialProjectId }: { initialProjectId?: string | 
   if (items.length === 0) {
     return (
       <EmptyState
-        title="Chưa có project nào"
-        description="Thêm một project trước để duyệt và sửa file của nó."
+        title={t('files.screen.noProjects')}
+        description={t('files.screen.noProjectsHint')}
       />
     );
   }
@@ -132,12 +134,12 @@ export function FilesScreen({ initialProjectId }: { initialProjectId?: string | 
     <div className="dwp-projects-screen">
       <div className="dwp-projects-toolbar">
         <label htmlFor="files-project-select" className="dwp-files-toolbar-label">
-          Project
+          {t('files.screen.projectLabel')}
         </label>
         <Select
           id="files-project-select"
           className="dwp-files-project-select"
-          placeholder="Chọn project"
+          placeholder={t('files.screen.projectPlaceholder')}
           showSearch={{ optionFilterProp: 'label' }}
           value={project?.id ?? null}
           options={items.map((item) => ({ value: item.id, label: item.name }))}
@@ -149,12 +151,15 @@ export function FilesScreen({ initialProjectId }: { initialProjectId?: string | 
           disabled={project === null}
           onClick={() => setOutsideOpen(true)}
         >
-          Mở file ngoài project…
+          {t('files.screen.outside')}
         </Button>
       </div>
 
       {project === null ? (
-        <EmptyState title="Chọn một project" description="Chọn project ở trên để duyệt file." />
+        <EmptyState
+          title={t('files.screen.pickProject')}
+          description={t('files.screen.pickProjectHint')}
+        />
       ) : (
         <div className="dwp-files-layout">
           <DirectoryPanel
@@ -180,8 +185,8 @@ export function FilesScreen({ initialProjectId }: { initialProjectId?: string | 
             />
           ) : (
             <EmptyState
-              title="Chưa mở file nào"
-              description="Chọn một file ở bên trái hoặc tìm theo tên/nội dung để xem và sửa."
+              title={t('files.screen.noFile')}
+              description={t('files.screen.noFileHint')}
             />
           )}
         </div>
@@ -189,9 +194,9 @@ export function FilesScreen({ initialProjectId }: { initialProjectId?: string | 
 
       <Modal
         open={pending !== null}
-        title="Bỏ thay đổi chưa lưu?"
-        okText="Bỏ thay đổi và tiếp tục"
-        cancelText="Quay lại sửa"
+        title={t('files.screen.guardTitle')}
+        okText={t('files.screen.guardOk')}
+        cancelText={t('files.screen.guardCancel')}
         okButtonProps={{ danger: true }}
         mask={{ closable: false }}
         onCancel={() => {
@@ -205,7 +210,7 @@ export function FilesScreen({ initialProjectId }: { initialProjectId?: string | 
           action?.proceed();
         }}
       >
-        File đang mở có thay đổi chưa lưu. Chuyển sang mục khác sẽ làm mất các thay đổi đó.
+        {t('files.screen.guardBody')}
       </Modal>
 
       {outsideOpen && project ? (

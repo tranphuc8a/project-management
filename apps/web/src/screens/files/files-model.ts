@@ -1,4 +1,11 @@
-import { compareText, formatFileSize } from '../../i18n';
+import {
+  compareText,
+  describeError,
+  formatFileSize,
+  hasMessageKey,
+  translate,
+  translateDynamic,
+} from '../../i18n';
 import type {
   ExternalEditorInfoDto,
   FileBackupDto,
@@ -50,14 +57,14 @@ export function isGitPath(path: string): boolean {
  */
 export function validateNewFilePath(path: string): string | null {
   const value = path.trim();
-  if (value === '') return 'Nhập đường dẫn file mới, tính từ gốc project.';
+  if (value === '') return translate('files.path.empty');
   if (value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\')) {
-    return 'Dùng đường dẫn tương đối trong project, không dùng đường dẫn tuyệt đối.';
+    return translate('files.path.absolute');
   }
-  if (value.split(/[\\/]/).includes('..')) return 'Đường dẫn không được chứa “..”.';
-  if (value.endsWith('/')) return 'Đường dẫn phải kết thúc bằng tên file.';
-  if (isGitPath(value)) return 'Không tạo file trong .git (chỉ đọc).';
-  if (value.length > 4096) return 'Đường dẫn quá dài.';
+  if (value.split(/[\\/]/).includes('..')) return translate('files.path.dotdot');
+  if (value.endsWith('/')) return translate('files.path.trailingSlash');
+  if (isGitPath(value)) return translate('files.path.git');
+  if (value.length > 4096) return translate('files.path.tooLong');
   return null;
 }
 
@@ -81,7 +88,7 @@ export function entryAccess(entry: FileEntryDto): EntryAccess {
         openable: true,
         kind: 'directory',
         reason: null,
-        note: entry.name === '.git' ? 'chỉ đọc' : null,
+        note: entry.name === '.git' ? translate('files.entry.readOnly') : null,
       };
     case 'file':
       return { openable: true, kind: 'file', reason: null, note: null };
@@ -90,15 +97,15 @@ export function entryAccess(entry: FileEntryDto): EntryAccess {
         openable: false,
         kind: 'symlink',
         reason: entry.linkEscapes
-          ? 'Symlink trỏ ra ngoài project nên bị chặn.'
-          : 'Portal không đi theo symlink; mở file đích bằng đường dẫn thật của nó.',
+          ? translate('files.entry.symlinkEscapes')
+          : translate('files.entry.symlinkNoFollow'),
         note: null,
       };
     default:
       return {
         openable: false,
         kind: 'other',
-        reason: 'Không phải file thường (thiết bị, socket…) nên không mở được.',
+        reason: translate('files.entry.other'),
         note: null,
       };
   }
@@ -134,128 +141,60 @@ export type FileFailureKind =
 
 export type FileFailure = { kind: FileFailureKind; title: string; description: string };
 
-export const EDITOR_REASON_TEXT: Record<string, string> = {
-  not_configured: 'Editor chưa được cấu hình.',
-  disabled: 'Editor đang bị tắt.',
-  invalid_definition: 'Định nghĩa editor không hợp lệ.',
-  executable_not_found: 'Không tìm thấy chương trình của editor trên máy.',
-  executable_not_runnable: 'Chương trình của editor không chạy được.',
-  spawn_failed: 'Không khởi chạy được editor.',
-  not_a_file: 'Đường dẫn chương trình của editor không phải file.',
-};
-
+/** Wording of an editor "unavailable" reason; an unknown reason is shown as received. */
 export function describeEditorReason(reason: string | null | undefined): string {
-  if (!reason) return 'Không rõ lý do.';
-  return EDITOR_REASON_TEXT[reason] ?? reason;
+  if (!reason) return translate('files.editorReason.unknown');
+  const key = `files.editorReason.${reason}`;
+  return hasMessageKey(key) ? translateDynamic(key) : reason;
 }
 
-const OUTSIDE_REASON_TEXT: Record<string, string> = {
-  missing: 'chưa cấp quyền cho file này',
-  invalid: 'quyền không khớp file này',
-  expired: 'quyền đã hết hạn (chỉ hiệu lực khoảng 1 phút)',
-  used: 'quyền đã được dùng (chỉ dùng được một lần)',
+function describeOutsideReason(reason: string): string {
+  const key = `files.outsideReason.${reason}`;
+  return hasMessageKey(key) ? translateDynamic(key) : reason;
+}
+
+const FAILURE_KIND_BY_CODE: Record<string, FileFailureKind> = {
+  FILE_BINARY: 'binary',
+  FILE_TOO_LARGE: 'too-large',
+  PAYLOAD_TOO_LARGE: 'payload',
+  INVALID_PATH: 'blocked',
+  PATH_NOT_ALLOWED: 'blocked',
+  PROTECTED_PATH: 'blocked',
+  NOT_A_REGULAR_FILE: 'blocked',
+  FILE_NOT_FOUND: 'not-found',
+  BACKUP_NOT_FOUND: 'not-found',
+  NOT_A_DIRECTORY: 'not-directory',
+  FILE_CONFLICT: 'conflict',
+  EDITOR_UNAVAILABLE: 'editor-unavailable',
+  OUTSIDE_ACCESS_DENIED: 'outside-denied',
 };
 
 /** Maps an API error of any files route to wording the user can act on. */
 export function describeFileError(error: unknown): FileFailure {
-  const message = error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
-  const details = error instanceof ApiClientError ? error.details : undefined;
-  switch (errorDomainCode(error)) {
-    case 'FILE_BINARY':
+  const code = errorDomainCode(error);
+  const view = describeError(error, {
+    scope: 'files',
+    fallbackTitle: 'files.error.generic',
+    byStatus: {
+      404: { title: 'files.error.notFound.title', description: 'files.error.notFound.desc' },
+    },
+    params: (details) => {
+      const reason = typeof details.reason === 'string' ? details.reason : null;
       return {
-        kind: 'binary',
-        title: 'File nhị phân hoặc không phải UTF-8',
-        description:
-          'Portal chỉ xem và sửa file văn bản UTF-8. Mở file này bằng editor ngoài nếu cần.',
+        reasonText: describeEditorReason(reason),
+        lead: reason
+          ? translate('files.outsideLead', { reason: describeOutsideReason(reason) })
+          : '',
       };
-    case 'FILE_TOO_LARGE':
-      return {
-        kind: 'too-large',
-        title: 'File quá lớn để mở trong portal',
-        description: 'Giới hạn là 2 MiB. Mở file bằng editor ngoài.',
-      };
-    case 'PAYLOAD_TOO_LARGE':
-      return {
-        kind: 'payload',
-        title: 'Nội dung quá lớn để lưu',
-        description: 'Nội dung vượt giới hạn 2 MiB của portal; chưa ghi gì.',
-      };
-    case 'INVALID_PATH':
-      return {
-        kind: 'blocked',
-        title: 'Đường dẫn không hợp lệ',
-        description:
-          'Đường dẫn phải tương đối trong project: không tuyệt đối, không chứa “..”, không có ký tự lạ.',
-      };
-    case 'PATH_NOT_ALLOWED':
-      return {
-        kind: 'blocked',
-        title: 'Đường dẫn bị chặn',
-        description:
-          'Đường dẫn nằm ngoài project, đi qua symlink thoát project hoặc là dữ liệu được bảo vệ của portal.',
-      };
-    case 'PROTECTED_PATH':
-      return {
-        kind: 'blocked',
-        title: 'Đường dẫn được bảo vệ',
-        description: 'Thư mục .git chỉ đọc, và dữ liệu nội bộ của portal không được sửa qua đây.',
-      };
-    case 'NOT_A_REGULAR_FILE':
-      return {
-        kind: 'blocked',
-        title: 'Không phải file thường',
-        description: 'Thiết bị, socket và loại đặc biệt khác không mở được.',
-      };
-    case 'FILE_NOT_FOUND':
-      return {
-        kind: 'not-found',
-        title: 'Không tìm thấy file hoặc thư mục',
-        description: 'Nó đã bị xóa hoặc đổi tên. Làm mới danh sách thư mục.',
-      };
-    case 'BACKUP_NOT_FOUND':
-      return {
-        kind: 'not-found',
-        title: 'Bản sao phục hồi không còn',
-        description: 'Bản sao này đã bị dọn. Làm mới danh sách bản sao.',
-      };
-    case 'NOT_A_DIRECTORY':
-      return {
-        kind: 'not-directory',
-        title: 'Đây không phải thư mục',
-        description: 'Mục này là file; mở nó trong trình sửa.',
-      };
-    case 'FILE_CONFLICT':
-      return {
-        kind: 'conflict',
-        title: 'File đã đổi trên đĩa',
-        description: 'Chưa ghi gì. Xem bản trên đĩa rồi quyết định tải lại hoặc ghi đè.',
-      };
-    case 'EDITOR_UNAVAILABLE': {
-      const reason = typeof details?.reason === 'string' ? details.reason : null;
-      return {
-        kind: 'editor-unavailable',
-        title: 'Editor này không khả dụng',
-        description: `${describeEditorReason(reason)} Portal không tự chuyển sang editor khác; chọn editor khác hoặc sửa cấu hình editor.`,
-      };
-    }
-    case 'OUTSIDE_ACCESS_DENIED': {
-      const reason = typeof details?.reason === 'string' ? details.reason : null;
-      return {
-        kind: 'outside-denied',
-        title: 'Không được phép mở file ngoài project',
-        description: `${reason ? `Lý do: ${OUTSIDE_REASON_TEXT[reason] ?? reason}. ` : ''}Hãy xác nhận và cấp quyền lại cho đúng file đó.`,
-      };
-    }
-    default:
-      if (error instanceof ApiClientError && error.status === 404) {
-        return {
-          kind: 'not-found',
-          title: 'Không tìm thấy',
-          description: 'Project hoặc đường dẫn không còn tồn tại.',
-        };
-      }
-      return { kind: 'other', title: 'Thao tác với file thất bại', description: message };
-  }
+    },
+  });
+  const known = code !== undefined ? FAILURE_KIND_BY_CODE[code] : undefined;
+  const notFound = error instanceof ApiClientError && error.status === 404;
+  return {
+    kind: known ?? (notFound ? 'not-found' : 'other'),
+    title: view.title,
+    description: view.description,
+  };
 }
 
 // --- Etag conflicts -------------------------------------------------------------------------
@@ -291,26 +230,10 @@ export function conflictKind(conflict: ConflictInfo, baseEtag: string | null): C
 }
 
 export function describeConflict(kind: ConflictKind): { title: string; description: string } {
-  switch (kind) {
-    case 'deleted':
-      return {
-        title: 'File đã bị xóa trên đĩa',
-        description:
-          'File không còn nữa kể từ khi bạn mở. Chưa ghi gì. Bạn có thể tạo lại file với nội dung của mình hoặc bỏ thay đổi.',
-      };
-    case 'exists':
-      return {
-        title: 'File đã tồn tại',
-        description:
-          'Đã có file ở đường dẫn này (do người khác hoặc công cụ khác tạo). Chưa ghi gì. Xem bản có sẵn rồi quyết định.',
-      };
-    default:
-      return {
-        title: 'File đã đổi trên đĩa',
-        description:
-          'Có người hoặc công cụ khác đã sửa file kể từ khi bạn mở. Chưa ghi gì. Xem bản trên đĩa rồi quyết định.',
-      };
-  }
+  return {
+    title: translateDynamic(`files.conflict.${kind}.title`),
+    description: translateDynamic(`files.conflict.${kind}.desc`),
+  };
 }
 
 /**
@@ -393,17 +316,22 @@ export function lineRange(text: string, line: number): { start: number; end: num
 // --- Search ---------------------------------------------------------------------------------
 
 export function describeSearch(result: FileSearchResultDto, maxResults: number): string {
-  const found = `${result.matches.length} kết quả, đã quét ${result.scannedFiles} file`;
+  const found = translate('files.search.found', {
+    n: result.matches.length,
+    scanned: result.scannedFiles,
+  });
   if (!result.truncated) return `${found}.`;
   return result.truncatedReason === 'timeout'
-    ? `${found}. Tìm kiếm dừng vì hết thời gian nên có thể còn kết quả khác; thu hẹp thư mục hoặc từ khóa.`
-    : `${found}. Chỉ hiện tối đa ${maxResults} kết quả đầu; thu hẹp từ khóa để thấy phần còn lại.`;
+    ? `${found}. ${translate('files.search.timeout')}`
+    : `${found}. ${translate('files.search.capped', { max: maxResults })}`;
 }
 
 // --- Backups --------------------------------------------------------------------------------
 
 export function describeBackupReason(reason: FileBackupDto['reason']): string {
-  return reason === 'restore' ? 'Trước khi khôi phục' : 'Trước khi ghi đè';
+  return translate(
+    reason === 'restore' ? 'files.backup.reason.restore' : 'files.backup.reason.overwrite',
+  );
 }
 
 // --- Editors --------------------------------------------------------------------------------
@@ -427,6 +355,8 @@ export function pickEditor(
 
 export function editorStatusText(editor: ExternalEditorInfoDto): string {
   return editor.available
-    ? 'Sẵn sàng'
-    : `Không khả dụng: ${describeEditorReason(editor.unavailableReason)}`;
+    ? translate('files.editorStatus.ready')
+    : translate('files.editorStatus.unavailable', {
+        reason: describeEditorReason(editor.unavailableReason),
+      });
 }
