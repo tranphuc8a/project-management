@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftOutlined, DeleteOutlined } from '@ant-design/icons';
+import {
+  ArrowLeftOutlined,
+  BranchesOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  EditOutlined,
+} from '@ant-design/icons';
 import { Alert, App as AntdApp, Button, Descriptions, Modal, Radio, Tag, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ExecutionDto } from '@dwp/contracts';
-import {
-  deleteProjectRecord,
-  getProject,
-  listActions,
-  listModules,
-  projectKeys,
-} from '../../api/projects';
+import { deleteProjectRecord, getProject, listActions, projectKeys } from '../../api/projects';
 import { ApiClientError } from '../../api/client';
 import { executionKeys, executionLogUrl, type ActionDto } from '../../api/executions';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
@@ -28,6 +28,9 @@ import {
 } from './executions';
 import { executionChoices, resolveSelectedId, type ExecutionChoice } from './project-executions';
 import { ExecutionStatus } from './ExecutionStatus';
+import { DuplicateProjectModal } from './DuplicateProjectModal';
+import { ProjectEditDrawer } from './ProjectEditDrawer';
+import { ProjectModulesPanel } from './ProjectModulesPanel';
 import './projects.css';
 
 function ExecutionPanel({
@@ -191,10 +194,19 @@ function ActionsAndExecution({
   );
 }
 
-export function ProjectDetailScreen({ projectId }: { projectId: string }) {
+export function ProjectDetailScreen({
+  projectId,
+  startEditing = false,
+}: {
+  projectId: string;
+  /** Opens the edit panel on arrival (`/projects/:id?edit=1`, from the list menu). */
+  startEditing?: boolean;
+}) {
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(startEditing);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
   // Owned here so the delete confirmation can see a running execution.
   const controls = useProjectExecution(projectId);
   const active = useProjectActiveExecutions(projectId);
@@ -204,11 +216,6 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
   const project = useQuery({
     queryKey: projectKeys.detail(projectId),
     queryFn: () => getProject(projectId),
-  });
-  const modules = useQuery({
-    queryKey: projectKeys.modules(projectId),
-    queryFn: () => listModules(projectId),
-    enabled: project.isSuccess,
   });
   const actions = useQuery({
     queryKey: projectKeys.actions(projectId),
@@ -265,6 +272,18 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
         {back}
         <span className="dwp-projects-toolbar-spacer" />
         <Button
+          icon={<BranchesOutlined aria-hidden="true" />}
+          onClick={() => navigateTo(`/repositories?project=${encodeURIComponent(data.id)}`)}
+        >
+          Mở repository
+        </Button>
+        <Button icon={<EditOutlined aria-hidden="true" />} onClick={() => setEditOpen(true)}>
+          Chỉnh sửa
+        </Button>
+        <Button icon={<CopyOutlined aria-hidden="true" />} onClick={() => setDuplicateOpen(true)}>
+          Nhân bản record
+        </Button>
+        <Button
           danger
           icon={<DeleteOutlined aria-hidden="true" />}
           onClick={() => setConfirmOpen(true)}
@@ -281,6 +300,8 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
           size="small"
           column={{ xs: 1, md: 2 }}
           items={[
+            { key: 'description', label: 'Mô tả', children: data.description || '—' },
+            { key: 'type', label: 'Loại project', children: data.projectType ?? '—' },
             { key: 'path', label: 'Đường dẫn', children: <code>{data.path}</code> },
             {
               key: 'cwd',
@@ -299,32 +320,7 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
         />
       </section>
 
-      <section className="dwp-project-panel" aria-labelledby="modules-heading">
-        <Typography.Title level={3} id="modules-heading" className="dwp-project-section-title">
-          Modules ({modules.data?.length ?? 0})
-        </Typography.Title>
-        {modules.isPending ? (
-          <LoadingState label="Đang tải modules" />
-        ) : modules.isError ? (
-          <InlineError
-            title="Không tải được modules"
-            description={modules.error.message}
-            onRetry={() => void modules.refetch()}
-          />
-        ) : modules.data.length === 0 ? (
-          <Typography.Text type="secondary">Project này chưa có module.</Typography.Text>
-        ) : (
-          <ul className="dwp-project-action-list">
-            {modules.data.map((module) => (
-              <li key={module.id} className="dwp-project-action-item">
-                <span>
-                  <strong>{module.name}</strong> <Tag>{module.kind}</Tag> <code>{module.path}</code>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <ProjectModulesPanel project={data} />
 
       {actions.isPending ? (
         <LoadingState label="Đang tải actions" />
@@ -343,6 +339,11 @@ export function ProjectDetailScreen({ projectId }: { projectId: string }) {
           active={active}
         />
       )}
+
+      <ProjectEditDrawer project={data} open={editOpen} onClose={() => setEditOpen(false)} />
+      {duplicateOpen ? (
+        <DuplicateProjectModal project={data} onClose={() => setDuplicateOpen(false)} />
+      ) : null}
 
       <Modal
         open={confirmOpen}

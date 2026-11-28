@@ -260,11 +260,14 @@ test.describe('executions list (mocked API)', () => {
       ),
     );
     await installMock(page, api);
-    await page.goto('/executions');
-    await expect(historyRows(page)).toHaveCount(20);
+    // 25 runs with 10 per page: 10, 10 and 5 (the shared list frame offers 10/25/50/100).
+    await page.goto('/executions?pageSize=10');
+    await expect(historyRows(page)).toHaveCount(10);
     await expect(page.getByRole('button', { name: /Mở execution Job 25 / })).toBeVisible();
     const pager = page.getByRole('navigation', { name: 'Phân trang lịch sử' });
     await expect(pager.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
+    await pager.getByRole('button', { name: 'Trang sau' }).click();
+    await expect(historyRows(page)).toHaveCount(10);
     await pager.getByRole('button', { name: 'Trang sau' }).click();
     await expect(historyRows(page)).toHaveCount(5);
     await expect(page.getByRole('button', { name: /Mở execution Job 1 / })).toBeVisible();
@@ -273,7 +276,12 @@ test.describe('executions list (mocked API)', () => {
       true,
     );
     await pager.getByRole('button', { name: 'Trang trước' }).click();
-    await expect(historyRows(page)).toHaveCount(20);
+    await expect(historyRows(page)).toHaveCount(10);
+
+    // The page size is selectable and goes back to the first page.
+    await pager.getByRole('combobox', { name: 'Số dòng mỗi trang' }).click();
+    await page.getByTitle('25 / trang').click();
+    await expect(historyRows(page)).toHaveCount(25);
   });
 
   test('empty states: nothing yet, and a filter without matches', async ({ page }) => {

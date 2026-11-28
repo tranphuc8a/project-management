@@ -22,12 +22,17 @@ type Props = {
   cancelling?: boolean;
 };
 
-/** One execution in the queue or history list; wraps instead of overflowing on narrow screens. */
-export function ExecutionRow({ execution, projectName, onCancel, cancelling = false }: Props) {
+/** Content of one execution row; the caller supplies the `<li>` (queue or shared list frame). */
+export function ExecutionRowContent({
+  execution,
+  projectName,
+  onCancel,
+  cancelling = false,
+}: Props) {
   const active = isActiveState(execution.state);
   const when = execution.startedAt ?? execution.queuedAt;
   return (
-    <li className="dwp-exec-row">
+    <>
       <div className="dwp-exec-row-main">
         <Button
           type="link"
@@ -68,6 +73,15 @@ export function ExecutionRow({ execution, projectName, onCancel, cancelling = fa
           </StopExecutionButton>
         ) : null}
       </div>
+    </>
+  );
+}
+
+/** One execution in the queue list; wraps instead of overflowing on narrow screens. */
+export function ExecutionRow(props: Props) {
+  return (
+    <li className="dwp-exec-row">
+      <ExecutionRowContent {...props} />
     </li>
   );
 }

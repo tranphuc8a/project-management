@@ -5,7 +5,9 @@ import type {
   ProjectDto,
   ProjectImportDto,
   ProjectListItemDto,
+  ProjectDuplicateDto,
   ProjectModuleDto,
+  UpdateProjectRequest,
 } from '@dwp/contracts';
 import { apiRequest } from './client';
 import type { ActionDto } from './executions';
@@ -88,3 +90,78 @@ export const deleteProjectRecord = (id: string) =>
     method: 'DELETE',
     body: JSON.stringify({ confirm: true }),
   });
+
+/** PATCH /projects/:id: only the fields present are changed. */
+export const updateProject = (id: string, patch: ProjectPatch) =>
+  unwrap(
+    apiRequest<ApiDataResponse<ProjectDto>>(`/projects/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  );
+
+export type ProjectPatch = Pick<
+  UpdateProjectRequest,
+  | 'name'
+  | 'description'
+  | 'projectType'
+  | 'language'
+  | 'framework'
+  | 'workingDirectory'
+  | 'defaultPort'
+  | 'tags'
+>;
+
+export type ModuleInput = {
+  name: string;
+  /** Existing directory inside the project (relative to the project root). */
+  path: string;
+  kind: string;
+  defaultPort?: number | null;
+};
+
+export const createModule = (projectId: string, input: ModuleInput) =>
+  unwrap(
+    apiRequest<ApiDataResponse<ProjectModuleDto>>(
+      `/projects/${encodeURIComponent(projectId)}/modules`,
+      post(input),
+    ),
+  );
+
+export const updateModule = (projectId: string, moduleId: string, patch: Partial<ModuleInput>) =>
+  unwrap(
+    apiRequest<ApiDataResponse<ProjectModuleDto>>(
+      `/projects/${encodeURIComponent(projectId)}/modules/${encodeURIComponent(moduleId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    ),
+  );
+
+/** Removes the module record only; its directory and files are never touched. */
+export const deleteModule = (projectId: string, moduleId: string) =>
+  apiRequest<void>(
+    `/projects/${encodeURIComponent(projectId)}/modules/${encodeURIComponent(moduleId)}`,
+    { method: 'DELETE' },
+  );
+
+// --- Configuration duplicate -------------------------------------------------------------------
+// Only called when `useFeature('projects.duplicate')` is true (see ./features.ts). Cloning a remote
+// repository goes through `startClone` in ./repos.ts.
+
+export type DuplicateProjectInput = {
+  name: string;
+  /** Existing directory, different from the source project's. */
+  path: string;
+  includeModules: boolean;
+  includeActions: boolean;
+  includeTags: boolean;
+  includeEnvProfileLink: boolean;
+};
+
+/** POST /projects/:id/duplicate: copies the configuration record, never files. */
+export const duplicateProject = (id: string, input: DuplicateProjectInput) =>
+  unwrap(
+    apiRequest<ApiDataResponse<ProjectDuplicateDto>>(
+      `/projects/${encodeURIComponent(id)}/duplicate`,
+      post(input),
+    ),
+  );

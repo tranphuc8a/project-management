@@ -228,6 +228,17 @@ function toDetail(execution: MockExecution) {
   return pick(execution, ['output', 'outputTruncated']);
 }
 
+export type MockModule = {
+  id: string;
+  projectId: string;
+  name: string;
+  path: string;
+  kind: string;
+  defaultPort: number | null;
+  createdAt: number;
+  updatedAt: number;
+};
+
 export class MockApi {
   readonly requests: Array<{ method: string; path: string; search: string; body: unknown }> = [];
   projects: MockProject[];
@@ -247,6 +258,32 @@ export class MockApi {
   private readonly groups = new Map<string, string>();
   /** State of an execution created by `POST /executions/:id/rerun`. */
   rerunState: ExecutionState = 'queued';
+  /** Capabilities `GET /health` announces (`projects.duplicate`, `repos.clone`...). */
+  features: string[] = [];
+  /** `skipped[]` that `POST /projects/:id/duplicate` reports. */
+  duplicateSkipped: Array<{ kind: 'project' | 'module' | 'action'; name: string; reason: string }> =
+    [];
+  /** Makes `POST /repos/clone` fail up front (INVALID_URL, TARGET_EXISTS...). */
+  cloneStartError: { status: number; code: string; message: string } | null = null;
+  /** The clone job: running for two polls, then done (or failed with `cloneFailure`). */
+  cloneJob: {
+    id: string;
+    polls: number;
+    request: {
+      url: string;
+      parentDir: string;
+      directoryName?: string;
+      asProject?: { name?: string };
+    };
+    cancelled: boolean;
+  } | null = null;
+  cloneFailure: { code: string; message: string } | null = null;
+  /** Clone worked but registering the project failed. */
+  cloneProjectError: string | null = null;
+  /** Makes the next `PATCH /projects/:id` fail like the server would (e.g. PATH_NOT_ALLOWED). */
+  patchError: { status: number; code: string; message: string } | null = null;
+  /** Per-project modules (list-view specs); a project starts with one `web-module`. */
+  moduleStore = new Map<string, MockModule[]>();
   detection: unknown = null;
   detectError: { status: number; code: string; message: string } | null = null;
   cancelFails = false;
@@ -260,6 +297,89 @@ export class MockApi {
 
   constructor(projects: MockProject[]) {
     this.projects = projects;
+  }
+
+  cloneJobDto() {
+    const job = this.cloneJob as NonNullable<MockApi['cloneJob']>;
+    const name = job.request.directoryName ?? 'cloned';
+    const targetPath = `${job.request.parentDir}/${name}`;
+    const base = {
+      id: job.id,
+      url: job.request.url,
+      targetPath,
+      branch: null,
+      depth: null,
+      startedAt: 1,
+      repo: null,
+      project: null,
+      projectError: null,
+    };
+    if (job.cancelled) {
+      return {
+        ...base,
+        state: 'cancelled',
+        progress: { phase: null, percent: null, message: null },
+        finishedAt: 2,
+        error: { code: 'CANCELLED', message: 'Clone đã bị hủy.' },
+      };
+    }
+    if (job.polls < 2) {
+      return {
+        ...base,
+        state: 'running',
+        progress: { phase: 'Receiving objects', percent: 40 * (job.polls + 1), message: null },
+        finishedAt: null,
+        error: null,
+      };
+    }
+    if (this.cloneFailure) {
+      return {
+        ...base,
+        state: 'failed',
+        progress: { phase: null, percent: null, message: null },
+        finishedAt: 2,
+        error: this.cloneFailure,
+      };
+    }
+    let project: { id: string; name: string } | null = null;
+    if (job.request.asProject && !this.cloneProjectError) {
+      const existing = this.projects.find((p) => p.id === 'p-cloned');
+      const created =
+        existing ??
+        mockProject({ id: 'p-cloned', name: job.request.asProject.name ?? name, path: targetPath });
+      if (!existing) this.projects.push(created);
+      project = { id: created.id, name: created.name };
+    }
+    return {
+      ...base,
+      state: 'succeeded',
+      progress: { phase: 'Receiving objects', percent: 100, message: null },
+      finishedAt: 2,
+      error: null,
+      repo: null,
+      project,
+      projectError: job.request.asProject ? this.cloneProjectError : null,
+    };
+  }
+
+  modulesOf(projectId: string): MockModule[] {
+    let modules = this.moduleStore.get(projectId);
+    if (!modules) {
+      modules = [
+        {
+          id: 'm1',
+          projectId,
+          name: 'web-module',
+          path: 'apps/web',
+          kind: 'service',
+          defaultPort: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ];
+      this.moduleStore.set(projectId, modules);
+    }
+    return modules;
   }
 
   calls(method: string, pathPattern: RegExp) {
@@ -347,6 +467,11 @@ export class MockApi {
       if (flag[2] === 'archive') project.archived = value;
       return json(200, { data: project });
     }
+
+    // The realtime client creates the local session before opening its socket.
+    if (method === 'POST' && path === '/session') return json(200, { data: { ok: true } });
+    // The shell's bottom panel probes the terminals list; an empty list keeps the console quiet.
+    if (method === 'GET' && path === '/terminals') return json(200, { data: { sessions: [] } });
 
     // --- Notifications (US7): the shell bell asks for the unread count on every page, so the base
     // mock answers it; specs that care about notifications use `MonitoringFilesBackupApi`.
@@ -539,6 +664,122 @@ export class MockApi {
       }
     }
 
+    if (method === 'GET' && path === '/health') {
+      return json(200, { data: { status: 'ok', bootId: 'mock', features: this.features } });
+    }
+
+    // --- Project metadata and modules (list-view specs) ------------------------------------
+    const projectPatch = path.match(/^\/projects\/([^/]+)$/);
+    if (method === 'PATCH' && projectPatch) {
+      const project = this.projects.find((p) => p.id === projectPatch[1]);
+      if (!project) return error(404, 'NOT_FOUND', 'The project was not found.');
+      if (this.patchError) {
+        const failure = this.patchError;
+        this.patchError = null;
+        return error(failure.status, failure.code, failure.message);
+      }
+      const patch = body as Partial<MockProject>;
+      if (patch.workingDirectory !== undefined) {
+        const cwd = patch.workingDirectory;
+        if (cwd.startsWith('..') || (cwd.startsWith('/') && !cwd.startsWith(project.path))) {
+          return error(403, 'PATH_NOT_ALLOWED', 'The selected project path is not allowed.');
+        }
+      }
+      Object.assign(project, patch, { updatedAt: project.updatedAt + 1000 });
+      return json(200, { data: project });
+    }
+    const moduleCollection = path.match(/^\/projects\/([^/]+)\/modules(?:\/([^/]+))?$/);
+    if (moduleCollection && (method === 'POST' || method === 'PATCH' || method === 'DELETE')) {
+      const project = this.projects.find((p) => p.id === moduleCollection[1]);
+      if (!project) return error(404, 'NOT_FOUND', 'The project was not found.');
+      const modules = this.modulesOf(project.id);
+      const input = (body ?? {}) as Partial<MockModule>;
+      if (input.path !== undefined && input.path.startsWith('..')) {
+        return error(
+          403,
+          'PATH_NOT_ALLOWED',
+          'Module path must be an existing directory inside the project.',
+        );
+      }
+      if (method === 'POST') {
+        this.counter += 1;
+        const created: MockModule = {
+          id: `m-new-${this.counter}`,
+          projectId: project.id,
+          name: input.name ?? '',
+          path: input.path ?? '',
+          kind: input.kind ?? '',
+          defaultPort: input.defaultPort ?? null,
+          createdAt: 2,
+          updatedAt: 2,
+        };
+        modules.push(created);
+        return json(201, { data: created });
+      }
+      const existing = modules.find((m) => m.id === moduleCollection[2]);
+      if (!existing) return error(404, 'NOT_FOUND', 'The project was not found.');
+      if (method === 'DELETE') {
+        this.moduleStore.set(
+          project.id,
+          modules.filter((m) => m.id !== existing.id),
+        );
+        return route.fulfill({ status: 204 });
+      }
+      Object.assign(existing, input);
+      return json(200, { data: existing });
+    }
+    const duplicate = path.match(/^\/projects\/([^/]+)\/duplicate$/);
+    if (method === 'POST' && duplicate && this.features.includes('projects.duplicate')) {
+      const source = this.projects.find((p) => p.id === duplicate[1]);
+      if (!source) return error(404, 'NOT_FOUND', 'The project was not found.');
+      const input = body as { name: string; path: string; includeModules: boolean };
+      if (input.path === source.path) {
+        return error(422, 'VALIDATION_FAILED', 'The copy needs a different directory.');
+      }
+      if (this.projects.some((p) => p.path === input.path)) {
+        return error(409, 'CONFLICT', 'A project is already registered for this path.');
+      }
+      this.counter += 1;
+      const copy = mockProject({
+        ...structuredClone(source),
+        id: `p-copy-${this.counter}`,
+        name: input.name,
+        path: input.path,
+        workingDirectory: input.path,
+      });
+      this.projects.push(copy);
+      return json(201, {
+        data: { project: copy, modules: [], actions: [], skipped: this.duplicateSkipped },
+      });
+    }
+
+    // --- Clone jobs (always 202 + job; polled until it settles) ---------------------------------
+    if (method === 'POST' && path === '/repos/clone' && this.features.includes('repos.clone')) {
+      const input = body as {
+        url: string;
+        parentDir: string;
+        directoryName?: string;
+        asProject?: { name?: string };
+      };
+      if (this.cloneStartError) {
+        const failure = this.cloneStartError;
+        return error(failure.status, failure.code, failure.message);
+      }
+      this.cloneJob = {
+        id: 'clone-1',
+        polls: 0,
+        request: input,
+        cancelled: false,
+      };
+      return json(202, { data: this.cloneJobDto() });
+    }
+    const cloneMatch = path.match(/^\/repos\/clone\/([^/]+)(\/cancel)?$/);
+    if (cloneMatch && this.cloneJob && cloneMatch[1] === this.cloneJob.id) {
+      if (cloneMatch[2] === '/cancel' && method === 'POST') this.cloneJob.cancelled = true;
+      else this.cloneJob.polls += 1;
+      return json(200, { data: this.cloneJobDto() });
+    }
+
     if (method === 'POST' && path === '/projects/detect') {
       if (this.detectError) {
         return error(this.detectError.status, this.detectError.code, this.detectError.message);
@@ -574,20 +815,7 @@ export class MockApi {
         return route.fulfill({ status: 204 });
       }
       if (detail[2] === '/modules') {
-        return json(200, {
-          data: [
-            {
-              id: 'm1',
-              projectId: project.id,
-              name: 'web-module',
-              path: 'apps/web',
-              kind: 'service',
-              defaultPort: null,
-              createdAt: 1,
-              updatedAt: 1,
-            },
-          ],
-        });
+        return json(200, { data: this.modulesOf(project.id) });
       }
       if (detail[2] === '/actions') {
         return json(200, { data: project.actions.map((a) => this.actionDto(project, a)) });

@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Select, Typography } from 'antd';
+import { Button, Select, Typography, type TableColumnsType } from 'antd';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ExecutionDto, ExecutionStateDto } from '@dwp/contracts';
 import {
@@ -11,13 +11,29 @@ import {
 } from '../../api/executions';
 import { listProjects, projectKeys } from '../../api/projects';
 import { useRealtimeStatus, useRealtimeTopic } from '../../api/useRealtime';
-import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
-import { ALL_STATES, stateOptionLabel } from './execution-state';
-import { ExecutionRow } from './ExecutionRow';
+import {
+  EmptyState,
+  ErrorState,
+  InlineError,
+  ListPagination,
+  ListToolbar,
+  ListView,
+  LoadingState,
+  useListView,
+} from '../../design-system';
+import {
+  ALL_STATES,
+  describeCommand,
+  displayDuration,
+  formatTimestamp,
+  stateOptionLabel,
+} from './execution-state';
+import { ExecutionRow, ExecutionRowContent, executionPath } from './ExecutionRow';
+import { ExecutionStatus } from '../projects/ExecutionStatus';
+import { navigateTo } from '../../shell/navigation';
 import './executions.css';
 import '../projects/projects.css';
 
-export const HISTORY_PAGE_SIZE = 20;
 const POLL_DISCONNECTED_MS = 3000;
 const POLL_CONNECTED_MS = 15_000;
 
@@ -90,13 +106,84 @@ function QueuePanel({
   );
 }
 
+function historyColumns(projectName: (id: string) => string): TableColumnsType<ExecutionDto> {
+  return [
+    {
+      title: 'Action',
+      key: 'action',
+      render: (_value, execution) => {
+        const when = execution.startedAt ?? execution.queuedAt;
+        return (
+          <div className="dwp-exec-row-main">
+            <Button
+              type="link"
+              className="dwp-exec-link"
+              onClick={() => navigateTo(executionPath(execution.id))}
+              aria-label={`Mở execution ${execution.actionName} lúc ${formatTimestamp(when)}`}
+            >
+              {execution.actionName}
+            </Button>
+            <Typography.Text
+              type="secondary"
+              className="dwp-project-path"
+              title={describeCommand(execution.command)}
+            >
+              {describeCommand(execution.command)}
+            </Typography.Text>
+          </div>
+        );
+      },
+    },
+    {
+      title: 'Project',
+      key: 'project',
+      width: 140,
+      render: (_value, execution) => projectName(execution.projectId),
+    },
+    {
+      title: 'Trạng thái',
+      key: 'state',
+      width: 140,
+      render: (_value, execution) => <ExecutionStatus state={execution.state} />,
+    },
+    {
+      title: 'Lần',
+      key: 'attempt',
+      width: 60,
+      responsive: ['lg'],
+      render: (_value, execution) => `${execution.attempt}/${execution.maxAttempts}`,
+    },
+    {
+      title: 'Thời điểm',
+      key: 'when',
+      width: 150,
+      render: (_value, execution) => formatTimestamp(execution.startedAt ?? execution.queuedAt),
+    },
+    {
+      title: 'Thời lượng',
+      key: 'duration',
+      width: 90,
+      render: (_value, execution) => displayDuration(execution),
+    },
+    {
+      title: 'Exit',
+      key: 'exit',
+      width: 60,
+      responsive: ['lg'],
+      render: (_value, execution) => execution.exitCode ?? '—',
+    },
+  ];
+}
+
 export function ExecutionsScreen() {
   const queryClient = useQueryClient();
   const status = useRealtimeStatus();
   const pollMs = status === 'connected' ? POLL_CONNECTED_MS : POLL_DISCONNECTED_MS;
-  const [projectId, setProjectId] = useState<string | undefined>();
-  const [state, setState] = useState<ExecutionStateDto | undefined>();
-  const [offset, setOffset] = useState(0);
+  const list = useListView('executions', { mode: 'list' });
+  const projectId = list.filter('projectId') || undefined;
+  const state = (list.filter('state') || undefined) as ExecutionStateDto | undefined;
+  const pageSize = list.state.pageSize;
+  const offset = (list.state.page - 1) * pageSize;
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: executionKeys.queue });
@@ -117,7 +204,7 @@ export function ExecutionsScreen() {
   const params = {
     ...(projectId ? { projectId } : {}),
     ...(state ? { state } : {}),
-    limit: HISTORY_PAGE_SIZE,
+    limit: pageSize,
     offset,
   };
   const history = useQuery({
@@ -128,10 +215,9 @@ export function ExecutionsScreen() {
   });
   const rows = history.data?.data ?? [];
   const hasNext = history.data
-    ? history.data.nextCursor !== null || history.data.data.length >= HISTORY_PAGE_SIZE
+    ? history.data.nextCursor !== null || history.data.data.length >= pageSize
     : false;
   const filtered = projectId !== undefined || state !== undefined;
-  const page = Math.floor(offset / HISTORY_PAGE_SIZE) + 1;
 
   return (
     <div className="dwp-projects-screen">
@@ -141,43 +227,52 @@ export function ExecutionsScreen() {
         <Typography.Title level={2} id="history-heading" className="dwp-exec-heading">
           Lịch sử
         </Typography.Title>
-        <div className="dwp-projects-toolbar">
-          <Select
-            allowClear
-            placeholder="Project"
-            aria-label="Lọc theo project"
-            className="dwp-projects-select"
-            value={projectId}
-            options={(projects.data?.data ?? []).map((project) => ({
-              value: project.id,
-              label: project.name,
-            }))}
-            onChange={(value: string | undefined) => {
-              setProjectId(value);
-              setOffset(0);
-            }}
-          />
-          <Select
-            allowClear
-            placeholder="Trạng thái"
-            aria-label="Lọc theo trạng thái execution"
-            className="dwp-projects-select"
-            value={state}
-            options={ALL_STATES.map((value) => ({ value, label: stateOptionLabel(value) }))}
-            onChange={(value: ExecutionStateDto | undefined) => {
-              setState(value);
-              setOffset(0);
-            }}
-          />
-          <span className="dwp-projects-toolbar-spacer" />
-          <Button
-            icon={<ReloadOutlined aria-hidden="true" />}
-            loading={history.isFetching && !history.isPending}
-            onClick={refresh}
-          >
-            Làm mới
-          </Button>
-        </div>
+        <ListToolbar
+          label="lịch sử execution"
+          mode={list.state.mode}
+          effectiveMode={list.mode}
+          onModeChange={list.setMode}
+          size={list.state.size}
+          onSizeChange={list.setSize}
+          onReset={list.reset}
+          activeFilters={list.activeFilters}
+          filters={
+            <>
+              <Select
+                allowClear
+                placeholder="Project"
+                aria-label="Lọc theo project"
+                className="dwp-projects-select"
+                value={projectId}
+                options={(projects.data?.data ?? []).map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                }))}
+                onChange={(value: string | undefined) => list.setFilter('projectId', value ?? null)}
+              />
+              <Select
+                allowClear
+                placeholder="Trạng thái"
+                aria-label="Lọc theo trạng thái execution"
+                className="dwp-projects-select"
+                value={state}
+                options={ALL_STATES.map((value) => ({ value, label: stateOptionLabel(value) }))}
+                onChange={(value: ExecutionStateDto | undefined) =>
+                  list.setFilter('state', value ?? null)
+                }
+              />
+            </>
+          }
+          actions={
+            <Button
+              icon={<ReloadOutlined aria-hidden="true" />}
+              loading={history.isFetching && !history.isPending}
+              onClick={refresh}
+            >
+              Làm mới
+            </Button>
+          }
+        />
 
         {history.isPending ? (
           <LoadingState label="Đang tải lịch sử" />
@@ -193,17 +288,7 @@ export function ExecutionsScreen() {
               compact
               title="Không có execution khớp bộ lọc"
               description="Thử đổi project hoặc trạng thái."
-              action={
-                <Button
-                  onClick={() => {
-                    setProjectId(undefined);
-                    setState(undefined);
-                    setOffset(0);
-                  }}
-                >
-                  Xóa bộ lọc
-                </Button>
-              }
+              action={<Button onClick={list.reset}>Xóa bộ lọc</Button>}
             />
           ) : offset > 0 ? (
             <EmptyState compact title="Không còn execution nào ở trang này" />
@@ -215,35 +300,32 @@ export function ExecutionsScreen() {
             />
           )
         ) : (
-          <ul className="dwp-exec-list" aria-label="Lịch sử execution">
-            {rows.map((execution) => (
-              <ExecutionRow
-                key={execution.id}
+          <ListView
+            items={rows}
+            getKey={(execution) => execution.id}
+            mode={list.mode}
+            size={list.state.size}
+            label="Lịch sử execution"
+            rowClassName="dwp-exec-row"
+            columns={historyColumns(projectName)}
+            renderRow={(execution) => (
+              <ExecutionRowContent
                 execution={execution}
                 projectName={projectName(execution.projectId)}
               />
-            ))}
-          </ul>
+            )}
+          />
         )}
 
-        {!history.isPending && !history.isError && (offset > 0 || hasNext) ? (
-          <nav className="dwp-exec-pager" aria-label="Phân trang lịch sử">
-            <Button
-              disabled={offset === 0}
-              onClick={() => setOffset((current) => Math.max(0, current - HISTORY_PAGE_SIZE))}
-            >
-              Trang trước
-            </Button>
-            <Typography.Text type="secondary" role="status">
-              Trang {page}
-            </Typography.Text>
-            <Button
-              disabled={!hasNext}
-              onClick={() => setOffset((current) => current + HISTORY_PAGE_SIZE)}
-            >
-              Trang sau
-            </Button>
-          </nav>
+        {!history.isPending && !history.isError ? (
+          <ListPagination
+            label="lịch sử"
+            page={list.state.page}
+            pageSize={pageSize}
+            hasMore={hasNext}
+            onPageChange={list.setPage}
+            onPageSizeChange={list.setPageSize}
+          />
         ) : null}
       </section>
     </div>

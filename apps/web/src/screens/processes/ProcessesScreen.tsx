@@ -1,20 +1,21 @@
 import { useCallback, useMemo, useState } from 'react';
 import { BorderOutlined, ReloadOutlined } from '@ant-design/icons';
-import {
-  Alert,
-  Button,
-  Input,
-  Radio,
-  Switch,
-  Table,
-  Typography,
-  type TableColumnsType,
-} from 'antd';
+import { Alert, Button, Radio, Switch, Typography, type TableColumnsType } from 'antd';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProcessDto, ProcessScope } from '@dwp/contracts';
 import { listProcesses, processKeys } from '../../api/processes';
 import { listProjects, projectKeys } from '../../api/projects';
-import { EmptyState, ErrorState, LoadingState, VisuallyHidden } from '../../design-system';
+import {
+  EmptyState,
+  ErrorState,
+  ListPagination,
+  ListToolbar,
+  ListView,
+  LoadingState,
+  useListView,
+  usePagedItems,
+  VisuallyHidden,
+} from '../../design-system';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useNarrowViewport } from '../../hooks/useNarrowViewport';
 import { navigateTo } from '../../shell/navigation';
@@ -168,8 +169,12 @@ type ListProps = {
   onStop: (process: ProcessDto) => void;
 };
 
-function ProcessTable({ rows, projectName, onOpen, onStop }: ListProps) {
-  const columns: TableColumnsType<ProcessDto> = [
+function processColumns({
+  projectName,
+  onOpen,
+  onStop,
+}: Omit<ListProps, 'rows'>): TableColumnsType<ProcessDto> {
+  return [
     {
       title: 'Process',
       key: 'process',
@@ -208,42 +213,26 @@ function ProcessTable({ rows, projectName, onOpen, onStop }: ListProps) {
       ),
     },
   ];
-  return (
-    <div className="dwp-pp-table-wrap">
-      <Table
-        size="small"
-        tableLayout="fixed"
-        rowKey="pid"
-        pagination={false}
-        columns={columns}
-        dataSource={rows}
-        aria-label="Danh sách process"
-      />
-    </div>
-  );
 }
 
-function ProcessCards({ rows, projectName, onOpen, onStop }: ListProps) {
+function ProcessSummary({
+  process,
+  projectName,
+  onOpen,
+  onStop,
+}: Omit<ListProps, 'rows'> & { process: ProcessDto }) {
   return (
-    <ul className="dwp-project-cards" aria-label="Danh sách process">
-      {rows.map((process) => (
-        <li key={process.pid} className="dwp-project-card">
-          <ProcessIdentity process={process} onOpen={() => onOpen(process)} />
-          <div className="dwp-project-card-meta">
-            <StatusCell process={process} />
-          </div>
-          <div className="dwp-pp-meta">
-            <Resources process={process} />
-            <Relation process={process} projectName={projectName} />
-          </div>
-          <RowActions
-            process={process}
-            onOpen={() => onOpen(process)}
-            onStop={() => onStop(process)}
-          />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ProcessIdentity process={process} onOpen={() => onOpen(process)} />
+      <div className="dwp-project-card-meta">
+        <StatusCell process={process} />
+      </div>
+      <div className="dwp-pp-meta">
+        <Resources process={process} />
+        <Relation process={process} projectName={projectName} />
+      </div>
+      <RowActions process={process} onOpen={() => onOpen(process)} onStop={() => onStop(process)} />
+    </>
   );
 }
 
@@ -251,16 +240,20 @@ function ProcessCards({ rows, projectName, onOpen, onStop }: ListProps) {
 export function ProcessesScreen({ initialPid }: { initialPid?: number | undefined }) {
   const queryClient = useQueryClient();
   const narrow = useNarrowViewport();
-  const [scope, setScope] = useState<ProcessScope>('portal');
-  const [search, setSearch] = useState('');
+  const list = useListView('processes', {
+    mode: 'detail',
+    filters: { scope: 'portal', status: 'all' },
+  });
+  const scope: ProcessScope = list.filter('scope') === 'all' ? 'all' : 'portal';
+  const status = (list.filter('status') || 'all') as StatusFilter;
+  const search = list.state.search;
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
-  const [status, setStatus] = useState<StatusFilter>('all');
   const [auto, setAuto] = useState(true);
   const [selectedPid, setSelectedPid] = useState<number | null>(initialPid ?? null);
   const [stopTarget, setStopTarget] = useState<ProcessDto | null>(null);
   const pollMs = auto ? PROCESS_POLL_MS : false;
 
-  const list = useQuery({
+  const data = useQuery({
     queryKey: processKeys.list({ scope, query: debouncedSearch, limit: PROCESS_LIST_LIMIT }),
     queryFn: () => listProcesses({ scope, query: debouncedSearch, limit: PROCESS_LIST_LIMIT }),
     placeholderData: keepPreviousData,
@@ -279,8 +272,8 @@ export function ProcessesScreen({ initialPid }: { initialPid?: number | undefine
   // Typing filters the loaded rows at once; the debounced query then refreshes them from the server.
   const matching = useMemo(
     () =>
-      (list.data?.processes ?? []).filter((item) => matchesProcessQuery(item, search, projectName)),
-    [list.data, search, projectName],
+      (data.data?.processes ?? []).filter((item) => matchesProcessQuery(item, search, projectName)),
+    [data.data, search, projectName],
   );
   const counts = useMemo(() => countByStatus(matching), [matching]);
   const rows = useMemo(
@@ -288,57 +281,72 @@ export function ProcessesScreen({ initialPid }: { initialPid?: number | undefine
     [matching, status],
   );
   const filtered = search.trim() !== '' || status !== 'all';
+  const paged = usePagedItems(rows, list, data.data !== undefined);
+  const rowProps = {
+    projectName,
+    onOpen: (item: ProcessDto) => setSelectedPid(item.pid),
+    onStop: setStopTarget,
+  };
+  const columns = processColumns(rowProps);
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: processKeys.all });
-  const updatedAt = list.dataUpdatedAt
-    ? new Date(list.dataUpdatedAt).toLocaleTimeString('vi-VN', { hour12: false })
+  const updatedAt = data.dataUpdatedAt
+    ? new Date(data.dataUpdatedAt).toLocaleTimeString('vi-VN', { hour12: false })
     : null;
 
   return (
     <div className="dwp-projects-screen">
-      <div className="dwp-projects-toolbar" role="search" aria-label="Tìm và lọc process">
-        <Input.Search
-          allowClear
-          className="dwp-projects-search"
-          placeholder="Tìm theo pid, tên, lệnh, user, project…"
-          aria-label="Tìm process"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <div role="group" aria-label="Phạm vi process">
-          <Radio.Group
-            optionType="button"
-            value={scope}
-            onChange={(event) => {
-              setScope(event.target.value as ProcessScope);
-              setStatus('all');
-            }}
-            options={[
-              { value: 'portal', label: 'Của portal' },
-              { value: 'all', label: 'Tất cả process' },
-            ]}
-          />
-        </div>
-        <span className="dwp-projects-toolbar-spacer" />
-        <label className="dwp-pp-switch">
-          <Switch size="small" checked={auto} onChange={setAuto} />
-          <span>Tự động làm mới (5 giây)</span>
-        </label>
-        <Button
-          icon={<ReloadOutlined aria-hidden="true" />}
-          loading={list.isFetching && !list.isPending}
-          onClick={refresh}
-        >
-          Làm mới
-        </Button>
-      </div>
+      <ListToolbar
+        label="process"
+        search={{
+          value: search,
+          onChange: list.setSearch,
+          label: 'Tìm process',
+          placeholder: 'Tìm theo pid, tên, lệnh, user, project…',
+        }}
+        mode={list.state.mode}
+        effectiveMode={list.mode}
+        onModeChange={list.setMode}
+        size={list.state.size}
+        onSizeChange={list.setSize}
+        filters={
+          <div role="group" aria-label="Phạm vi process">
+            <Radio.Group
+              optionType="button"
+              value={scope}
+              onChange={(event) =>
+                list.setFilters({ scope: event.target.value as ProcessScope, status: null })
+              }
+              options={[
+                { value: 'portal', label: 'Của portal' },
+                { value: 'all', label: 'Tất cả process' },
+              ]}
+            />
+          </div>
+        }
+        actions={
+          <>
+            <label className="dwp-pp-switch">
+              <Switch size="small" checked={auto} onChange={setAuto} />
+              <span>Tự động làm mới (5 giây)</span>
+            </label>
+            <Button
+              icon={<ReloadOutlined aria-hidden="true" />}
+              loading={data.isFetching && !data.isPending}
+              onClick={refresh}
+            >
+              Làm mới
+            </Button>
+          </>
+        }
+      />
 
       <div className="dwp-pp-filter-group" role="group" aria-label="Lọc theo trạng thái process">
         <Radio.Group
           size="small"
           optionType="button"
           value={status}
-          onChange={(event) => setStatus(event.target.value as StatusFilter)}
+          onChange={(event) => list.setFilter('status', event.target.value as StatusFilter)}
           options={[
             { value: 'all', label: `Tất cả (${counts.all})` },
             ...PROCESS_STATUSES.map((value) => ({
@@ -355,7 +363,7 @@ export function ProcessesScreen({ initialPid }: { initialPid?: number | undefine
         </Typography.Text>
       </div>
 
-      {list.data?.truncated ? (
+      {data.data?.truncated ? (
         <Alert
           type="warning"
           showIcon
@@ -364,13 +372,13 @@ export function ProcessesScreen({ initialPid }: { initialPid?: number | undefine
         />
       ) : null}
 
-      {list.isPending ? (
+      {data.isPending ? (
         <LoadingState label="Đang tải danh sách process" />
-      ) : list.isError && !list.data ? (
+      ) : data.isError && !data.data ? (
         <ErrorState
           title="Không tải được danh sách process"
-          description={list.error.message}
-          onRetry={() => void list.refetch()}
+          description={data.error.message}
+          onRetry={() => void data.refetch()}
         />
       ) : rows.length === 0 ? (
         filtered ? (
@@ -381,8 +389,8 @@ export function ProcessesScreen({ initialPid }: { initialPid?: number | undefine
             action={
               <Button
                 onClick={() => {
-                  setSearch('');
-                  setStatus('all');
+                  list.setSearch('');
+                  list.setFilter('status', null);
                 }}
               >
                 Xóa bộ lọc
@@ -394,29 +402,38 @@ export function ProcessesScreen({ initialPid }: { initialPid?: number | undefine
             compact
             title="Chưa có process nào do portal quản lý"
             description="Process xuất hiện ở đây khi bạn chạy một action. Chuyển sang “Tất cả process” để xem toàn bộ máy."
-            action={<Button onClick={() => setScope('all')}>Xem tất cả process</Button>}
+            action={
+              <Button onClick={() => list.setFilter('scope', 'all')}>Xem tất cả process</Button>
+            }
           />
         ) : (
           <EmptyState compact title="Không đọc được process nào" />
         )
-      ) : narrow ? (
-        <ProcessCards
-          rows={rows}
-          projectName={projectName}
-          onOpen={(item) => setSelectedPid(item.pid)}
-          onStop={setStopTarget}
-        />
       ) : (
-        <ProcessTable
-          rows={rows}
-          projectName={projectName}
-          onOpen={(item) => setSelectedPid(item.pid)}
-          onStop={setStopTarget}
-        />
+        <>
+          <ListView
+            items={paged.items}
+            getKey={(process) => process.pid}
+            mode={list.mode}
+            size={list.state.size}
+            label="Danh sách process"
+            columns={columns}
+            tableWrapClassName="dwp-pp-table-wrap"
+            renderRow={(process) => <ProcessSummary process={process} {...rowProps} />}
+          />
+          <ListPagination
+            label="process"
+            total={rows.length}
+            page={paged.page}
+            pageSize={list.state.pageSize}
+            onPageChange={list.setPage}
+            onPageSizeChange={list.setPageSize}
+          />
+        </>
       )}
-      {list.isError && list.data ? (
+      {data.isError && data.data ? (
         <Typography.Text type="danger" role="alert">
-          Không làm mới được danh sách: {list.error.message}
+          Không làm mới được danh sách: {data.error.message}
         </Typography.Text>
       ) : null}
 

@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
-import {
-  Alert,
-  App as AntdApp,
-  Button,
-  Modal,
-  Table,
-  Typography,
-  type TableColumnsType,
-} from 'antd';
+import { Alert, App as AntdApp, Button, Modal, Typography, type TableColumnsType } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PortBindingDto, ProjectListItemDto } from '@dwp/contracts';
 import { deletePortBinding, listPortBindings, portKeys } from '../../api/ports';
-import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
-import { useNarrowViewport } from '../../hooks/useNarrowViewport';
+import {
+  EmptyState,
+  ErrorState,
+  InlineError,
+  ListPagination,
+  ListToolbar,
+  ListView,
+  LoadingState,
+  useListView,
+  usePagedItems,
+} from '../../design-system';
 import { bindingTargetLabel, describeBindingError } from './port-model';
 import { BindingFormModal } from './BindingFormModal';
 import '../processes/processes.css';
@@ -64,7 +65,7 @@ function DeleteBindingModal({
 
 /** Port ↔ project/action associations: list, create, edit, delete. */
 export function PortBindingsPanel({ projects }: { projects: readonly ProjectListItemDto[] }) {
-  const narrow = useNarrowViewport();
+  const list = useListView('ports.bindings', { mode: 'detail' }, { url: false });
   const [editing, setEditing] = useState<PortBindingDto | 'new' | null>(null);
   const [deleting, setDeleting] = useState<PortBindingDto | null>(null);
 
@@ -86,7 +87,25 @@ export function PortBindingsPanel({ projects }: { projects: readonly ProjectList
   }, [projects]);
   const target = (binding: PortBindingDto) =>
     bindingTargetLabel(binding, names.project, names.action);
-  const rows = bindings.data ?? [];
+  const allRows = useMemo(() => bindings.data ?? [], [bindings.data]);
+  const needle = list.state.search.trim().toLowerCase();
+  const rows = useMemo(
+    () =>
+      needle === ''
+        ? allRows
+        : allRows.filter((binding) =>
+            [
+              String(binding.port),
+              bindingTargetLabel(binding, names.project, names.action),
+              binding.label,
+            ]
+              .join(' ')
+              .toLowerCase()
+              .includes(needle),
+          ),
+    [allRows, needle, names],
+  );
+  const paged = usePagedItems(rows, list, bindings.isSuccess);
 
   const rowActions = (binding: PortBindingDto) => (
     <span className="dwp-pp-actions">
@@ -140,7 +159,7 @@ export function PortBindingsPanel({ projects }: { projects: readonly ProjectList
           id="port-bindings-heading"
           className="dwp-project-section-title"
         >
-          Binding cổng ↔ project/action ({rows.length})
+          Binding cổng ↔ project/action ({allRows.length})
         </Typography.Title>
         <span className="dwp-projects-toolbar-spacer" />
         <Button
@@ -156,6 +175,24 @@ export function PortBindingsPanel({ projects }: { projects: readonly ProjectList
         khi chạy và không gợi ý cổng đã được gán.
       </Typography.Text>
 
+      {allRows.length > 0 ? (
+        <ListToolbar
+          label="binding"
+          search={{
+            value: list.state.search,
+            onChange: list.setSearch,
+            label: 'Tìm binding',
+            placeholder: 'Tìm theo cổng, project, nhãn…',
+          }}
+          onReset={list.reset}
+          activeFilters={list.activeFilters}
+          mode={list.state.mode}
+          effectiveMode={list.mode}
+          onModeChange={list.setMode}
+          size={list.state.size}
+          onSizeChange={list.setSize}
+        />
+      ) : null}
       {bindings.isPending ? (
         <LoadingState label="Đang tải binding" />
       ) : bindings.isError ? (
@@ -164,39 +201,51 @@ export function PortBindingsPanel({ projects }: { projects: readonly ProjectList
           description={bindings.error.message}
           onRetry={() => void bindings.refetch()}
         />
-      ) : rows.length === 0 ? (
+      ) : allRows.length === 0 ? (
         <EmptyState
           compact
           title="Chưa có binding cổng nào"
           description="Thêm binding để gán cổng cho một project hoặc action."
         />
-      ) : narrow ? (
-        <ul className="dwp-project-cards" aria-label="Danh sách binding cổng">
-          {rows.map((binding) => (
-            <li key={binding.id} className="dwp-project-card">
-              <span className="dwp-pp-cell">
-                <span className="dwp-pp-port-number">Cổng {binding.port}</span>
-                <span>{target(binding)}</span>
-                {binding.label ? (
-                  <Typography.Text type="secondary">{binding.label}</Typography.Text>
-                ) : null}
-              </span>
-              {rowActions(binding)}
-            </li>
-          ))}
-        </ul>
+      ) : rows.length === 0 ? (
+        <EmptyState
+          compact
+          title="Không có binding nào khớp"
+          description="Thử từ khóa khác."
+          action={<Button onClick={() => list.setSearch('')}>Xóa tìm kiếm</Button>}
+        />
       ) : (
-        <div className="dwp-pp-table-wrap">
-          <Table
-            size="small"
-            tableLayout="fixed"
-            rowKey="id"
-            pagination={false}
+        <>
+          <ListView
+            items={paged.items}
+            getKey={(binding) => binding.id}
+            mode={list.mode}
+            size={list.state.size}
+            label="Danh sách binding cổng"
             columns={columns}
-            dataSource={rows}
-            aria-label="Danh sách binding cổng"
+            tableWrapClassName="dwp-pp-table-wrap"
+            renderRow={(binding) => (
+              <>
+                <span className="dwp-pp-cell">
+                  <span className="dwp-pp-port-number">Cổng {binding.port}</span>
+                  <span>{target(binding)}</span>
+                  {binding.label ? (
+                    <Typography.Text type="secondary">{binding.label}</Typography.Text>
+                  ) : null}
+                </span>
+                {rowActions(binding)}
+              </>
+            )}
           />
-        </div>
+          <ListPagination
+            label="binding"
+            total={rows.length}
+            page={paged.page}
+            pageSize={list.state.pageSize}
+            onPageChange={list.setPage}
+            onPageSizeChange={list.setPageSize}
+          />
+        </>
       )}
       {projects.length === 0 && !bindings.isPending ? (
         <Alert type="info" showIcon title="Cần có project trước khi thêm binding." />

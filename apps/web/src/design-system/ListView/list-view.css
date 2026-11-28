@@ -1,0 +1,162 @@
+/* Shared list frame: toolbar, grid / list / table views, pagination. Density comes from the
+   --dwp-lv-* variables that ListView sets from --dwp-* tokens (see list-model.ts). */
+.dwp-lv-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-lv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-lv-search {
+  flex: 1 1 240px;
+  max-width: 360px;
+  min-width: 160px;
+}
+
+.dwp-lv-actions,
+.dwp-lv-controls,
+.dwp-lv-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-lv-group {
+  gap: var(--dwp-space-1);
+}
+
+.dwp-lv-controls {
+  gap: var(--dwp-space-3);
+}
+
+/* The list itself */
+.dwp-lv {
+  min-width: 0;
+  font-size: var(--dwp-lv-font);
+}
+
+.dwp-lv-grid,
+.dwp-lv-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-lv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--dwp-lv-card-min)), 1fr));
+  gap: var(--dwp-lv-gap);
+}
+
+.dwp-lv-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.dwp-lv .dwp-lv-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-lv-gap);
+  min-width: 0;
+  padding: var(--dwp-lv-pad);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-lv .dwp-lv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-lv-gap) var(--dwp-space-3);
+  min-width: 0;
+  min-height: var(--dwp-lv-row-height);
+  padding: var(--dwp-lv-pad) 0;
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-lv .dwp-lv-row:last-child {
+  border-bottom: 0;
+}
+
+/* Actions and facts sit at the bottom of every card, so a row of cards lines up. */
+.dwp-lv .dwp-lv-card > :last-child {
+  margin-top: auto;
+}
+
+/* Cards that reuse the content of a row (screens without a dedicated card) */
+.dwp-lv .dwp-lv-card .dwp-exec-row-main {
+  flex: 1 1 auto;
+}
+
+/* Table: density through cell padding and text size */
+.dwp-lv-table-wrap {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.dwp-lv .ant-table-wrapper .ant-table .ant-table-cell {
+  padding-block: var(--dwp-lv-pad);
+  font-size: var(--dwp-lv-font);
+}
+
+.dwp-lv .ant-table-wrapper .ant-table .ant-table-tbody > tr > td {
+  height: var(--dwp-lv-row-height);
+}
+
+/* Avatar / icon block scaled by density */
+.dwp-lv-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--dwp-lv-icon);
+  height: var(--dwp-lv-icon);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-primary-bg);
+  color: var(--dwp-text);
+  font-size: calc(var(--dwp-lv-icon) / 2);
+  font-weight: 600;
+  line-height: 1;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.dwp-lv-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-lv-pager .ant-pagination {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .dwp-lv-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .dwp-lv-mode-text {
+    display: none;
+  }
+
+  .dwp-lv-pager {
+    justify-content: center;
+  }
+}

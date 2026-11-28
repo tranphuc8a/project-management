@@ -236,3 +236,56 @@
 .dwp-projects-select .ant-select-placeholder {
   color: var(--dwp-text-secondary);
 }
+
+/* Projects list: avatar + identity, richer cards, edit form */
+.dwp-project-card-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-project-facts {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  gap: var(--dwp-space-1) var(--dwp-space-3);
+}
+
+.dwp-project-description.ant-typography {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: var(--dwp-lv-font, var(--dwp-font-size-body));
+}
+
+.dwp-project-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--dwp-space-3);
+}
+
+.dwp-project-module-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-2);
+}
+
+@media (max-width: 768px) {
+  .dwp-project-form-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Density scales the identity line as well (antd buttons ignore inherited font sizes) */
+.dwp-lv .dwp-project-name.ant-btn {
+  font-size: var(--dwp-lv-font);
+}
+
+/* In a list row the stack and tags take the free space, so actions stay on the right edge. */
+.dwp-lv .dwp-lv-row .dwp-project-card-meta {
+  flex: 1 1 200px;
+  justify-content: flex-start;
+}

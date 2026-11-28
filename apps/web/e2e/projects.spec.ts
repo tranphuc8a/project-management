@@ -334,8 +334,9 @@ test.describe('projects screens (mocked API)', () => {
     await installMock(page, api);
     await page.goto('/projects/import');
     await page.getByLabel('Đường dẫn tuyệt đối tới thư mục project').fill('/work/imported-app');
-    // Entering a path alone must not call the backend.
-    expect(api.calls('POST', /./)).toHaveLength(0);
+    // Entering a path alone must not call the backend (the realtime client's POST /session is not
+    // a project call).
+    expect(api.calls('POST', /^\/(?!session$)/)).toHaveLength(0);
     await page.getByRole('button', { name: 'Phát hiện' }).click();
     await expect(page.getByText('Đã phát hiện project — chưa lưu gì')).toBeVisible();
     expect(api.calls('POST', /\/projects\/import$/)).toHaveLength(0);
