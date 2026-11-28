@@ -103,6 +103,18 @@ test('shell keyboard navigation, command palette, theme, and bottom panel', asyn
 
   await page.getByRole('button', { name: /Bảng dưới/ }).click();
   await expect(page.getByRole('region', { name: 'Bảng công cụ dưới' })).toBeVisible();
+  // The panel is wired to real data (T072): four tabs, the active one has its tabpanel.
+  await expect(page.getByRole('tablist', { name: 'Công cụ' }).getByRole('tab')).toHaveText([
+    'Terminals',
+    'Output',
+    'Executions',
+    'Tasks',
+  ]);
+  await expect(page.getByRole('tabpanel')).toBeVisible();
+  await page.getByRole('tab', { name: 'Tasks' }).click();
+  await expect(page.getByRole('tab', { name: 'Tasks' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'Đóng bảng công cụ' }).click();
+  await expect(page.getByRole('region', { name: 'Bảng công cụ dưới' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Tùy chọn giao diện và mật độ' }).click();
   await page.getByRole('menuitem', { name: /Giao diện tối/ }).click();

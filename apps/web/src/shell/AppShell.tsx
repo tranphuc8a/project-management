@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BulbOutlined,
   MenuFoldOutlined,
@@ -8,17 +8,7 @@ import {
   SearchOutlined,
   SunOutlined,
 } from '@ant-design/icons';
-import {
-  Button,
-  Drawer,
-  Dropdown,
-  Layout,
-  Menu,
-  Tabs,
-  Tooltip,
-  Typography,
-  type MenuProps,
-} from 'antd';
+import { Button, Drawer, Dropdown, Layout, Menu, Tooltip, Typography, type MenuProps } from 'antd';
 import {
   CommandPalette,
   ConnectionIndicator,
@@ -27,6 +17,9 @@ import {
   useDwpTheme,
   type PaletteCommand,
 } from '../design-system';
+import { BottomPanel, PANEL_ID } from '../panels/BottomPanel';
+import { clampPanelHeight } from '../panels/panel-model';
+import { usePanelPrefs } from '../panels/usePanelPrefs';
 import { NotificationBell } from '../screens/notifications/NotificationBell';
 import { navigationKeyForPath, navigationRoutes, navigateTo } from './navigation';
 import './shell.css';
@@ -49,18 +42,21 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function useResponsiveShell() {
-  const [width, setWidth] = useState(() =>
-    typeof window === 'undefined' ? 1280 : window.innerWidth,
+  const [size, setSize] = useState(() =>
+    typeof window === 'undefined'
+      ? { width: 1280, height: 900 }
+      : { width: window.innerWidth, height: window.innerHeight },
   );
   useEffect(() => {
-    const update = () => setWidth(window.innerWidth);
+    const update = () => setSize({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);
 
   return {
-    mobile: width <= 768,
-    narrow: width <= 1024,
+    mobile: size.width <= 768,
+    narrow: size.width <= 1024,
+    viewportHeight: size.height,
   };
 }
 
@@ -85,19 +81,47 @@ export function AppShell({
   children,
   showPageHeader = true,
 }: AppShellProps) {
-  const { mobile, narrow } = useResponsiveShell();
+  const { mobile, narrow, viewportHeight } = useResponsiveShell();
   const { preference, setPreference, density, setDensity } = useDwpTheme();
   const [collapsed, setCollapsed] = useState(narrow);
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [bottomPanelOpen, setBottomPanelOpen] = useState(false);
-  const [bottomPanelTab, setBottomPanelTab] = useState('terminals');
+  const panel = usePanelPrefs();
+  const bottomPanelOpen = panel.open;
+  const panelToggleRef = useRef<HTMLButtonElement>(null);
+  const panelReturnFocus = useRef<HTMLElement | null>(null);
+  const focusPanelOnOpen = useRef(false);
   const selectedKey = navigationKeyForPath(pathname);
 
   useEffect(() => {
     if (narrow) setCollapsed(true);
     else setCollapsed(false);
   }, [narrow]);
+
+  // Opening from the keyboard moves focus into the panel (active tab); closing it while focus is
+  // inside returns focus to where it was before, else to the toggle button.
+  const togglePanel = (viaKeyboard: boolean) => {
+    if (!panel.open) {
+      panelReturnFocus.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      focusPanelOnOpen.current = viaKeyboard && !mobile;
+      panel.setOpen(true);
+      return;
+    }
+    const host = document.getElementById(PANEL_ID);
+    const focusInside = host?.contains(document.activeElement) ?? false;
+    panel.setOpen(false);
+    if (focusInside) {
+      window.requestAnimationFrame(() => {
+        const target = panelReturnFocus.current?.isConnected
+          ? panelReturnFocus.current
+          : panelToggleRef.current;
+        target?.focus();
+      });
+    }
+  };
+  const togglePanelRef = useRef(togglePanel);
+  togglePanelRef.current = togglePanel;
 
   const selectRoute = useCallback((key: string) => {
     const route = navigationRoutes.find((item) => item.key === key);
@@ -128,7 +152,7 @@ export function AppShell({
         title: bottomPanelOpen ? 'Ẩn bảng dưới' : 'Hiện bảng dưới',
         keywords: ['terminal', 'output', 'panel'],
         shortcut: ['Ctrl', '`'],
-        run: () => setBottomPanelOpen((value) => !value),
+        run: () => togglePanelRef.current(true),
       },
     ],
     [bottomPanelOpen, collapsed],
@@ -152,7 +176,7 @@ export function AppShell({
       }
       if ((event.ctrlKey || event.metaKey) && event.code === 'Backquote') {
         event.preventDefault();
-        setBottomPanelOpen((value) => !value);
+        togglePanelRef.current(true);
         return;
       }
       if (event.key === 'Escape') {
@@ -192,13 +216,6 @@ export function AppShell({
       title: 'Settings',
     },
   ];
-  const panelTabs = [
-    { key: 'terminals', label: 'Terminals' },
-    { key: 'output', label: 'Output' },
-    { key: 'executions', label: 'Executions' },
-    { key: 'tasks', label: 'Tasks' },
-  ];
-
   const themeMenuItems = [
     { key: 'theme:system', label: `Theo hệ thống${preference === 'system' ? ' ✓' : ''}` },
     { key: 'theme:dark', label: `Giao diện tối${preference === 'dark' ? ' ✓' : ''}` },
@@ -222,25 +239,6 @@ export function AppShell({
       items={menuItems}
       onClick={({ key }) => selectRoute(key)}
       aria-label="Điều hướng chính"
-    />
-  );
-
-  const panelContent = (
-    <Tabs
-      className="dwp-bottom-tabs"
-      activeKey={bottomPanelTab}
-      onChange={setBottomPanelTab}
-      items={panelTabs.map((tab) => ({
-        ...tab,
-        children: (
-          <div className="dwp-panel-empty">
-            <Typography.Text type="secondary">
-              {tab.label} chưa được kết nối trong nền tảng T013.
-            </Typography.Text>
-          </div>
-        ),
-      }))}
-      aria-label="Bảng công cụ dưới"
     />
   );
 
@@ -321,8 +319,9 @@ export function AppShell({
             <Button
               type="text"
               className="dwp-panel-toggle"
+              ref={panelToggleRef}
               aria-pressed={bottomPanelOpen}
-              onClick={() => setBottomPanelOpen((value) => !value)}
+              onClick={() => togglePanel(false)}
             >
               Bảng dưới <KeyHint keys={['Ctrl', '`']} />
             </Button>
@@ -376,20 +375,18 @@ export function AppShell({
             <div className="dwp-route-content">{children}</div>
           </div>
           {!mobile && bottomPanelOpen ? (
-            <section className="dwp-bottom-panel" aria-label="Bảng công cụ dưới">
-              <div className="dwp-bottom-panel-toolbar">
-                <Typography.Text strong>Bảng công cụ</Typography.Text>
-                <Button
-                  type="text"
-                  size="small"
-                  onClick={() => setBottomPanelOpen(false)}
-                  aria-label="Đóng bảng công cụ"
-                >
-                  Đóng
-                </Button>
-              </div>
-              {panelContent}
-            </section>
+            <BottomPanel
+              variant="docked"
+              tab={panel.tab}
+              onTabChange={panel.setTab}
+              height={clampPanelHeight(panel.height, viewportHeight)}
+              viewportHeight={viewportHeight}
+              onHeightChange={panel.setHeight}
+              onClose={() => togglePanel(false)}
+              autoFollow={panel.autoFollow}
+              onAutoFollowChange={panel.setAutoFollow}
+              focusOnMount={focusPanelOnOpen.current}
+            />
           ) : null}
         </Content>
       </Layout>
@@ -410,12 +407,23 @@ export function AppShell({
           title="Bảng công cụ"
           placement="bottom"
           open={bottomPanelOpen}
-          onClose={() => setBottomPanelOpen(false)}
+          onClose={() => panel.setOpen(false)}
           size="60vh"
           mask={{ closable: true }}
-          styles={{ body: { padding: '0 var(--dwp-space-3)' } }}
+          destroyOnHidden
+          styles={{ body: { padding: 0 } }}
         >
-          {panelContent}
+          <BottomPanel
+            variant="drawer"
+            tab={panel.tab}
+            onTabChange={panel.setTab}
+            height={0}
+            viewportHeight={viewportHeight}
+            onHeightChange={panel.setHeight}
+            onClose={() => panel.setOpen(false)}
+            autoFollow={panel.autoFollow}
+            onAutoFollowChange={panel.setAutoFollow}
+          />
         </Drawer>
       ) : null}
 
