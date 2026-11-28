@@ -136,4 +136,7 @@ export const shell = {
   'palette.panel.show': 'Hiện bảng dưới',
   'palette.panel.hide': 'Ẩn bảng dưới',
   'palette.panel.keywords': 'terminal output panel bảng dưới',
+  'palette.panelMax.maximize': 'Phóng to bảng dưới',
+  'palette.panelMax.restore': 'Khôi phục kích thước bảng dưới',
+  'palette.panelMax.keywords': 'terminal output panel maximize tối đa toàn cột',
 } as const;

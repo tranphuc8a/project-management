@@ -31,6 +31,9 @@ import './shell.css';
 
 const { Header, Sider, Content, Footer } = Layout;
 
+/** The product's short name is not translated. */
+const PRODUCT_ABBREVIATION = 'DWP';
+
 type AppShellProps = {
   pathname: string;
   title: string;
@@ -225,8 +228,8 @@ export function AppShell({
       },
       {
         id: 'toggle-bottom-panel-maximized',
-        title: panelMaximized ? 'Khôi phục kích thước bảng dưới' : 'Phóng to bảng dưới',
-        keywords: ['terminal', 'output', 'panel', 'maximize', 'tối đa', 'toàn cột'],
+        title: panelMaximized ? t('palette.panelMax.restore') : t('palette.panelMax.maximize'),
+        keywords: [t('palette.panelMax.keywords')],
         shortcut: ['Ctrl', 'Shift', '`'],
         run: () => togglePanelMaximizedRef.current(),
       },
@@ -381,7 +384,7 @@ export function AppShell({
               }
             />
           </Tooltip>
-          <span className="dwp-brand">DWP</span>
+          <span className="dwp-brand">{PRODUCT_ABBREVIATION}</span>
         </div>
 
         <div className="dwp-topbar-actions">

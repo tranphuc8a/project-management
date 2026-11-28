@@ -20,6 +20,7 @@ import {
 import { listWorkspaceRuns, listWorkspaces, stopWorkspace, workspaceKeys } from '../api/workspaces';
 import { useRealtimeStatus, useRealtimeTopic } from '../api/useRealtime';
 import { EmptyState, InlineError, LoadingState, StatusTag } from '../design-system';
+import { useT } from '../i18n';
 import { formatDuration } from '../screens/executions/execution-state';
 import {
   runDurationMs,
@@ -61,6 +62,7 @@ const WORKFLOW_RUN_PARAMS = { limit: WORKFLOW_RUNS_LIMIT };
 
 function useTasks() {
   const queryClient = useQueryClient();
+  const { t } = useT();
   const connected = useRealtimeStatus() === 'connected';
 
   const workspaces = useQuery({
@@ -140,14 +142,14 @@ function useTasks() {
   const failures: Array<{ title: string; message: string; retry: () => void }> = [];
   if (workspaces.isError && !workspaces.data) {
     failures.push({
-      title: 'Không tải được workspace',
+      title: t('panel.tasks.workspaceError'),
       message: workspaces.error.message,
       retry: () => void workspaces.refetch(),
     });
   }
   if (workflowRuns.isError && !workflowRuns.data) {
     failures.push({
-      title: 'Không tải được các lần chạy workflow',
+      title: t('panel.tasks.runsError'),
       message: workflowRuns.error.message,
       retry: () => void workflowRuns.refetch(),
     });
@@ -156,7 +158,7 @@ function useTasks() {
     const workspace = workspaceList[index];
     if (query.isError && !query.data && workspace) {
       failures.push({
-        title: `Không tải được lần chạy của workspace ${workspace.name}`,
+        title: t('panel.tasks.workspaceRunsError', { name: workspace.name }),
         message: query.error.message,
         retry: () => void query.refetch(),
       });
@@ -202,17 +204,22 @@ function TaskRow({
   onCancel: (item: TaskItem) => void;
   cancelling: boolean;
 }) {
+  const { t } = useT();
   const isWorkspace = item.kind === 'workspace';
   const subjectPath = isWorkspace ? workspacePath(item.subjectId) : workflowRunPath(item.runId);
   const kindLabel = isWorkspace
-    ? `Workspace · ${operationLabel(item.operation as 'start' | 'stop')}`
-    : 'Workflow';
+    ? t('panel.tasks.kindWorkspace', {
+        operation: operationLabel(item.operation as 'start' | 'stop'),
+      })
+    : t('panel.tasks.kindWorkflow');
   // A stop that is already running cannot be cancelled; everything else in progress can.
   const cancellable = item.active && !(isWorkspace && item.operation === 'stop');
-  const cancelTitle = isWorkspace ? `Dừng workspace ${item.name}?` : `Hủy lần chạy ${item.name}?`;
+  const cancelTitle = isWorkspace
+    ? t('panel.tasks.cancelTitleWorkspace', { name: item.name })
+    : t('panel.tasks.cancelTitleRun', { name: item.name });
   const cancelText = isWorkspace
-    ? 'Dừng các member theo thứ tự ngược; phần chưa khởi động bị bỏ qua. Không thử lại.'
-    : 'Dừng cả cây tiến trình của lần chạy; node chưa chạy bị bỏ qua. Không thử lại.';
+    ? t('panel.tasks.cancelTextWorkspace')
+    : t('panel.tasks.cancelTextRun');
   return (
     <li className="dwp-panel-row">
       <div className="dwp-panel-row-main">
@@ -222,7 +229,11 @@ function TaskRow({
           type="link"
           size="small"
           className="dwp-panel-link"
-          aria-label={`Mở ${isWorkspace ? 'workspace' : 'lần chạy workflow'} ${item.name}`}
+          aria-label={
+            isWorkspace
+              ? t('panel.tasks.openWorkspaceAria', { name: item.name })
+              : t('panel.tasks.openRunAria', { name: item.name })
+          }
         >
           {item.name}
         </LinkButton>
@@ -242,8 +253,8 @@ function TaskRow({
           <Popconfirm
             title={cancelTitle}
             description={cancelText}
-            okText={isWorkspace ? 'Dừng workspace' : 'Hủy lần chạy'}
-            cancelText="Không"
+            okText={isWorkspace ? t('panel.tasks.okWorkspace') : t('panel.tasks.okRun')}
+            cancelText={t('panel.tasks.no')}
             okButtonProps={{ danger: true }}
             onConfirm={() => onCancel(item)}
           >
@@ -251,9 +262,13 @@ function TaskRow({
               size="small"
               danger
               loading={cancelling}
-              aria-label={`${isWorkspace ? 'Dừng' : 'Hủy'} ${item.name}`}
+              aria-label={
+                isWorkspace
+                  ? t('panel.tasks.stopAria', { name: item.name })
+                  : t('panel.tasks.cancelAria', { name: item.name })
+              }
             >
-              {isWorkspace ? 'Dừng' : 'Hủy'}
+              {isWorkspace ? t('panel.tasks.stop') : t('panel.tasks.cancel')}
             </Button>
           </Popconfirm>
         ) : null}
@@ -265,6 +280,7 @@ function TaskRow({
 /** Workspace start/stop runs and workflow runs in progress (and the few that just finished). */
 export function TasksTab() {
   const queryClient = useQueryClient();
+  const { t } = useT();
   const { items, loading, failures } = useTasks();
   const now = Date.now();
   const { active, recent } = useMemo(() => mergeTasks(items, now), [items, now]);
@@ -288,7 +304,7 @@ export function TasksTab() {
   const cancellingKey = cancel.isPending && cancel.variables ? cancel.variables.key : null;
 
   if (loading && items.length === 0 && failures.length === 0) {
-    return <LoadingState label="Đang tải tác vụ" />;
+    return <LoadingState label={t('panel.tasks.loading')} />;
   }
 
   const body =
@@ -296,12 +312,16 @@ export function TasksTab() {
       failures.length > 0 ? null : (
         <EmptyState
           compact
-          title="Không có tác vụ nào đang chạy"
-          description="Khởi động một workspace hoặc chạy một workflow để theo dõi tiến độ ở đây."
+          title={t('panel.tasks.empty.title')}
+          description={t('panel.tasks.empty.description')}
           action={
             <span className="dwp-panel-actions">
-              <LinkButton to="/workspaces">Mở Workspaces</LinkButton>
-              <LinkButton to="/workflows">Mở Workflows</LinkButton>
+              <LinkButton to="/workspaces">
+                {t('panel.open', { name: t('nav.workspaces') })}
+              </LinkButton>
+              <LinkButton to="/workflows">
+                {t('panel.open', { name: t('nav.workflows') })}
+              </LinkButton>
             </span>
           }
         />
@@ -311,9 +331,9 @@ export function TasksTab() {
         {active.length > 0 ? (
           <div className="dwp-panel-group">
             <Typography.Text type="secondary" className="dwp-panel-group-label">
-              Đang diễn ra ({active.length})
+              {t('panel.tasks.activeGroup', { n: active.length })}
             </Typography.Text>
-            <ul className="dwp-panel-list" aria-label="Tác vụ đang diễn ra">
+            <ul className="dwp-panel-list" aria-label={t('panel.tasks.activeList')}>
               {active.map((item) => (
                 <TaskRow
                   key={item.key}
@@ -326,15 +346,15 @@ export function TasksTab() {
           </div>
         ) : (
           <Typography.Text type="secondary" className="dwp-panel-note">
-            Không có tác vụ nào đang diễn ra.
+            {t('panel.tasks.noneActive')}
           </Typography.Text>
         )}
         {recent.length > 0 ? (
           <div className="dwp-panel-group">
             <Typography.Text type="secondary" className="dwp-panel-group-label">
-              Vừa xong ({recent.length})
+              {t('panel.tasks.recentGroup', { n: recent.length })}
             </Typography.Text>
-            <ul className="dwp-panel-list" aria-label="Tác vụ vừa xong">
+            <ul className="dwp-panel-list" aria-label={t('panel.tasks.recentList')}>
               {recent.map((item) => (
                 <TaskRow key={item.key} item={item} onCancel={onCancel} cancelling={false} />
               ))}
@@ -348,18 +368,18 @@ export function TasksTab() {
     <div className="dwp-panel-scroll">
       <div className="dwp-panel-toolbar">
         <Typography.Text type="secondary" role="status">
-          {active.length} đang diễn ra
+          {t('panel.tasks.activeCount', { n: active.length })}
         </Typography.Text>
         <span className="dwp-panel-spacer" />
         <LinkButton to="/workspaces" size="small">
-          Workspaces
+          {t('nav.workspaces')}
         </LinkButton>
         <LinkButton to="/workflows" size="small">
-          Workflows
+          {t('nav.workflows')}
         </LinkButton>
       </div>
       {cancel.isError ? (
-        <InlineError title="Không dừng được tác vụ" description={cancel.error.message} />
+        <InlineError title={t('panel.tasks.cancelError')} description={cancel.error.message} />
       ) : null}
       {failures.map((failure) => (
         <InlineError

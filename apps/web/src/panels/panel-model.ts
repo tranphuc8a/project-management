@@ -1,4 +1,5 @@
 import type { ExecutionDto, ExecutionQueueDto, ExecutionStateDto } from '@dwp/contracts';
+import { labelTable, translate } from '../i18n';
 
 // Pure logic of the bottom tool panel (tabs, remembered preferences, height, which execution the
 // Output tab follows, what the Executions tab lists, tab badge). Kept apart from the components so
@@ -9,12 +10,13 @@ import type { ExecutionDto, ExecutionQueueDto, ExecutionStateDto } from '@dwp/co
 export const PANEL_TABS = ['terminals', 'output', 'executions', 'tasks'] as const;
 export type PanelTabKey = (typeof PANEL_TABS)[number];
 
-export const PANEL_TAB_LABELS: Record<PanelTabKey, string> = {
-  terminals: 'Terminals',
-  output: 'Output',
-  executions: 'Executions',
-  tasks: 'Tasks',
-};
+/** Translated when read (the nouns stay English in Vietnamese, see docs/design/12-glossary.md). */
+export const PANEL_TAB_LABELS: Record<PanelTabKey, string> = labelTable({
+  terminals: 'panel.tab.terminals',
+  output: 'panel.tab.output',
+  executions: 'panel.tab.executions',
+  tasks: 'panel.tab.tasks',
+});
 
 export function isPanelTab(value: unknown): value is PanelTabKey {
   return typeof value === 'string' && (PANEL_TABS as readonly string[]).includes(value);
@@ -300,7 +302,10 @@ export function runningBadge(
 ): { text: string; spoken: string } | null {
   const count = data?.running.length ?? 0;
   if (count === 0) return null;
-  return { text: count > 99 ? '99+' : String(count), spoken: `${count} đang chạy` };
+  return {
+    text: count > 99 ? '99+' : String(count),
+    spoken: translate('panel.badge.running', { n: count }),
+  };
 }
 
 // --- Output tab: which execution it shows ---------------------------------------------------

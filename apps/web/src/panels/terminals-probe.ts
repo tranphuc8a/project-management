@@ -1,5 +1,6 @@
 import type { ApiDataResponse, TerminalSessionStateDto } from '@dwp/contracts';
 import { ApiClientError, apiRequest } from '../api/client';
+import { labelTable } from '../i18n';
 
 // The Terminals tab only needs to know whether the backend has terminals and which sessions exist.
 // The full client (open, attach, input) belongs to the Terminals screen; this is read-only and
@@ -51,12 +52,12 @@ export function isTerminalsUnavailable(error: unknown): boolean {
   );
 }
 
-const STATE_LABELS: Record<TerminalSessionState, string> = {
-  running: 'Đang chạy',
-  exited: 'Đã thoát',
-  closed: 'Đã đóng',
-  lost: 'Đã mất',
-};
+const STATE_LABELS: Record<TerminalSessionState, string> = labelTable({
+  running: 'panel.terminals.state.running',
+  exited: 'panel.terminals.state.exited',
+  closed: 'panel.terminals.state.closed',
+  lost: 'panel.terminals.state.lost',
+});
 
 export function terminalStateLabel(state: TerminalSessionState): string {
   return STATE_LABELS[state] ?? String(state);

@@ -70,6 +70,8 @@ type XtermModules = {
   SearchAddon: typeof import('@xterm/addon-search').SearchAddon;
 };
 
+/** Label of the match-case toggle: a glyph, not a word, so it is the same in every language. */
+const CASE_SENSITIVE_GLYPH = 'Aa';
 const RESIZE_DEBOUNCE_MS = 120;
 const DOUBLE_ESCAPE_MS = 600;
 
@@ -757,7 +759,7 @@ export function TerminalPane({
             type={caseSensitive ? 'primary' : 'default'}
             onClick={() => setCaseSensitive((value) => !value)}
           >
-            Aa
+            {CASE_SENSITIVE_GLYPH}
           </Button>
           <span className="dwp-terminal-search-result" role="status">
             {resultText}

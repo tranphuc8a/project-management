@@ -4,6 +4,7 @@ import { Select, Switch, Tooltip } from 'antd';
 import type { ExecutionDto } from '@dwp/contracts';
 import { executionLogUrl } from '../api/executions';
 import { EmptyState, InlineError, LoadingState } from '../design-system';
+import { useT } from '../i18n';
 import { isActiveState, stateLabel } from '../screens/executions/execution-state';
 import { executionPath } from '../screens/executions/ExecutionRow';
 import { OutputViewer } from '../screens/executions/OutputViewer';
@@ -40,6 +41,7 @@ export function OutputTab({
   onAutoFollowChange,
 }: Props) {
   const { data, loading, error, historyError, projectName, refresh, retry } = executions;
+  const { t } = useT();
   const selected = resolveSelection(data, followId);
   const active = isActiveState(selected?.state);
   const stop = useStopExecution();
@@ -60,29 +62,31 @@ export function OutputTab({
       })),
     });
     return [
-      group('Đang chạy', data.running),
-      group('Hàng đợi', data.queued),
-      group('Vừa xong', data.recent),
+      group(t('panel.group.running'), data.running),
+      group(t('panel.group.queued'), data.queued),
+      group(t('panel.group.recent'), data.recent),
     ].filter((entry) => entry.options.length > 0);
-  }, [data, projectName]);
+  }, [data, projectName, t]);
 
   if (error) {
     return (
       <InlineError
-        title="Không tải được danh sách execution"
+        title={t('panel.output.listError')}
         description={error.message}
         onRetry={retry}
       />
     );
   }
-  if (loading || !data) return <LoadingState label="Đang tải execution" />;
+  if (loading || !data) return <LoadingState label={t('panel.exec.loading')} />;
   if (!selected) {
     return (
       <EmptyState
         compact
-        title="Chưa có execution nào"
-        description="Chạy một action từ trang chi tiết project; output hiện ở đây ngay khi nó bắt đầu."
-        action={<LinkButton to="/projects">Mở Projects</LinkButton>}
+        title={t('panel.exec.empty.title')}
+        description={t('panel.output.empty.description')}
+        action={
+          <LinkButton to="/projects">{t('panel.open', { name: t('nav.projects') })}</LinkButton>
+        }
       />
     );
   }
@@ -92,19 +96,19 @@ export function OutputTab({
       <Select
         size="small"
         className="dwp-panel-select"
-        aria-label="Chọn execution để xem output"
+        aria-label={t('panel.output.select')}
         value={selected.id}
         options={options}
         onChange={(value: string) => onSelect(value)}
         popupMatchSelectWidth={false}
       />
-      <Tooltip title="Tự chuyển sang execution mới">
+      <Tooltip title={t('panel.output.follow')}>
         <span className="dwp-panel-follow">
           <SyncOutlined aria-hidden="true" />
           <Switch
             size="small"
             checked={autoFollow}
-            aria-label="Tự chuyển sang execution mới"
+            aria-label={t('panel.output.follow')}
             onChange={onAutoFollowChange}
           />
         </span>
@@ -117,18 +121,18 @@ export function OutputTab({
         to={executionPath(selected.id)}
         size="small"
         icon={<ExportOutlined aria-hidden="true" />}
-        title="Mở trang chi tiết execution"
-        aria-label={`Mở chi tiết execution ${selected.actionName}`}
+        title={t('panel.output.openDetail')}
+        aria-label={t('panel.output.openDetailAria', { name: selected.actionName })}
       />
       {active ? (
         <StopExecutionButton
           execution={selected}
           size="small"
           loading={stop.isPending}
-          ariaLabel={`Dừng ${selected.actionName}`}
+          ariaLabel={t('panel.output.stopAria', { name: selected.actionName })}
           onStop={() => stop.mutate(selected.id)}
         >
-          Dừng
+          {t('panel.output.stop')}
         </StopExecutionButton>
       ) : null}
     </>
@@ -139,11 +143,11 @@ export function OutputTab({
   return (
     <div className="dwp-panel-output">
       {stop.isError ? (
-        <InlineError title="Không dừng được execution" description={stop.error.message} />
+        <InlineError title={t('panel.output.stopError')} description={stop.error.message} />
       ) : null}
       {historyError ? (
         <InlineError
-          title="Không tải được các execution gần đây"
+          title={t('panel.exec.historyError')}
           description={historyError.message}
           onRetry={retry}
         />

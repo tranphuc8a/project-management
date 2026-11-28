@@ -1,6 +1,7 @@
 import { Button, Typography } from 'antd';
 import type { ExecutionDto } from '@dwp/contracts';
 import { EmptyState, InlineError, LoadingState } from '../design-system';
+import { useT } from '../i18n';
 import { displayDuration, formatTimestamp } from '../screens/executions/execution-state';
 import { executionPath } from '../screens/executions/ExecutionRow';
 import { StopExecutionButton } from '../screens/executions/StopExecutionButton';
@@ -31,6 +32,7 @@ function Group({
   onStop: (execution: ExecutionDto) => void;
   stopping: string | null;
 }) {
+  const { t } = useT();
   if (items.length === 0) return null;
   return (
     <div className="dwp-panel-group">
@@ -52,33 +54,38 @@ function Group({
                   type="link"
                   size="small"
                   className="dwp-panel-link"
-                  aria-label={`Mở execution ${execution.actionName} lúc ${formatTimestamp(execution.startedAt ?? execution.queuedAt)}`}
+                  aria-label={t('panel.exec.openAria', {
+                    name: execution.actionName,
+                    time: formatTimestamp(execution.startedAt ?? execution.queuedAt),
+                  })}
                 >
                   {execution.actionName}
                 </LinkButton>
                 <span className="dwp-panel-meta">{projectName(execution.projectId)}</span>
                 <span className="dwp-panel-meta">{displayDuration(execution)}</span>
                 {execution.exitCode !== null ? (
-                  <span className="dwp-panel-meta">exit {execution.exitCode}</span>
+                  <span className="dwp-panel-meta">
+                    {t('panel.exitCode', { code: execution.exitCode })}
+                  </span>
                 ) : null}
               </div>
               <div className="dwp-panel-row-actions">
                 <Button
                   size="small"
                   onClick={() => onShowOutput(execution.id)}
-                  aria-label={`Xem output ${execution.actionName}`}
+                  aria-label={t('panel.exec.viewOutputAria', { name: execution.actionName })}
                 >
-                  Output
+                  {t('panel.output')}
                 </Button>
                 {active ? (
                   <StopExecutionButton
                     execution={execution}
                     size="small"
                     loading={stopping === execution.id}
-                    ariaLabel={`Hủy ${execution.actionName}`}
+                    ariaLabel={t('panel.exec.cancelAria', { name: execution.actionName })}
                     onStop={() => onStop(execution)}
                   >
-                    Hủy
+                    {t('panel.exec.cancel')}
                   </StopExecutionButton>
                 ) : null}
               </div>
@@ -94,24 +101,23 @@ function Group({
 export function ExecutionsTab({ executions, onShowOutput }: Props) {
   const { data, loading, error, historyError, projectName, retry } = executions;
   const stop = useStopExecution();
+  const { t } = useT();
 
   if (error) {
     return (
-      <InlineError
-        title="Không tải được hàng đợi execution"
-        description={error.message}
-        onRetry={retry}
-      />
+      <InlineError title={t('panel.exec.queueError')} description={error.message} onRetry={retry} />
     );
   }
-  if (loading || !data) return <LoadingState label="Đang tải execution" />;
+  if (loading || !data) return <LoadingState label={t('panel.exec.loading')} />;
   if (data.running.length + data.queued.length + data.recent.length === 0) {
     return (
       <EmptyState
         compact
-        title="Chưa có execution nào"
-        description="Chạy một action từ trang chi tiết project để thấy nó ở đây."
-        action={<LinkButton to="/projects">Mở Projects</LinkButton>}
+        title={t('panel.exec.empty.title')}
+        description={t('panel.exec.empty.description')}
+        action={
+          <LinkButton to="/projects">{t('panel.open', { name: t('nav.projects') })}</LinkButton>
+        }
       />
     );
   }
@@ -121,30 +127,30 @@ export function ExecutionsTab({ executions, onShowOutput }: Props) {
     <div className="dwp-panel-scroll">
       <div className="dwp-panel-toolbar">
         <Typography.Text type="secondary" role="status">
-          {data.running.length} đang chạy · {data.queued.length} trong hàng đợi
+          {t('panel.exec.counts', { running: data.running.length, queued: data.queued.length })}
         </Typography.Text>
         <span className="dwp-panel-spacer" />
         <LinkButton to="/executions" size="small">
-          Mở trang Executions
+          {t('panel.exec.openPage', { name: t('nav.executions') })}
         </LinkButton>
       </div>
       {stop.isError ? (
-        <InlineError title="Không hủy được execution" description={stop.error.message} />
+        <InlineError title={t('panel.exec.cancelError')} description={stop.error.message} />
       ) : null}
       {historyError ? (
         <InlineError
-          title="Không tải được các execution gần đây"
+          title={t('panel.exec.historyError')}
           description={historyError.message}
           onRetry={retry}
         />
       ) : null}
       {data.running.length + data.queued.length === 0 ? (
         <Typography.Text type="secondary" className="dwp-panel-note">
-          Không có execution nào đang chạy hoặc chờ.
+          {t('panel.exec.none')}
         </Typography.Text>
       ) : null}
       <Group
-        label="Đang chạy"
+        label={t('panel.group.running')}
         items={data.running}
         projectName={projectName}
         onShowOutput={onShowOutput}
@@ -152,7 +158,7 @@ export function ExecutionsTab({ executions, onShowOutput }: Props) {
         stopping={stopping}
       />
       <Group
-        label="Hàng đợi"
+        label={t('panel.group.queued')}
         items={data.queued}
         projectName={projectName}
         onShowOutput={onShowOutput}
@@ -160,7 +166,7 @@ export function ExecutionsTab({ executions, onShowOutput }: Props) {
         stopping={stopping}
       />
       <Group
-        label="Vừa xong"
+        label={t('panel.group.recent')}
         items={data.recent}
         projectName={projectName}
         onShowOutput={onShowOutput}

@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useT } from '../i18n';
 import { clampPanelHeight, heightAfterKey, type PanelBounds } from './panel-model';
 import './panels.css';
 
@@ -20,6 +21,7 @@ type Props = {
  * area is 12px tall and shows a grip, so it can be found and grabbed without aiming at a hairline.
  */
 export function PanelResizeHandle({ height, bounds, onChange, onReset, controls }: Props) {
+  const { t } = useT();
   const drag = useRef<{ startY: number; startHeight: number } | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -55,14 +57,14 @@ export function PanelResizeHandle({ height, bounds, onChange, onReset, controls 
       data-dragging={dragging || undefined}
       role="separator"
       aria-orientation="horizontal"
-      aria-label="Đổi chiều cao bảng công cụ"
+      aria-label={t('panel.resize.label')}
       aria-controls={controls}
       aria-valuemin={bounds.min}
       aria-valuemax={bounds.max}
       aria-valuenow={height}
-      aria-valuetext={`${height} điểm ảnh`}
+      aria-valuetext={t('panel.resize.valueText', { n: height })}
       tabIndex={0}
-      title="Kéo hoặc dùng phím mũi tên lên/xuống để đổi chiều cao; nhấp đúp để đặt lại"
+      title={t('panel.resize.title')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}

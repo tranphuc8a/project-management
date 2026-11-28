@@ -130,4 +130,7 @@ export const shell: Dictionary<typeof viShell> = {
   'palette.panel.show': 'Show bottom panel',
   'palette.panel.hide': 'Hide bottom panel',
   'palette.panel.keywords': 'terminal output panel bottom panel',
+  'palette.panelMax.maximize': 'Maximize the bottom panel',
+  'palette.panelMax.restore': 'Restore the bottom panel size',
+  'palette.panelMax.keywords': 'terminal output panel maximize full column',
 };

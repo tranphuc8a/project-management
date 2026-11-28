@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { Button, Tooltip } from 'antd';
 import { DownOutlined, FullscreenExitOutlined, FullscreenOutlined } from '@ant-design/icons';
+import { useT } from '../i18n';
 import { LoadingState, TabStrip, VisuallyHidden, type TabDef } from '../design-system';
 import {
   advanceFollow,
@@ -85,6 +86,7 @@ export function BottomPanel({
   onAutoFollowChange,
   focusOnMount = false,
 }: Props) {
+  const { t, locale } = useT();
   const executions = usePanelExecutions();
   const [follow, setFollow] = useState<FollowState>(INITIAL_FOLLOW);
   const headerRef = useRef<HTMLDivElement>(null);
@@ -129,7 +131,7 @@ export function BottomPanel({
             }
           : {}),
       })),
-    [badge?.text, badge?.spoken],
+    [badge?.text, badge?.spoken, locale],
   );
 
   let content: ReactNode;
@@ -157,7 +159,7 @@ export function BottomPanel({
   };
 
   const docked = variant === 'docked';
-  const maximizeLabel = maximized ? 'Khôi phục kích thước bảng công cụ' : 'Phóng to bảng công cụ';
+  const maximizeLabel = maximized ? t('panel.restore') : t('panel.maximize');
   const body = (
     <>
       <div ref={headerRef} className="dwp-panel-header" onDoubleClick={onHeaderDoubleClick}>
@@ -166,14 +168,14 @@ export function BottomPanel({
           tabs={tabs}
           active={tab}
           onChange={(key) => onTabChange(key as PanelTabKey)}
-          label="Công cụ"
+          label={t('panel.tabs')}
           idPrefix="dwp-panel-tab"
           panelId={tabpanelId}
         />
         {docked ? (
           <div className="dwp-panel-header-actions">
             {onToggleMaximized ? (
-              <Tooltip title={`${maximizeLabel} (Ctrl+Shift+\`)`}>
+              <Tooltip title={t('panel.maximizeTip', { label: maximizeLabel })}>
                 <Button
                   type="text"
                   size="small"
@@ -183,11 +185,11 @@ export function BottomPanel({
                 />
               </Tooltip>
             ) : null}
-            <Tooltip title="Ẩn bảng (Ctrl+`)">
+            <Tooltip title={t('panel.hideTip')}>
               <Button
                 type="text"
                 size="small"
-                aria-label="Đóng bảng công cụ"
+                aria-label={t('panel.close')}
                 icon={<DownOutlined />}
                 onClick={onClose}
               />
@@ -203,7 +205,7 @@ export function BottomPanel({
         data-tab={tab}
         tabIndex={0}
       >
-        <Suspense fallback={<LoadingState label="Đang tải nội dung tab" />}>{content}</Suspense>
+        <Suspense fallback={<LoadingState label={t('panel.loadingTab')} />}>{content}</Suspense>
       </div>
     </>
   );
@@ -221,7 +223,7 @@ export function BottomPanel({
     <section
       id={PANEL_ID}
       className="dwp-bottom-panel"
-      aria-label="Bảng công cụ dưới"
+      aria-label={t('panel.region')}
       data-state={maximized ? 'maximized' : 'docked'}
       hidden={hidden}
       style={maximized || height === undefined ? undefined : { height }}

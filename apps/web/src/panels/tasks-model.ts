@@ -5,6 +5,7 @@ import type {
   WorkspaceMemberStateDto,
   WorkspaceRunDto,
 } from '@dwp/contracts';
+import { translate } from '../i18n';
 
 // Pure logic of the Tasks tab: the workspace start/stop runs and workflow runs that are in
 // progress (plus the few that just finished), with a progress count and where to open them.
@@ -56,9 +57,10 @@ export function workflowProgress(
 }
 
 export function progressText(progress: TaskProgress): string {
-  return progress.unit === 'member'
-    ? `${progress.done}/${progress.total} member đã xử lý`
-    : `${progress.done}/${progress.total} node đã xong`;
+  return translate(
+    progress.unit === 'member' ? 'panel.tasks.progressMembers' : 'panel.tasks.progressNodes',
+    { done: progress.done, total: progress.total },
+  );
 }
 
 export function progressPercent(progress: TaskProgress): number {

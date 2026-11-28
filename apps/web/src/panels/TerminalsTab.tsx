@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Typography } from 'antd';
 import { useRealtimeStatus, useRealtimeTopic } from '../api/useRealtime';
 import { EmptyState, InlineError, LoadingState, StatusTag } from '../design-system';
+import { useT } from '../i18n';
 import { LinkButton } from './LinkButton';
 import {
   isTerminalsUnavailable,
@@ -22,6 +23,7 @@ const POLL_DISCONNECTED_MS = 5_000;
  */
 export function TerminalsTab() {
   const queryClient = useQueryClient();
+  const { t } = useT();
   const connected = useRealtimeStatus() === 'connected';
   const query = useQuery({
     queryKey: panelTerminalKeys.list,
@@ -37,21 +39,21 @@ export function TerminalsTab() {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: panelTerminalKeys.list });
   useRealtimeTopic('terminals', { onEvent: refresh, onResync: refresh });
 
-  if (query.isPending) return <LoadingState label="Đang kiểm tra terminal" />;
+  if (query.isPending) return <LoadingState label={t('panel.terminals.checking')} />;
 
   if (query.isError) {
     if (isTerminalsUnavailable(query.error)) {
       return (
         <EmptyState
           compact
-          title="Terminal chưa sẵn sàng"
-          description="Máy chủ hiện chưa cung cấp terminal. Khi tính năng được bật, các phiên terminal sẽ hiện ở đây."
+          title={t('panel.terminals.notReady.title')}
+          description={t('panel.terminals.notReady.description')}
         />
       );
     }
     return (
       <InlineError
-        title="Không tải được danh sách terminal"
+        title={t('panel.terminals.listError')}
         description={query.error.message}
         onRetry={() => void query.refetch()}
       />
@@ -63,9 +65,11 @@ export function TerminalsTab() {
     return (
       <EmptyState
         compact
-        title="Chưa có phiên terminal nào"
-        description="Mở trang Terminals để tạo một phiên shell."
-        action={<LinkButton to="/terminals">Mở Terminals</LinkButton>}
+        title={t('panel.terminals.empty.title')}
+        description={t('panel.terminals.empty.description')}
+        action={
+          <LinkButton to="/terminals">{t('panel.open', { name: t('nav.terminals') })}</LinkButton>
+        }
       />
     );
   }
@@ -74,14 +78,14 @@ export function TerminalsTab() {
     <div className="dwp-panel-scroll">
       <div className="dwp-panel-toolbar">
         <Typography.Text type="secondary" role="status">
-          {running} đang chạy · {sessions.length} phiên
+          {t('panel.terminals.counts', { running, total: sessions.length })}
         </Typography.Text>
         <span className="dwp-panel-spacer" />
         <LinkButton to="/terminals" size="small">
-          Mở Terminals
+          {t('panel.open', { name: t('nav.terminals') })}
         </LinkButton>
       </div>
-      <ul className="dwp-panel-list" aria-label="Phiên terminal">
+      <ul className="dwp-panel-list" aria-label={t('panel.terminals.list')}>
         {sessions.map((session) => (
           <li key={session.id} className="dwp-panel-row">
             <div className="dwp-panel-row-main">
@@ -95,7 +99,9 @@ export function TerminalsTab() {
                 {session.cwd}
               </Typography.Text>
               {session.exitCode !== null && session.state === 'exited' ? (
-                <span className="dwp-panel-meta">exit {session.exitCode}</span>
+                <span className="dwp-panel-meta">
+                  {t('panel.exitCode', { code: session.exitCode })}
+                </span>
               ) : null}
             </div>
           </li>
