@@ -6,6 +6,7 @@ import {
   alpha,
   beta,
   captureRuntimeErrors,
+  confirmStop,
   entry,
   expectNoHorizontalOverflow,
   expectNoSeriousAxeViolations,
@@ -233,13 +234,16 @@ test.describe('projects screens (mocked API)', () => {
 
     await page.getByRole('button', { name: 'Chạy Run' }).click();
     await expect(page.getByRole('log', { name: 'Output' })).toContainText('starting');
-    await expect(page.getByRole('button', { name: 'Chạy Build' })).toBeDisabled();
+    // Only the running action is locked; the project's other actions can still start.
+    await expect(page.getByRole('button', { name: 'Chạy Run' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Chạy Build' })).toBeEnabled();
 
     // Leave and return: the tracked execution id is retained and Stop is still reachable.
     await page.getByRole('button', { name: 'Quay lại danh sách' }).click();
     await expect(page.getByRole('button', { name: 'Dừng alpha-web' })).toBeVisible();
     await page.getByRole('button', { name: 'alpha-web', exact: true }).click();
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await confirmStop(page, 'Run');
     await expect.poll(() => api.calls('POST', /\/executions\/exec-1\/cancel$/)).toHaveLength(1);
     await expect(page.getByText(/Kết thúc: đã hủy/)).toBeVisible();
   });
@@ -466,7 +470,10 @@ test.describe('projects screens (mocked API)', () => {
           name: 'detail',
           path: '/projects/p-alpha',
           ready: async () => {
-            await page.getByRole('button', { name: 'Chạy Run' }).click();
+            // After a reload the mock still reports the action as running, so Run is locked.
+            const run = page.getByRole('button', { name: 'Chạy Run' });
+            await expect(run).toBeVisible();
+            if (await run.isEnabled()) await run.click();
             await expect(page.getByRole('log', { name: 'Output' })).toContainText('starting');
           },
         },
@@ -556,10 +563,13 @@ test.describe('projects journey (real server)', () => {
 
     // SC-002: Stop is one action from the listing.
     await page.getByRole('button', { name: 'Quay lại danh sách' }).click();
-    await expect(page.getByRole('button', { name: /^Dừng / })).toBeVisible();
-    await page.getByRole('button', { name: /^Dừng / }).click();
-    await expect(page.getByRole('button', { name: /^Run / })).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole('button', { name: /^Dừng / })).toHaveCount(0);
+    // Scoped to this project: the e2e database is shared with other specs.
+    await expect(page.getByRole('button', { name: 'Dừng e2e-journey' })).toBeVisible();
+    await page.getByRole('button', { name: 'Dừng e2e-journey' }).click();
+    await expect(page.getByRole('button', { name: 'Run e2e-journey' })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByRole('button', { name: 'Dừng e2e-journey' })).toHaveCount(0);
 
     // Delete the record (detail → confirm) and verify files remain untouched.
     await page.getByRole('button', { name: 'e2e-journey', exact: true }).click();
@@ -567,7 +577,7 @@ test.describe('projects journey (real server)', () => {
     await page.getByRole('button', { name: 'Xóa record project' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Xóa record' }).click();
     await expect(page).toHaveURL(/\/projects$/);
-    await expect(page.getByText('Chưa có project nào')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'e2e-journey', exact: true })).toHaveCount(0);
     expect(await readFile(join(projectDir, 'package.json'), 'utf8')).toBe(manifestBefore);
 
     // The same directory can be detected again as a fresh project after record deletion.

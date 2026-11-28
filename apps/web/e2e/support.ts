@@ -36,6 +36,15 @@ export async function expectNoSeriousAxeViolations(page: Page, label: string) {
   ).toEqual([]);
 }
 
+/** Confirms the "Dừng <tên>?" popconfirm that guards stopping a started execution. */
+export async function confirmStop(page: Page, actionName?: string) {
+  const popconfirm = page.locator('.ant-popconfirm');
+  await expect(popconfirm).toBeVisible();
+  if (actionName) await expect(popconfirm).toContainText(`Dừng ${actionName}?`);
+  await popconfirm.getByRole('button', { name: 'Dừng', exact: true }).click();
+  await expect(popconfirm).toBeHidden();
+}
+
 // ---------------------------------------------------------------------------
 // Mocked API: screen states and edge cases that a real backend cannot produce on demand.
 // Mirrors docs/14-executions-contract.md (run → ExecutionDto, output via /output?afterSeq).
@@ -52,6 +61,8 @@ export type MockAction = {
   workingDirectory?: string;
   timeoutMs?: number | null;
   maxAttempts?: number;
+  /** TCP port of the action (US4); reported as `port` on the action DTO. */
+  port?: number | null;
 };
 
 export type MockProject = {
@@ -129,9 +140,7 @@ export function entry(
   return { seq, at: new Date(1_700_000_000_000 + seq * 1000).toISOString(), stream, text };
 }
 
-export function makeExecution(
-  overrides: Partial<MockExecution> & { id: string },
-): MockExecution {
+export function makeExecution(overrides: Partial<MockExecution> & { id: string }): MockExecution {
   return {
     projectId: 'p-alpha',
     actionId: 'a-alpha-run',
@@ -200,16 +209,23 @@ export const beta = mockProject({
 });
 export const gamma = mockProject({ id: 'p-gamma', name: 'gamma-notes', pinned: true });
 
-type ExecutionDtoShape = Omit<MockExecution, 'attempts' | 'environment' | 'output' | 'outputTruncated'>;
+type ExecutionDtoShape = Omit<
+  MockExecution,
+  'attempts' | 'environment' | 'output' | 'outputTruncated'
+>;
+
+function pick<T extends object, K extends keyof T>(source: T, omit: readonly K[]): Omit<T, K> {
+  const copy = { ...source };
+  for (const key of omit) delete copy[key];
+  return copy;
+}
 
 function toDto(execution: MockExecution): ExecutionDtoShape {
-  const { attempts: _a, environment: _e, output: _o, outputTruncated: _t, ...dto } = execution;
-  return dto;
+  return pick(execution, ['attempts', 'environment', 'output', 'outputTruncated']);
 }
 
 function toDetail(execution: MockExecution) {
-  const { output: _o, outputTruncated: _t, ...detail } = execution;
-  return detail;
+  return pick(execution, ['output', 'outputTruncated']);
 }
 
 export class MockApi {
@@ -225,6 +241,10 @@ export class MockApi {
     output: [entry(1, 'stdout', 'starting\n')],
   });
   runConflict = false;
+  /** Like the server: an action with a queued/starting/running execution answers 409 on run. */
+  enforceActionConflict = true;
+  /** Execution id -> sequential group key it was started with. */
+  private readonly groups = new Map<string, string>();
   /** State of an execution created by `POST /executions/:id/rerun`. */
   rerunState: ExecutionState = 'queued';
   detection: unknown = null;
@@ -247,10 +267,25 @@ export class MockApi {
   }
 
   seed(...executions: MockExecution[]) {
-    for (const execution of executions) this.executions.set(execution.id, structuredClone(execution));
+    for (const execution of executions)
+      this.executions.set(execution.id, structuredClone(execution));
   }
 
-  private findAction(actionId: string) {
+  private isActive(execution: MockExecution) {
+    return ['queued', 'starting', 'running'].includes(execution.state);
+  }
+
+  /** Ends an execution the way the backend would (state, exit code, timestamps). */
+  settle(id: string, state: ExecutionState = 'succeeded') {
+    const execution = this.executions.get(id);
+    if (!execution) throw new Error(`Unknown execution ${id}`);
+    execution.state = state;
+    execution.exitCode = state === 'succeeded' ? 0 : state === 'failed' ? 1 : null;
+    execution.endedAt = (execution.startedAt ?? execution.queuedAt) + 1000;
+    execution.durationMs = 1000;
+  }
+
+  protected findAction(actionId: string) {
     for (const project of this.projects) {
       const action = project.actions.find((a) => a.id === actionId);
       if (action) return { project, action };
@@ -272,6 +307,7 @@ export class MockApi {
       workingDirectory: a.workingDirectory ?? project.path,
       timeoutMs: a.timeoutMs ?? null,
       maxAttempts: a.maxAttempts ?? 1,
+      port: a.port ?? null,
       createdAt: 1,
       updatedAt: 1,
     };
@@ -312,6 +348,20 @@ export class MockApi {
       return json(200, { data: project });
     }
 
+    // --- Notifications (US7): the shell bell asks for the unread count on every page, so the base
+    // mock answers it; specs that care about notifications use `MonitoringFilesBackupApi`.
+    if (method === 'GET' && path === '/notifications/unread-count') {
+      return json(200, { data: { unread: 0 } });
+    }
+
+    // --- Environments (US5): no profiles by default, so screens that only list them stay quiet.
+    if (method === 'GET' && path === '/env-profiles') return json(200, { data: [] });
+    const actionEnv = path.match(/^\/actions\/([^/]+)\/env-profile$/);
+    if (actionEnv) {
+      const profileId = method === 'PUT' ? (body as { profileId: string | null }).profileId : null;
+      return json(200, { data: { actionId: actionEnv[1], profileId } });
+    }
+
     // --- Actions -------------------------------------------------------------------------
     const createAction = path.match(/^\/projects\/([^/]+)\/actions$/);
     if (method === 'POST' && createAction) {
@@ -330,13 +380,33 @@ export class MockApi {
     if (method === 'POST' && runMatch) {
       const found = this.findAction(runMatch[1] as string);
       if (!found) return error(404, 'NOT_FOUND', 'The action was not found.');
-      if (this.runConflict) return error(409, 'CONFLICT', 'Action đang chạy hoặc đang chờ.');
+      const active = [...this.executions.values()].filter((e) => this.isActive(e));
+      if (
+        this.runConflict ||
+        (this.enforceActionConflict && active.some((e) => e.actionId === found.action.id))
+      ) {
+        return error(409, 'CONFLICT', 'Action đang chạy hoặc đang chờ.');
+      }
+      const run = body as { mode?: string; groupKey?: string } | null;
+      // Several runs may start from one template: later ones get their own id.
+      const taken = this.executions.has(this.runResult.id);
+      this.counter += 1;
       const created = structuredClone({
         ...this.runResult,
+        ...(taken ? { id: `${this.runResult.id}-${this.counter}` } : {}),
         projectId: found.project.id,
         actionId: found.action.id,
         actionName: found.action.name,
       });
+      // Sequential runs of one group wait behind the group's unfinished work.
+      if (run?.mode === 'sequential' && run.groupKey) {
+        const blocked = active.some((e) => this.groups.get(e.id) === run.groupKey);
+        if (blocked) {
+          created.state = 'queued';
+          created.startedAt = null;
+        }
+        this.groups.set(created.id, run.groupKey);
+      }
       this.executions.set(created.id, created);
       return json(202, { data: toDto(created) });
     }
@@ -420,7 +490,10 @@ export class MockApi {
             data: {
               entries,
               truncated: current.outputTruncated,
-              lastSeq: entries.length > 0 ? (entries[entries.length - 1] as MockOutputEntry).seq : afterSeq,
+              lastSeq:
+                entries.length > 0
+                  ? (entries[entries.length - 1] as MockOutputEntry).seq
+                  : afterSeq,
             },
           });
         }

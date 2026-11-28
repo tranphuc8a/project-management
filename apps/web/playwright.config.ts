@@ -19,6 +19,8 @@ const serverEnv = {
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
+  // One shared API + database: specs (e.g. config restore) must never overlap.
+  workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
