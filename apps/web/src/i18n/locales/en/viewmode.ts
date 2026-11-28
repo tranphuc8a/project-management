@@ -45,8 +45,7 @@ export const viewmode: Dictionary<typeof viViewmode> = {
   'shortcuts.tray': "Open / close the screen's tools row",
   'shortcuts.termCopy': 'Copy the selection',
   'shortcuts.termPaste': 'Paste',
-  'shortcuts.termSearch':
-    'Search the terminal (instead of Focus while the cursor is in a terminal)',
+  'shortcuts.termSearch': 'Search the terminal',
   'shortcuts.termLeave': 'Leave the terminal (Tab and Esc belong to the shell)',
   'shortcuts.termPane': 'Previous / next pane',
   'shortcuts.rebindNote': 'Shortcuts cannot be remapped in the interface yet.',

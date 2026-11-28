@@ -12,7 +12,8 @@ import { monitoring } from './monitoring';
 import { panels } from './panels';
 import { settings } from './settings';
 import { shell } from './shell';
+import { terminals } from './terminals';
 import { viewmode } from './viewmode';
 
 /** Must provide exactly the keys of `vi`: a missing key is a type error. */
-export const en: Dictionary<ViDictionary> = { ...common, ...shell, ...ds, ...executions, ...notifications, ...ports, ...processes, ...workflows, ...workspaces, ...list, ...monitoring, ...panels, ...settings, ...viewmode };
+export const en: Dictionary<ViDictionary> = { ...common, ...shell, ...ds, ...executions, ...notifications, ...ports, ...processes, ...workflows, ...workspaces, ...list, ...monitoring, ...panels, ...settings, ...terminals, ...viewmode };

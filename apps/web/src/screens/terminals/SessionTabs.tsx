@@ -2,12 +2,10 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Button, Input, Popconfirm, Select, Tooltip } from 'antd';
 import { CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import type { TerminalSessionDto } from '@dwp/contracts';
-import {
-  closeKind,
-  DELETE_OUTPUT_DESCRIPTION,
-  DELETE_OUTPUT_TITLE,
-  sessionStateLabel,
-} from './terminal-model';
+import { statusTokens } from '../../design-system/theme';
+import { useDwpTheme } from '../../design-system/ThemeProvider';
+import { useT } from '../../i18n';
+import { closeKind, sessionDot, sessionStateLabel } from './terminal-model';
 
 type Props = {
   sessions: TerminalSessionDto[];
@@ -23,6 +21,8 @@ type Props = {
 };
 
 const NAME_MAX = 100;
+/** Which process-status colour each tab dot borrows (the same palette as the pane footer). */
+const DOT_STATE = { live: 'Running', idle: 'Exited', warn: 'Orphan', off: 'Stopped' } as const;
 
 /** Confirmation of removing an exited session: its saved output is deleted with it. */
 export function DeleteOutputConfirm({
@@ -32,12 +32,13 @@ export function DeleteOutputConfirm({
   onConfirm: () => void;
   children: ReactElement;
 }) {
+  const { t } = useT();
   return (
     <Popconfirm
-      title={DELETE_OUTPUT_TITLE}
-      description={DELETE_OUTPUT_DESCRIPTION}
-      okText="Xóa phiên"
-      cancelText="Giữ lại"
+      title={t('terminals.close.deleteOutputTitle')}
+      description={t('terminals.close.deleteOutputDescription')}
+      okText={t('terminals.close.deleteOutputOk')}
+      cancelText={t('terminals.close.keep')}
       okButtonProps={{ danger: true }}
       placement="bottomRight"
       classNames={{ root: 'dwp-term-popconfirm' }}
@@ -55,14 +56,15 @@ function CloseControl({
   session: TerminalSessionDto;
   onClose: (session: TerminalSessionDto) => void;
 }) {
+  const { t } = useT();
   const kind = closeKind(session);
   if (kind === 'stop') {
     return (
       <Popconfirm
-        title={`Đóng terminal "${session.name}"?`}
-        description="Thao tác này dừng shell và toàn bộ tiến trình nó đã chạy (kể cả tiến trình nền). Phần chưa lưu trong các chương trình đó sẽ mất."
-        okText="Dừng và đóng"
-        cancelText="Giữ lại"
+        title={t('terminals.close.stopTitle', { name: session.name })}
+        description={t('terminals.close.stopDescription')}
+        okText={t('terminals.close.stopOk')}
+        cancelText={t('terminals.close.keep')}
         okButtonProps={{ danger: true }}
         placement="bottomRight"
         classNames={{ root: 'dwp-term-popconfirm' }}
@@ -73,7 +75,7 @@ function CloseControl({
           size="small"
           className="dwp-term-tab-action"
           icon={<CloseOutlined aria-hidden="true" />}
-          aria-label={`Đóng ${session.name}`}
+          aria-label={t('terminals.close.aria', { name: session.name })}
         />
       </Popconfirm>
     );
@@ -84,7 +86,7 @@ function CloseControl({
       size="small"
       className="dwp-term-tab-action"
       icon={<DeleteOutlined aria-hidden="true" />}
-      aria-label={`Xóa phiên ${session.name}`}
+      aria-label={t('terminals.close.deleteAria', { name: session.name })}
       {...(kind === 'remove' ? { onClick: () => onClose(session) } : {})}
     />
   );
@@ -92,7 +94,7 @@ function CloseControl({
     return <DeleteOutputConfirm onConfirm={() => onClose(session)}>{button}</DeleteOutputConfirm>;
   }
   // Lost: no output is left to lose, so removing the record needs no confirmation.
-  return <Tooltip title="Xóa phiên đã mất khỏi danh sách">{button}</Tooltip>;
+  return <Tooltip title={t('terminals.close.lostTip')}>{button}</Tooltip>;
 }
 
 function RenameForm({
@@ -106,6 +108,7 @@ function RenameForm({
   onSubmit: (name: string) => void;
   onCancel: () => void;
 }) {
+  const { t } = useT();
   const [value, setValue] = useState(session.name);
   const inputRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
@@ -131,7 +134,7 @@ function RenameForm({
         size="small"
         value={value}
         maxLength={NAME_MAX}
-        aria-label={`Tên mới cho ${session.name}`}
+        aria-label={t('terminals.tabs.renameInput', { name: session.name })}
         status={valid ? '' : 'error'}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
@@ -146,14 +149,14 @@ function RenameForm({
         type="primary"
         htmlType="submit"
         icon={<CheckOutlined aria-hidden="true" />}
-        aria-label="Lưu tên"
+        aria-label={t('terminals.tabs.save')}
         disabled={!valid}
         loading={pending}
       />
       <Button
         size="small"
         icon={<CloseOutlined aria-hidden="true" />}
-        aria-label="Hủy đổi tên"
+        aria-label={t('terminals.tabs.cancel')}
         onClick={onCancel}
       />
     </form>
@@ -161,8 +164,9 @@ function RenameForm({
 }
 
 /**
- * Named session tabs. Each session is a button (not a role=tab: the rename and close buttons next
- * to it are separate controls, which a tablist cannot contain). Narrow screens use a select.
+ * Named session tabs in one row (the TermBar's left part). Each session is a button (not a
+ * role=tab: the rename and close buttons next to it are separate controls, which a tablist cannot
+ * contain) with a status dot; a double-click or F2 renames it. Narrow screens use a select.
  */
 export function SessionTabs({
   sessions,
@@ -174,7 +178,11 @@ export function SessionTabs({
   onRename,
   onClose,
 }: Props) {
+  const { t } = useT();
+  const { mode } = useDwpTheme();
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  const dotColor = (state: TerminalSessionDto['state']) =>
+    statusTokens[mode].process[DOT_STATE[sessionDot(state)]].color;
 
   const submitRename = async (id: string, name: string) => {
     try {
@@ -190,7 +198,7 @@ export function SessionTabs({
 
   if (narrow) {
     return (
-      <nav className="dwp-term-tabs-narrow" aria-label="Phiên terminal">
+      <nav className="dwp-term-tabs-narrow" aria-label={t('terminals.tabs.aria')}>
         {renamingSession ? (
           <RenameForm
             session={renamingSession}
@@ -201,16 +209,19 @@ export function SessionTabs({
         ) : (
           <Select
             className="dwp-term-session-select"
-            aria-label="Chọn phiên terminal"
+            aria-label={t('terminals.tabs.select')}
             value={activeId ?? null}
-            placeholder="Chọn phiên"
+            placeholder={t('terminals.tabs.placeholder')}
             onChange={onSelect}
             options={sessions.map((session) => ({
               value: session.id,
               label:
                 session.state === 'running'
                   ? session.name
-                  : `${session.name} (${sessionStateLabel(session.state)})`,
+                  : t('terminals.tabs.withState', {
+                      name: session.name,
+                      state: sessionStateLabel(session.state),
+                    }),
             }))}
           />
         )}
@@ -220,7 +231,7 @@ export function SessionTabs({
               type="text"
               size="small"
               icon={<EditOutlined aria-hidden="true" />}
-              aria-label={`Đổi tên ${activeSession.name}`}
+              aria-label={t('terminals.tabs.renameFor', { name: activeSession.name })}
               onClick={() => setRenamingId(activeSession.id)}
             />
             <CloseControl session={activeSession} onClose={onClose} />
@@ -231,7 +242,7 @@ export function SessionTabs({
   }
 
   return (
-    <nav aria-label="Phiên terminal">
+    <nav className="dwp-term-tabs-nav" aria-label={t('terminals.tabs.aria')}>
       <ul className="dwp-term-tabs">
         {sessions.map((session) => {
           const active = session.id === activeId;
@@ -254,27 +265,43 @@ export function SessionTabs({
                 type="button"
                 className="dwp-term-tab-main"
                 aria-current={active ? 'true' : undefined}
+                aria-keyshortcuts="F2"
                 title={session.cwd}
                 onClick={() => onSelect(session.id)}
+                onDoubleClick={() => setRenamingId(session.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'F2') {
+                    event.preventDefault();
+                    setRenamingId(session.id);
+                  }
+                }}
               >
+                <span
+                  className="dwp-term-dot"
+                  data-dot={sessionDot(session.state)}
+                  style={{ ['--dwp-status-color' as string]: dotColor(session.state) }}
+                  aria-hidden="true"
+                />
                 <span className="dwp-term-tab-name">{session.name}</span>
                 {session.state !== 'running' ? (
                   <span className="dwp-term-tab-state">{sessionStateLabel(session.state)}</span>
                 ) : null}
                 {pane !== undefined && paneOf.size > 1 ? (
-                  <span className="dwp-term-tab-pane">Pane {pane}</span>
+                  <span className="dwp-term-tab-pane">{t('terminals.tabs.pane', { n: pane })}</span>
                 ) : null}
               </button>
-              <Tooltip title="Đổi tên">
-                <Button
-                  type="text"
-                  size="small"
-                  className="dwp-term-tab-action"
-                  icon={<EditOutlined aria-hidden="true" />}
-                  aria-label={`Đổi tên ${session.name}`}
-                  onClick={() => setRenamingId(session.id)}
-                />
-              </Tooltip>
+              {active ? (
+                <Tooltip title={t('terminals.tabs.renameTip')}>
+                  <Button
+                    type="text"
+                    size="small"
+                    className="dwp-term-tab-action"
+                    icon={<EditOutlined aria-hidden="true" />}
+                    aria-label={t('terminals.tabs.renameFor', { name: session.name })}
+                    onClick={() => setRenamingId(session.id)}
+                  />
+                </Tooltip>
+              ) : null}
               <CloseControl session={session} onClose={onClose} />
             </li>
           );

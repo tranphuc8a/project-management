@@ -106,7 +106,7 @@ export const ds: Dictionary<typeof viDs> = {
   'terminal.search.none': 'No results',
   'terminal.region': 'Terminal {title}',
   'terminal.toolbar': 'Terminal tools {title}',
-  'terminal.find.tooltip': 'Search output (Ctrl+Shift+F)',
+  'terminal.find.tooltip': 'Search output (Ctrl+Shift+S)',
   'terminal.find': 'Search output',
   'terminal.copy.tooltip': 'Copy selection (Ctrl+Shift+C)',
   'terminal.copy': 'Copy selection',
@@ -154,5 +154,5 @@ export const ds: Dictionary<typeof viDs> = {
   'terminal.searchBar.caseSensitive': 'Match case',
   'terminal.searchBar.close': 'Close search',
   'terminal.hint':
-    'Tab and Esc are sent to the shell. Leave the terminal: Ctrl+Shift+M or Esc twice in a row (the first Esc still goes to the shell). Search: Ctrl+Shift+F · Copy/Paste: Ctrl+Shift+C / V · Switch pane: Ctrl+Shift+← / →.',
+    'Tab and Esc are sent to the shell. Leave the terminal: Ctrl+Shift+M or Esc twice in a row (the first Esc still goes to the shell). Search: Ctrl+Shift+S · Focus: Ctrl+Shift+F · Copy/Paste: Ctrl+Shift+C / V · Switch pane: Ctrl+Shift+← / →.',
 };

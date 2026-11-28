@@ -1,5 +1,6 @@
 import type { TerminalErrorCode, TerminalSessionDto } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
+import { translate, type MessageKey } from '../../i18n';
 
 /**
  * Pure model of the Terminals screen: open tabs and split layout (and how they are saved),
@@ -10,12 +11,16 @@ import { ApiClientError } from '../../api/client';
 
 export type SplitKind = 'single' | 'cols' | 'rows' | 'grid';
 
-export const SPLIT_LABEL: Record<SplitKind, string> = {
-  single: 'Một pane',
-  cols: 'Chia đôi dọc (2 cột)',
-  rows: 'Chia đôi ngang (2 hàng)',
-  grid: 'Lưới 2×2 (4 pane)',
-};
+const SPLIT_KEYS = {
+  single: ['terminals.split.single', 'terminals.split.short.single'],
+  cols: ['terminals.split.cols', 'terminals.split.short.cols'],
+  rows: ['terminals.split.rows', 'terminals.split.short.rows'],
+  grid: ['terminals.split.grid', 'terminals.split.short.grid'],
+} as const satisfies Record<SplitKind, readonly [MessageKey, MessageKey]>;
+
+/** Name of a split in the menu ("Chia đôi dọc (2 cột)") and the short form the closed select shows. */
+export const splitLabel = (kind: SplitKind): string => translate(SPLIT_KEYS[kind][0]);
+export const splitShortLabel = (kind: SplitKind): string => translate(SPLIT_KEYS[kind][1]);
 
 export const SPLIT_KINDS: SplitKind[] = ['single', 'cols', 'rows', 'grid'];
 
@@ -314,20 +319,35 @@ export const needsCloseConfirmation = (
     Partial<Pick<TerminalSessionDto, 'lastSeq' | 'exitCode'>>,
 ): boolean => closeKind({ lastSeq: 0, exitCode: null, ...session }) !== 'remove';
 
-export const DELETE_OUTPUT_TITLE = 'Xóa phiên đã thoát?';
-export const DELETE_OUTPUT_DESCRIPTION =
-  'Output đã lưu sẽ bị xóa và không xem hay tải lại được. Hãy "Tải output" trước nếu cần.';
-
 export function sessionStateLabel(state: TerminalSessionDto['state']): string {
   switch (state) {
     case 'running':
-      return 'Đang chạy';
+      return translate('terminals.sessionState.running');
     case 'exited':
-      return 'Đã thoát';
+      return translate('terminals.sessionState.exited');
     case 'lost':
-      return 'Không khôi phục được';
+      return translate('terminals.sessionState.lost');
     case 'closed':
-      return 'Đã đóng';
+      return translate('terminals.sessionState.closed');
+  }
+}
+
+/**
+ * Status dot of a session tab: `live` is a running shell, `idle` one that has exited (its output
+ * can still be read), `warn` one the backend lost, `off` a closed one.
+ */
+export type SessionDot = 'live' | 'idle' | 'warn' | 'off';
+
+export function sessionDot(state: TerminalSessionDto['state']): SessionDot {
+  switch (state) {
+    case 'running':
+      return 'live';
+    case 'exited':
+      return 'idle';
+    case 'lost':
+      return 'warn';
+    case 'closed':
+      return 'off';
   }
 }
 
@@ -352,15 +372,17 @@ export type TerminalErrorInfo = {
   names: string[];
 };
 
-const SHELL_REASON: Record<string, string> = {
-  executable_not_found: 'không tìm thấy file thực thi',
-  not_a_file: 'đường dẫn không phải là file',
-  not_executable: 'file không có quyền thực thi',
-};
+const SHELL_REASON = {
+  executable_not_found: 'terminals.reason.executable_not_found',
+  not_a_file: 'terminals.reason.not_a_file',
+  not_executable: 'terminals.reason.not_executable',
+} as const satisfies Record<string, MessageKey>;
 
 export function shellReasonText(reason: string | null | undefined): string {
-  if (!reason) return 'không dùng được';
-  return SHELL_REASON[reason] ?? reason;
+  if (!reason) return translate('terminals.reason.unknown');
+  return reason in SHELL_REASON
+    ? translate(SHELL_REASON[reason as keyof typeof SHELL_REASON])
+    : reason;
 }
 
 function detailString(details: Record<string, unknown> | undefined, key: string): string | null {
@@ -373,7 +395,7 @@ export function describeTerminalError(error: unknown): TerminalErrorInfo {
   if (!(error instanceof ApiClientError)) {
     return {
       kind: 'generic',
-      message: error instanceof Error ? error.message : 'Đã xảy ra lỗi không xác định.',
+      message: error instanceof Error ? error.message : translate('terminals.error.unknown'),
       code: null,
       names: [],
     };
@@ -385,45 +407,52 @@ export function describeTerminalError(error: unknown): TerminalErrorInfo {
       return {
         ...base,
         kind: 'unavailable',
-        message:
-          'Thư viện pseudo-terminal (node-pty) không nạp được trên máy chủ này nên chưa thể mở terminal. Kiểm tra bản cài đặt rồi thử lại.',
+        message: translate('terminals.error.ptyUnavailable'),
       };
     case 'TERMINAL_UNSUPPORTED_PLATFORM':
       return {
         ...base,
         kind: 'unavailable',
-        message: 'Nền tảng của máy chủ chưa hỗ trợ terminal tương tác.',
+        message: translate('terminals.error.unsupportedPlatform'),
       };
     case 'TERMINAL_LIMIT_REACHED': {
       const limit = error.details?.limit;
       return {
         ...base,
         kind: 'limit',
-        message:
-          (typeof limit === 'number'
-            ? `Đã đạt giới hạn ${limit} phiên đang chạy cùng lúc.`
-            : 'Đã đạt giới hạn số phiên đang chạy cùng lúc.') + ' Hãy đóng một phiên rồi thử lại.',
+        message: `${
+          typeof limit === 'number'
+            ? translate('terminals.error.limit', { limit })
+            : translate('terminals.error.limitUnknown')
+        } ${translate('terminals.error.limitHint')}`,
       };
     }
     case 'TERMINAL_SHELL_UNAVAILABLE': {
       const executable = detailString(error.details, 'executable');
+      const reason = shellReasonText(detailString(error.details, 'reason'));
       return {
         ...base,
         kind: 'shell',
-        message: `Shell${executable ? ` ${executable}` : ''} không chạy được: ${shellReasonText(detailString(error.details, 'reason'))}. Cổng thông tin không tự đổi sang shell khác; hãy chọn profile khác hoặc sửa đường dẫn.`,
+        message: executable
+          ? translate('terminals.error.shellUnavailable', { executable, reason })
+          : translate('terminals.error.shellUnavailableAnon', { reason }),
       };
     }
     case 'TERMINAL_NO_SHELL':
       return {
         ...base,
         kind: 'shell',
-        message: 'Máy chủ không có shell nào dùng được. Tạo profile trỏ tới một shell có sẵn.',
+        message: translate('terminals.error.noShell'),
       };
     case 'TERMINAL_SPAWN_FAILED':
       return {
         ...base,
         kind: 'shell',
-        message: `Không khởi động được shell${detailString(error.details, 'executable') ? ` ${detailString(error.details, 'executable')}` : ''} (quyền hoặc giới hạn của hệ điều hành).`,
+        message: detailString(error.details, 'executable')
+          ? translate('terminals.error.spawnFailed', {
+              executable: detailString(error.details, 'executable') as string,
+            })
+          : translate('terminals.error.spawnFailedAnon'),
       };
     case 'TERMINAL_PROFILE_SECRET_ENV': {
       const names = Array.isArray(error.details?.names)
@@ -435,51 +464,67 @@ export function describeTerminalError(error: unknown): TerminalErrorInfo {
         code,
         names,
         kind: 'secret',
-        message: `Biến môi trường trông như bí mật nên không được lưu trong profile${names.length > 0 ? `: ${names.join(', ')}` : ''}. Profile được xuất cùng cấu hình; hãy bỏ các biến này (đặt secret trong Environments).`,
+        message: translate('terminals.error.secretEnv', {
+          names: names.length > 0 ? `: ${names.join(', ')}` : '',
+        }),
       };
     }
     case 'TERMINAL_PROFILE_INVALID':
-      return { ...base, kind: 'generic', message: `Profile không hợp lệ: ${error.message}` };
+      return {
+        ...base,
+        kind: 'generic',
+        message: translate('terminals.error.profileInvalid', { message: error.message }),
+      };
     case 'TERMINAL_PROFILE_NAME_CONFLICT':
       return {
         ...base,
         kind: 'conflict',
-        message: 'Đã có profile trùng tên (không phân biệt hoa thường).',
+        message: translate('terminals.error.nameConflict'),
       };
     case 'TERMINAL_CWD_NOT_ALLOWED':
       return {
         ...base,
         kind: 'cwd',
-        message:
-          'Thư mục làm việc nằm ngoài project (kể cả qua symlink hoặc ..). Chọn thư mục trong project.',
+        message: translate('terminals.error.cwdNotAllowed'),
       };
     case 'TERMINAL_CWD_INVALID':
       return {
         ...base,
         kind: 'cwd',
-        message: 'Thư mục làm việc không tồn tại hoặc không phải là thư mục.',
+        message: translate('terminals.error.cwdInvalid'),
       };
     case 'TERMINAL_NOT_FOUND':
-      return { ...base, kind: 'not_found', message: 'Phiên terminal không còn trên máy chủ.' };
+      return { ...base, kind: 'not_found', message: translate('terminals.error.notFound') };
     case 'TERMINAL_PROFILE_NOT_FOUND':
-      return { ...base, kind: 'not_found', message: 'Profile không còn tồn tại.' };
+      return {
+        ...base,
+        kind: 'not_found',
+        message: translate('terminals.error.profileNotFound'),
+      };
     case 'TERMINAL_PROJECT_NOT_FOUND':
-      return { ...base, kind: 'not_found', message: 'Project không còn tồn tại.' };
+      return {
+        ...base,
+        kind: 'not_found',
+        message: translate('terminals.error.projectNotFound'),
+      };
     case 'TERMINAL_NOT_RUNNING':
       return {
         ...base,
         kind: 'conflict',
-        message: 'Phiên đã kết thúc nên không thực hiện được thao tác này.',
+        message: translate('terminals.error.notRunning'),
       };
     case 'TERMINAL_OUTPUT_UNAVAILABLE':
       return {
         ...base,
         kind: 'conflict',
-        message:
-          'Phiên không còn output trong bộ nhớ nên không tải được log (ví dụ phiên đã mất sau khi backend khởi động lại).',
+        message: translate('terminals.error.outputUnavailable'),
       };
     case 'SHUTTING_DOWN':
-      return { ...base, kind: 'unavailable', message: 'Backend đang tắt. Thử lại sau vài giây.' };
+      return {
+        ...base,
+        kind: 'unavailable',
+        message: translate('terminals.error.shuttingDown'),
+      };
     default:
       return { ...base, kind: 'generic', message: error.message };
   }

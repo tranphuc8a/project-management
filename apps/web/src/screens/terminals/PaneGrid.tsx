@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Alert, Button, Typography } from 'antd';
 import type { TerminalSessionDto } from '@dwp/contracts';
 import { EmptyState, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import type { TerminalPaneSettings } from '../../design-system/TerminalPane';
 import { DeleteOutputConfirm } from './SessionTabs';
 import { visiblePanes, type TerminalLayout } from './terminal-model';
@@ -34,26 +35,30 @@ function LostSession({
   onReopen: () => void;
   onDismiss: () => void;
 }) {
+  const { t } = useT();
   return (
-    <div className="dwp-term-lost" role="region" aria-label={`Terminal ${session.name} đã mất`}>
+    <div
+      className="dwp-term-lost"
+      role="region"
+      aria-label={t('terminals.grid.lostRegion', { name: session.name })}
+    >
       <Alert
         type="warning"
         showIcon
         role="alert"
-        title="Phiên không khôi phục được sau khi backend khởi động lại"
+        title={t('terminals.grid.lostTitle')}
         description={
           <div className="dwp-term-alert-body">
             <span>
-              Shell và mọi tiến trình trong &quot;{session.name}&quot; đã dừng cùng backend cũ nên
-              không thể nối lại hay xem output. Thư mục làm việc trước đó:{' '}
+              {t('terminals.grid.lostBody', { name: session.name })}{' '}
               <Typography.Text code>{session.cwd}</Typography.Text>
             </span>
             <div className="dwp-term-lost-actions">
               <Button type="primary" size="small" onClick={onReopen}>
-                Mở phiên mới cùng cấu hình
+                {t('terminals.grid.reopen')}
               </Button>
               <Button size="small" onClick={onDismiss}>
-                Xóa phiên này khỏi danh sách
+                {t('terminals.grid.dismissLost')}
               </Button>
             </div>
           </div>
@@ -63,7 +68,11 @@ function LostSession({
   );
 }
 
-/** The panes of the current split. A narrow screen shows only the focused pane. */
+/**
+ * The panes of the current split; the grid fills the height the screen gives it. A narrow screen
+ * shows only the focused pane. With more than one pane each gets a one-line head (number, name,
+ * which one is selected); a single pane has none, its footer already names project and folder.
+ */
 export function PaneGrid({
   layout,
   sessions,
@@ -78,8 +87,9 @@ export function PaneGrid({
   onDismiss,
   onDownloadLog,
 }: Props) {
+  const { t } = useT();
   const panes = visiblePanes(layout, narrow);
-  const multi = layout.panes.length > 1;
+  const multi = layout.panes.length > 1 && !narrow;
   const gridClass = `dwp-term-grid is-${narrow ? 'single' : layout.split}`;
 
   return (
@@ -93,35 +103,34 @@ export function PaneGrid({
             key={index}
             className={focused && multi ? 'dwp-term-pane-frame is-focused' : 'dwp-term-pane-frame'}
             role="group"
-            aria-label={multi ? `Pane ${index + 1}` : 'Pane terminal'}
+            aria-label={
+              layout.panes.length > 1
+                ? t('terminals.grid.paneN', { n: index + 1 })
+                : t('terminals.grid.pane')
+            }
             onMouseDownCapture={() => onFocusPane(index)}
           >
-            {session ? (
+            {session && multi ? (
               <div className="dwp-term-pane-head">
-                {multi ? <span className="dwp-term-pane-index">Pane {index + 1}</span> : null}
+                <span className="dwp-term-pane-index">
+                  {t('terminals.grid.paneN', { n: index + 1 })}
+                </span>
                 <Typography.Text strong ellipsis>
                   {session.name}
                 </Typography.Text>
-                {project ? <Typography.Text type="secondary">{project}</Typography.Text> : null}
-                <Typography.Text
-                  type="secondary"
-                  ellipsis
-                  className="dwp-term-code"
-                  title={session.cwd}
-                >
-                  {session.cwd}
-                </Typography.Text>
-                {focused && multi ? <span className="dwp-term-pane-badge">Đang chọn</span> : null}
+                {focused ? (
+                  <span className="dwp-term-pane-badge">{t('terminals.grid.selected')}</span>
+                ) : null}
               </div>
             ) : null}
             {!session ? (
               <EmptyState
                 compact
-                title="Pane trống"
-                description="Chọn một tab ở trên để hiển thị ở đây, hoặc mở terminal mới."
+                title={t('terminals.grid.emptyTitle')}
+                description={t('terminals.grid.emptyDescription')}
                 action={
                   <Button size="small" onClick={onOpenNew}>
-                    Mở terminal mới
+                    {t('terminals.bar.new')}
                   </Button>
                 }
               />
@@ -132,24 +141,31 @@ export function PaneGrid({
                 onDismiss={() => onDismiss(session)}
               />
             ) : (
-              <Suspense fallback={<LoadingState label="Đang tải terminal" />}>
+              <Suspense fallback={<LoadingState label={t('terminals.grid.loading')} />}>
                 <TerminalPane
                   key={session.id}
                   sessionId={session.id}
                   title={session.name}
                   settings={settings}
                   focused={focused}
+                  showFocusRing={focused && multi}
                   autoFocus={freshId === session.id}
                   onFocusPane={() => onFocusPane(index)}
                   onSwitchPane={onSwitchPane}
                   onDownloadLog={(raw) => onDownloadLog(session.id, raw)}
+                  meta={
+                    <span className="dwp-term-meta" title={session.cwd}>
+                      {project ? <span className="dwp-term-meta-project">{project}</span> : null}
+                      <span className="dwp-term-meta-cwd">{session.cwd}</span>
+                    </span>
+                  }
                   exitedActions={
                     <div className="dwp-term-lost-actions">
                       <Button size="small" type="primary" onClick={() => onReopen(session)}>
-                        Mở phiên mới cùng cấu hình
+                        {t('terminals.grid.reopen')}
                       </Button>
                       <DeleteOutputConfirm onConfirm={() => onDismiss(session)}>
-                        <Button size="small">Xóa phiên</Button>
+                        <Button size="small">{t('terminals.close.deleteOutputOk')}</Button>
                       </DeleteOutputConfirm>
                     </div>
                   }

@@ -3,6 +3,7 @@ import { Alert, AutoComplete, Button, Form, Input, Modal, Select, Typography } f
 import { useQuery } from '@tanstack/react-query';
 import type { ProjectListItemDto, TerminalProfileDto } from '@dwp/contracts';
 import { fileKeys, listDirectory } from '../../api/files';
+import { useT } from '../../i18n';
 import { AppLink } from '../../shell/AppLink';
 import { shellReasonText, splitDirectoryInput, type TerminalErrorInfo } from './terminal-model';
 
@@ -53,6 +54,7 @@ export function NewTerminalModal({
   onCancel,
   onOpenProfiles,
 }: Props) {
+  const { t } = useT();
   const [form] = Form.useForm<FormValues>();
   const projectId = Form.useWatch('projectId', form);
   const cwd = Form.useWatch('cwd', form) ?? '';
@@ -117,12 +119,12 @@ export function NewTerminalModal({
     <Modal
       open={open}
       className="dwp-term-dialog"
-      title="Mở terminal mới"
+      title={t('terminals.new.title')}
       onCancel={onCancel}
       destroyOnHidden
       footer={[
         <Button key="cancel" onClick={onCancel}>
-          Hủy
+          {t('terminals.new.cancel')}
         </Button>,
         <Button
           key="open"
@@ -131,7 +133,7 @@ export function NewTerminalModal({
           disabled={noProject || blocked || projectsLoading}
           onClick={() => form.submit()}
         >
-          Mở terminal
+          {t('terminals.new.open')}
         </Button>,
       ]}
     >
@@ -140,24 +142,25 @@ export function NewTerminalModal({
           <Alert
             type="warning"
             showIcon
-            title="Chưa có project nào"
+            title={t('terminals.new.noProjectTitle')}
             description={
               <>
-                Terminal luôn chạy trong thư mục của một project.{' '}
-                <AppLink to="/projects/import">Thêm project</AppLink> rồi quay lại.
+                {t('terminals.new.noProjectBody')}{' '}
+                <AppLink to="/projects/import">{t('terminals.new.addProject')}</AppLink>{' '}
+                {t('terminals.new.noProjectTail')}
               </>
             }
           />
         ) : null}
         <Form.Item
           name="projectId"
-          label="Project (thư mục làm việc mặc định)"
-          rules={[{ required: true, message: 'Chọn một project.' }]}
+          label={t('terminals.new.project')}
+          rules={[{ required: true, message: t('terminals.new.projectRequired') }]}
         >
           <Select
             showSearch
             loading={projectsLoading}
-            placeholder="Chọn project"
+            placeholder={t('terminals.new.projectPlaceholder')}
             optionFilterProp="label"
             options={projects.map((project) => ({
               value: project.id,
@@ -166,27 +169,22 @@ export function NewTerminalModal({
             onChange={() => form.setFieldValue('cwd', '')}
           />
         </Form.Item>
-        <Form.Item
-          name="cwd"
-          label="Thư mục con trong project (tùy chọn)"
-          extra="Để trống để dùng thư mục mặc định của profile hoặc của project. Chỉ chọn được thư mục nằm trong project."
-        >
+        <Form.Item name="cwd" label={t('terminals.new.cwd')} extra={t('terminals.new.cwdExtra')}>
           <AutoComplete
             options={directoryOptions}
             allowClear
-            placeholder="ví dụ apps/web"
+            placeholder={t('terminals.new.cwdPlaceholder')}
             onFocus={() => setDirectoryFocused(true)}
           />
         </Form.Item>
         <Form.Item
           name="profileId"
-          label="Profile / shell"
+          label={t('terminals.new.profile')}
           extra={
             <>
-              Profile không chạy được hiển thị kèm lý do và không thể chọn; cổng thông tin không tự
-              thay bằng shell khác.{' '}
+              {t('terminals.new.profileExtra')}{' '}
               <Button type="link" size="small" onClick={onOpenProfiles}>
-                Quản lý profile
+                {t('terminals.new.manageProfiles')}
               </Button>
             </>
           }
@@ -196,15 +194,18 @@ export function NewTerminalModal({
             loading={profilesLoading}
             placeholder={
               profiles.length === 0
-                ? 'Chưa có profile: dùng shell khả dụng đầu tiên'
-                : 'Chọn profile (để trống = mặc định)'
+                ? t('terminals.new.noProfiles')
+                : t('terminals.new.profilePlaceholder')
             }
             options={profiles.map((profile) => ({
               value: profile.id,
               disabled: !profile.available,
               label: profile.available
-                ? `${profile.name}${profile.isDefault ? ' (mặc định)' : ''} · ${profile.executable}`
-                : `${profile.name} · không dùng được: ${shellReasonText(profile.unavailableReason)}`,
+                ? `${profile.name}${profile.isDefault ? t('terminals.new.profileDefault') : ''} · ${profile.executable}`
+                : t('terminals.new.profileUnavailable', {
+                    name: profile.name,
+                    reason: shellReasonText(profile.unavailableReason),
+                  }),
             }))}
           />
         </Form.Item>
@@ -212,17 +213,19 @@ export function NewTerminalModal({
           <Alert
             type="warning"
             showIcon
-            title={`Profile mặc định "${defaultProfile.name}" không dùng được`}
-            description={`Lý do: ${shellReasonText(defaultProfile.unavailableReason)}. Chọn profile khác ở trên hoặc sửa đường dẫn shell trong phần quản lý profile.`}
+            title={t('terminals.new.defaultBlockedTitle', { name: defaultProfile.name })}
+            description={t('terminals.new.defaultBlockedBody', {
+              reason: shellReasonText(defaultProfile.unavailableReason),
+            })}
             style={{ marginBottom: 'var(--dwp-space-3)' }}
           />
         ) : null}
         <Form.Item
           name="name"
-          label="Tên phiên (tùy chọn)"
-          rules={[{ max: 100, message: 'Tối đa 100 ký tự.' }]}
+          label={t('terminals.new.name')}
+          rules={[{ max: 100, message: t('terminals.new.nameMax') }]}
         >
-          <Input placeholder="Mặc định: tên profile" maxLength={100} />
+          <Input placeholder={t('terminals.new.namePlaceholder')} maxLength={100} />
         </Form.Item>
       </Form>
       {error ? (
@@ -230,7 +233,7 @@ export function NewTerminalModal({
           type="error"
           showIcon
           role="alert"
-          title="Không mở được terminal"
+          title={t('terminals.new.failed')}
           description={<Typography.Text>{error.message}</Typography.Text>}
         />
       ) : null}

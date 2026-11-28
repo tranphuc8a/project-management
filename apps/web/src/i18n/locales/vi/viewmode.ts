@@ -44,7 +44,7 @@ export const viewmode = {
   'shortcuts.tray': 'Mở / đóng hàng công cụ của màn hình',
   'shortcuts.termCopy': 'Sao chép vùng chọn',
   'shortcuts.termPaste': 'Dán',
-  'shortcuts.termSearch': 'Tìm trong terminal (thay cho Focus khi con trỏ ở terminal)',
+  'shortcuts.termSearch': 'Tìm trong terminal',
   'shortcuts.termLeave': 'Rời terminal (Tab và Esc thuộc về shell)',
   'shortcuts.termPane': 'Chuyển pane trước / sau',
   'shortcuts.rebindNote': 'Phím tắt chưa gán lại được trong giao diện.',

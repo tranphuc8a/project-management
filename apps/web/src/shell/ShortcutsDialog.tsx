@@ -45,7 +45,7 @@ const GROUPS: Group[] = [
     rows: [
       { id: 'copy', label: 'shortcuts.termCopy', keys: ['Ctrl', 'Shift', 'C'] },
       { id: 'paste', label: 'shortcuts.termPaste', keys: ['Ctrl', 'Shift', 'V'] },
-      { id: 'search', label: 'shortcuts.termSearch', keys: ['Ctrl', 'Shift', 'F'] },
+      { id: 'search', label: 'shortcuts.termSearch', keys: ['Ctrl', 'Shift', 'S'] },
       { id: 'leave', label: 'shortcuts.termLeave', keys: ['Ctrl', 'Shift', 'M'] },
       { id: 'pane', label: 'shortcuts.termPane', keys: ['Ctrl', 'Shift', '←/→'] },
     ],

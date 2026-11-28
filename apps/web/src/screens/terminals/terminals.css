@@ -1,26 +1,72 @@
+/*
+ * Terminals v2 (docs/design/10-layout-redesign.md §E1): a `workbench` page. The screen is a column
+ * of one 36px TermBar and a grid that takes everything below it; each pane fills its cell, so the
+ * xterm host is as tall as the window allows (AC-8) and refits through its ResizeObserver.
+ */
 .dwp-term-screen {
   display: flex;
   min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
   flex-direction: column;
-  gap: var(--dwp-space-3);
 }
 
-.dwp-term-toolbar {
+/* Loading / empty / error: the only part of this screen that scrolls. */
+.dwp-term-state {
+  min-height: 0;
+  flex: 1 1 0;
+  padding: var(--dwp-gutter);
+}
+
+/* --- TermBar ------------------------------------------------------------------------------- */
+.dwp-termbar {
   display: flex;
-  flex-wrap: wrap;
+  height: var(--dwp-bar-height);
+  min-width: 0;
+  flex: none;
   align-items: center;
-  gap: var(--dwp-space-2);
+  gap: var(--dwp-gap-inline);
+  padding-inline: var(--dwp-gutter);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+  background: var(--dwp-bg);
+}
+
+/* Focus hides the shell chrome and floats the exit pill over the top right corner of the page:
+   keep that corner free so the pill (about 13rem with its key hint, 7rem without) never covers a
+   button. */
+.dwp-app-layout:is([data-view='focus'], [data-view='fullscreen']) .dwp-termbar {
+  padding-right: calc(var(--dwp-gutter) + 13.5rem);
+}
+
+.dwp-termbar-spacer {
+  flex: 1 1 0;
+}
+
+.dwp-termbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
 }
 
 .dwp-term-split-select {
-  min-width: 200px;
+  width: 6.5rem;
 }
 
-/* Session tabs */
+/* Session tabs: one row, scrolls sideways instead of wrapping (a second row would cost height). */
+.dwp-term-tabs-nav {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dwp-control-border) transparent;
+}
+
 .dwp-term-tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--dwp-space-1);
+  flex-wrap: nowrap;
+  gap: var(--dwp-gap-tight);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -29,8 +75,9 @@
 .dwp-term-tab {
   display: flex;
   min-width: 0;
-  max-width: 100%;
+  flex: none;
   align-items: center;
+  height: var(--dwp-control-height-sm);
   border: var(--dwp-border-width) solid var(--dwp-border);
   border-radius: var(--dwp-radius);
   background: var(--dwp-surface);
@@ -42,21 +89,22 @@
 }
 
 .dwp-term-tab.is-renaming {
-  padding: var(--dwp-space-1);
+  padding: 0 var(--dwp-space-1);
 }
 
 .dwp-term-tab-main {
   display: inline-flex;
   min-width: 0;
-  min-height: var(--dwp-control-height);
+  height: 100%;
   align-items: center;
-  gap: var(--dwp-space-2);
+  gap: var(--dwp-gap-inline);
   padding: 0 var(--dwp-space-2);
   border: 0;
   border-radius: var(--dwp-radius);
   background: transparent;
   color: var(--dwp-text);
   font: inherit;
+  font-size: var(--dwp-font-size-meta);
   cursor: pointer;
 }
 
@@ -69,9 +117,17 @@
   outline-offset: var(--dwp-focus-offset);
 }
 
+.dwp-term-dot {
+  flex: 0 0 var(--dwp-status-dot-size);
+  width: var(--dwp-status-dot-size);
+  height: var(--dwp-status-dot-size);
+  border-radius: 50%;
+  background: var(--dwp-status-color);
+}
+
 .dwp-term-tab-name {
   overflow: hidden;
-  max-width: 24ch;
+  max-width: 20ch;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -80,6 +136,7 @@
 .dwp-term-tab-pane {
   color: var(--dwp-text-secondary);
   font-size: var(--dwp-font-size-caption);
+  white-space: nowrap;
 }
 
 .dwp-term-tab-state::before {
@@ -87,20 +144,23 @@
 }
 
 .dwp-term-tab-action.ant-btn {
+  width: var(--dwp-control-height-sm);
   min-width: var(--dwp-control-height-sm);
+  height: var(--dwp-control-height-sm);
 }
 
 .dwp-term-rename {
   display: flex;
   align-items: center;
-  gap: var(--dwp-space-1);
+  gap: var(--dwp-gap-tight);
 }
 
 .dwp-term-tabs-narrow {
   display: flex;
   min-width: 0;
+  flex: 1 1 0;
   align-items: center;
-  gap: var(--dwp-space-1);
+  gap: var(--dwp-gap-tight);
 }
 
 .dwp-term-session-select {
@@ -108,14 +168,17 @@
   flex: 1;
 }
 
-/* Panes */
+/* --- Panes ---------------------------------------------------------------------------------- */
 .dwp-term-grid {
   display: grid;
   min-width: 0;
-  gap: var(--dwp-space-2);
-  height: clamp(420px, calc(100dvh - 300px), 900px);
+  min-height: 0;
+  flex: 1 1 0;
+  gap: var(--dwp-gap-tight);
+  /* No vertical padding: every pixel of height goes to the terminals (AC-8). */
+  padding: 0 var(--dwp-gutter);
   grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .dwp-term-grid.is-cols {
@@ -129,7 +192,6 @@
 .dwp-term-grid.is-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
-  height: clamp(560px, calc(100dvh - 240px), 1000px);
 }
 
 .dwp-term-pane-frame {
@@ -137,14 +199,16 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  gap: var(--dwp-space-1);
+  gap: var(--dwp-gap-tight);
 }
 
 .dwp-term-pane-head {
   display: flex;
+  height: var(--dwp-space-6);
   min-width: 0;
+  flex: none;
   align-items: center;
-  gap: var(--dwp-space-2);
+  gap: var(--dwp-gap-inline);
   font-size: var(--dwp-font-size-meta);
 }
 
@@ -169,13 +233,36 @@
   font-weight: 600;
 }
 
+/* Footer: project and folder of the session; the folder gives way first. */
+.dwp-term-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-term-meta-project {
+  flex: none;
+  color: var(--dwp-text);
+}
+
+.dwp-term-meta-cwd {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--dwp-font-family-code);
+  text-overflow: ellipsis;
+}
+
 .dwp-term-code {
   font-family: var(--dwp-font-family-code);
   font-size: var(--dwp-font-size-caption);
 }
 
 .dwp-term-lost {
-  padding: var(--dwp-space-3);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--dwp-pad-form);
   border: var(--dwp-border-width) solid var(--dwp-border);
   border-radius: var(--dwp-radius);
   background: var(--dwp-surface);
@@ -185,13 +272,13 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--dwp-space-2);
+  gap: var(--dwp-gap-inline);
 }
 
 .dwp-term-lost-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--dwp-space-2);
+  gap: var(--dwp-gap-inline);
 }
 
 /* Display settings popover */
@@ -289,13 +376,12 @@
 }
 
 @media (max-width: 768px) {
-  .dwp-term-grid,
-  .dwp-term-grid.is-grid {
-    height: clamp(420px, calc(100dvh - 260px), 800px);
-  }
-
   .dwp-term-split-select {
     display: none;
+  }
+
+  .dwp-app-layout:is([data-view='focus'], [data-view='fullscreen']) .dwp-termbar {
+    padding-right: calc(var(--dwp-gutter) + 8.5rem);
   }
 }
 

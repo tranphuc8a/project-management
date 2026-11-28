@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Button, Dropdown, Input, Tooltip, type MenuProps } from 'antd';
+import { Alert, Button, Dropdown, Input, Popover, Tooltip, type MenuProps } from 'antd';
 import {
-  ArrowDownOutlined,
-  CaretRightOutlined,
-  CopyOutlined,
-  DownloadOutlined,
-  PauseOutlined,
+  EllipsisOutlined,
+  QuestionCircleOutlined,
   SearchOutlined,
-  SnippetsOutlined,
   UpOutlined,
   DownOutlined,
   CloseOutlined,
-  EnterOutlined,
 } from '@ant-design/icons';
 import type { Terminal as XTerm } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
@@ -21,6 +16,7 @@ import { translate, useFormat, useT, type PlainKey } from '../i18n';
 import type { TerminalConnection } from '../api/terminal-stream';
 import { StatusTag } from './StatusTag';
 import { useDwpTheme } from './ThemeProvider';
+import { isFittable } from './terminal-fit';
 import { terminalSearchColors, terminalTheme } from './terminal-theme';
 import './terminal-pane.css';
 
@@ -58,7 +54,11 @@ export type TerminalPaneProps = {
   onConnectionChange?: (connection: TerminalConnection, view: TerminalSessionView) => void;
   /** Downloads the server log; `raw` keeps escape sequences. Errors are reported by the owner. */
   onDownloadLog?: (raw: boolean) => Promise<void>;
-  /** Buttons added to the toolbar (rename, close ...). */
+  /** Draws the focus ring of the pane (a split view); defaults to `focused`. */
+  showFocusRing?: boolean;
+  /** Project and directory, shown in the footer next to the connection state. */
+  meta?: ReactNode;
+  /** Buttons added to the overlay toolbar (rename, close ...). */
   actions?: ReactNode;
   /** Shown under the toolbar once the shell has exited (e.g. "open a new one"). */
   exitedActions?: ReactNode;
@@ -118,6 +118,8 @@ export function TerminalPane({
   title,
   settings,
   focused = false,
+  showFocusRing,
+  meta,
   autoFocus = false,
   onFocusPane,
   onSwitchPane,
@@ -140,6 +142,7 @@ export function TerminalPane({
   const [loadFailed, setLoadFailed] = useState(false);
   const [status, setStatus] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [results, setResults] = useState<{ index: number; count: number } | null>(null);
@@ -342,11 +345,15 @@ export function TerminalPane({
                     .then((text) => text.length > 0 && terminal.paste(text))
                     .catch(() => undefined);
                 });
-              case 'KeyF':
+              case 'KeyS':
                 return handled(() => {
                   setSearchOpen(true);
                   window.setTimeout(() => searchInputRef.current?.select(), 0);
                 });
+              case 'KeyF':
+                // Focus chord of the shell (docs/design/10 §B5): not for the shell, and the event
+                // still bubbles to the window listener (see view-mode.ts).
+                return false;
               case 'KeyM':
                 return handled(leaveTerminal);
               case 'Enter':
@@ -377,6 +384,8 @@ export function TerminalPane({
         // Fit to the container; the PTY learns the new size through the debounced resize message.
         let resizeTimer: number | undefined;
         const refit = () => {
+          // A hidden host (Focus, maximised panel, inactive tab) measures 0x0: keep the size.
+          if (!isFittable(host.clientWidth, host.clientHeight)) return;
           try {
             fit.fit();
           } catch {
@@ -430,6 +439,8 @@ export function TerminalPane({
     if (term.options.fontSize !== settings.fontSize) {
       term.options.fontSize = settings.fontSize;
       try {
+        const host = hostRef.current;
+        if (host && !isFittable(host.clientWidth, host.clientHeight)) return;
         fitRef.current?.fit();
         view.sendResize(term.cols, term.rows);
       } catch {
@@ -478,48 +489,121 @@ export function TerminalPane({
     term?.focus();
   };
 
-  const downloadMenu: MenuProps = {
-    items: [
-      { key: 'text', label: t('terminal.download.text') },
-      { key: 'raw', label: t('terminal.download.raw') },
-    ],
-    onClick: ({ key }) => {
-      void onDownloadLog?.(key === 'raw');
-    },
-  };
-
-  const keysMenu: MenuProps = {
-    items: SPECIAL_KEYS.map((entry) => ({
-      key: entry.key,
-      label: entry.translated ? t(entry.label as PlainKey) : entry.label,
-    })),
-    onClick: ({ key }) => {
-      const entry = SPECIAL_KEYS.find((item) => item.key === key);
-      if (entry) view.sendInput(entry.data);
-      term?.focus();
-    },
-  };
-
   const session = view.session;
   const running = connection !== 'exited' && connection !== 'closed' && connection !== 'lost';
+  const live = connection === 'live';
+
+  // One menu behind the overlay's "more" button; the frequent action (search) stays on the surface.
+  const moreMenu: MenuProps = {
+    triggerSubMenuAction: 'click',
+    items: [
+      { key: 'copy', label: t('terminal.copy') },
+      { key: 'paste', label: t('terminal.paste'), disabled: !running || !live },
+      {
+        key: 'pause',
+        label: view.paused ? t('terminal.pause.resumeLabel') : t('terminal.pause.pauseLabel'),
+      },
+      { key: 'scrollEnd', label: t('terminal.scrollEnd') },
+      { key: 'leave', label: t('terminal.leave'), disabled: !term },
+      ...(onDownloadLog
+        ? [
+            {
+              key: 'download',
+              label: t('terminal.download'),
+              children: [
+                { key: 'download:text', label: t('terminal.download.text') },
+                { key: 'download:raw', label: t('terminal.download.raw') },
+              ],
+            },
+          ]
+        : []),
+      ...(running
+        ? [
+            {
+              key: 'keys',
+              label: t('terminal.keys'),
+              disabled: !live,
+              children: SPECIAL_KEYS.map((entry) => ({
+                key: `key:${entry.key}`,
+                label: entry.translated ? t(entry.label as PlainKey) : entry.label,
+              })),
+            },
+          ]
+        : []),
+    ],
+    onClick: ({ key }) => {
+      if (key === 'copy') void doCopy();
+      else if (key === 'paste') void doPaste();
+      else if (key === 'pause') {
+        view.setPaused(!view.paused);
+        announce(view.paused ? t('terminal.pause.resumed') : t('terminal.pause.paused'));
+      } else if (key === 'scrollEnd') scrollToEnd();
+      else if (key === 'leave') leaveTerminal();
+      else if (key.startsWith('download:')) void onDownloadLog?.(key === 'download:raw');
+      else if (key.startsWith('key:')) {
+        const entry = SPECIAL_KEYS.find((item) => `key:${item.key}` === key);
+        if (entry) view.sendInput(entry.data);
+        term?.focus();
+      }
+    },
+  };
+
   const connectionTag = (() => {
     switch (connection) {
       case 'live':
-        return <StatusTag kind="process" state="Running" label={t('terminal.connection.live')} />;
+        return (
+          <StatusTag
+            kind="process"
+            variant="dot"
+            state="Running"
+            label={t('terminal.connection.live')}
+          />
+        );
       case 'connecting':
         return (
-          <StatusTag kind="process" state="Starting" label={t('terminal.connection.connecting')} />
+          <StatusTag
+            kind="process"
+            variant="dot"
+            state="Starting"
+            label={t('terminal.connection.connecting')}
+          />
         );
       case 'reconnecting':
         return (
-          <StatusTag kind="process" state="Orphan" label={t('terminal.connection.reconnecting')} />
+          <StatusTag
+            kind="process"
+            variant="dot"
+            state="Orphan"
+            label={t('terminal.connection.reconnecting')}
+          />
         );
       case 'exited':
-        return <StatusTag kind="process" state="Exited" label={t('terminal.connection.exited')} />;
+        return (
+          <StatusTag
+            kind="process"
+            variant="dot"
+            state="Exited"
+            label={t('terminal.connection.exited')}
+          />
+        );
       case 'closed':
-        return <StatusTag kind="process" state="Stopped" label={t('terminal.connection.closed')} />;
+        return (
+          <StatusTag
+            kind="process"
+            variant="dot"
+            state="Stopped"
+            label={t('terminal.connection.closed')}
+          />
+        );
       case 'lost':
-        return <StatusTag kind="process" state="Orphan" label={t('terminal.connection.lost')} />;
+        return (
+          <StatusTag
+            kind="process"
+            variant="dot"
+            state="Orphan"
+            label={t('terminal.connection.lost')}
+          />
+        );
     }
   })();
 
@@ -528,264 +612,227 @@ export function TerminalPane({
       ? t('terminal.search.none')
       : `${results.index + 1}/${results.count}`
     : '';
+  const ring = showFocusRing ?? focused;
+  const size = session?.cols && session?.rows ? `${session.cols}×${session.rows}` : null;
 
   return (
     <section
       ref={sectionRef}
-      className={focused ? 'dwp-terminal-pane is-focused' : 'dwp-terminal-pane'}
+      className={ring ? 'dwp-terminal-pane is-focused' : 'dwp-terminal-pane'}
       role="region"
       aria-label={t('terminal.region', { title })}
       aria-describedby={hintId}
     >
-      <div
-        className="dwp-terminal-toolbar"
-        role="toolbar"
-        aria-label={t('terminal.toolbar', { title })}
-      >
-        {connectionTag}
-        <Tooltip title={t('terminal.find.tooltip')}>
-          <Button
-            size="small"
-            icon={<SearchOutlined aria-hidden="true" />}
-            aria-label={t('terminal.find')}
-            aria-pressed={searchOpen}
-            onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-          />
-        </Tooltip>
-        <Tooltip title={t('terminal.copy.tooltip')}>
-          <Button
-            size="small"
-            icon={<CopyOutlined aria-hidden="true" />}
-            aria-label={t('terminal.copy')}
-            onClick={() => void doCopy()}
-          />
-        </Tooltip>
-        <Tooltip title={t('terminal.paste.tooltip')}>
-          <Button
-            size="small"
-            icon={<SnippetsOutlined aria-hidden="true" />}
-            aria-label={t('terminal.paste')}
-            disabled={!running || connection !== 'live'}
-            onClick={() => void doPaste()}
-          />
-        </Tooltip>
-        <Tooltip title={view.paused ? t('terminal.pause.resumeTip') : t('terminal.pause.pauseTip')}>
-          <Button
-            size="small"
-            icon={
-              view.paused ? (
-                <CaretRightOutlined aria-hidden="true" />
-              ) : (
-                <PauseOutlined aria-hidden="true" />
-              )
-            }
-            aria-label={
-              view.paused ? t('terminal.pause.resumeLabel') : t('terminal.pause.pauseLabel')
-            }
-            aria-pressed={view.paused}
-            onClick={() => {
-              view.setPaused(!view.paused);
-              announce(view.paused ? t('terminal.pause.resumed') : t('terminal.pause.paused'));
-            }}
-          />
-        </Tooltip>
-        <Tooltip title={t('terminal.leave.tooltip')}>
-          <Button
-            size="small"
-            aria-label={t('terminal.leave')}
-            disabled={!term}
-            onClick={leaveTerminal}
+      <div className="dwp-terminal-stage">
+        <div
+          className="dwp-terminal-host"
+          ref={hostRef}
+          style={{ ['--dwp-terminal-bg' as string]: terminalTheme(mode).background }}
+        />
+
+        <div className="dwp-terminal-banners">
+          {connection === 'reconnecting' ? (
+            <Alert
+              className="dwp-terminal-banner"
+              type="warning"
+              showIcon
+              role="status"
+              title={t('terminal.reconnecting.title')}
+              description={t('terminal.reconnecting.description')}
+            />
+          ) : null}
+          {view.paused ? (
+            <Alert
+              className="dwp-terminal-banner"
+              type="info"
+              showIcon
+              role="status"
+              title={t('terminal.paused.title')}
+              description={
+                <div className="dwp-terminal-alert-body">
+                  <span>{t('terminal.paused.description')}</span>
+                  <div>
+                    <Button size="small" onClick={() => view.setPaused(false)}>
+                      {t('terminal.paused.resume')}
+                    </Button>
+                  </div>
+                </div>
+              }
+            />
+          ) : null}
+          {view.truncated ? (
+            <Alert
+              className="dwp-terminal-banner"
+              type="info"
+              showIcon
+              closable={{
+                onClose: view.dismissTruncated,
+                'aria-label': t('terminal.truncated.dismiss'),
+              }}
+              title={t('terminal.truncated.title')}
+              description={
+                view.droppedBytes > 0
+                  ? t('terminal.truncated.descriptionBytes', {
+                      bytes: format.number(view.droppedBytes),
+                    })
+                  : t('terminal.truncated.description')
+              }
+            />
+          ) : null}
+          {connection === 'exited' ? (
+            <Alert
+              className="dwp-terminal-banner"
+              type="info"
+              showIcon
+              role="status"
+              title={
+                session?.exitCode !== null && session?.exitCode !== undefined
+                  ? t('terminal.exited.titleCode', { code: session.exitCode })
+                  : session?.exitSignal
+                    ? t('terminal.exited.titleSignal', { signal: session.exitSignal })
+                    : t('terminal.exited.title')
+              }
+              description={
+                <div className="dwp-terminal-alert-body">
+                  <span>{t('terminal.exited.description')}</span>
+                  {exitedActions}
+                </div>
+              }
+            />
+          ) : null}
+          {view.notice ? (
+            <Alert
+              key={view.notice.id}
+              className="dwp-terminal-banner"
+              type={view.notice.kind === 'error' ? 'warning' : 'info'}
+              showIcon
+              closable={{
+                onClose: view.dismissNotice,
+                'aria-label': t('terminal.notice.dismiss'),
+              }}
+              title={view.notice.message}
+            />
+          ) : null}
+          {loadFailed ? (
+            <Alert
+              className="dwp-terminal-banner"
+              type="error"
+              showIcon
+              role="alert"
+              title={t('terminal.loadFailed.title')}
+              description={t('terminal.loadFailed.description')}
+            />
+          ) : null}
+        </div>
+
+        <div
+          className="dwp-terminal-overlay"
+          data-pinned={searchOpen || menuOpen ? 'true' : undefined}
+        >
+          {searchOpen ? (
+            <div
+              className="dwp-terminal-search"
+              role="search"
+              aria-label={t('terminal.searchBar.region')}
+            >
+              <Input
+                ref={(node) => {
+                  searchInputRef.current = node?.input ?? null;
+                }}
+                size="small"
+                value={query}
+                placeholder={t('terminal.searchBar.placeholder')}
+                aria-label={t('terminal.searchBar.keyword')}
+                onChange={(event) => setQuery(event.target.value)}
+                onPressEnter={(event) => runSearch(event.shiftKey ? 'previous' : 'next')}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    closeSearch();
+                  }
+                }}
+              />
+              <Button
+                size="small"
+                icon={<UpOutlined aria-hidden="true" />}
+                aria-label={t('terminal.searchBar.previous')}
+                onClick={() => runSearch('previous')}
+              />
+              <Button
+                size="small"
+                icon={<DownOutlined aria-hidden="true" />}
+                aria-label={t('terminal.searchBar.next')}
+                onClick={() => runSearch('next')}
+              />
+              <Button
+                size="small"
+                aria-pressed={caseSensitive}
+                aria-label={t('terminal.searchBar.caseSensitive')}
+                type={caseSensitive ? 'primary' : 'default'}
+                onClick={() => setCaseSensitive((value) => !value)}
+              >
+                {CASE_SENSITIVE_GLYPH}
+              </Button>
+              <span className="dwp-terminal-search-result" role="status">
+                {resultText}
+              </span>
+              <Button
+                size="small"
+                icon={<CloseOutlined aria-hidden="true" />}
+                aria-label={t('terminal.searchBar.close')}
+                onClick={closeSearch}
+              />
+            </div>
+          ) : null}
+          <div
+            className="dwp-terminal-toolbar"
+            role="toolbar"
+            aria-label={t('terminal.toolbar', { title })}
           >
-            {t('terminal.leave')}
-          </Button>
-        </Tooltip>
-        <Tooltip title={t('terminal.scrollEnd')}>
-          <Button
-            size="small"
-            icon={<ArrowDownOutlined aria-hidden="true" />}
-            aria-label={t('terminal.scrollEnd')}
-            onClick={scrollToEnd}
-          />
-        </Tooltip>
-        {onDownloadLog ? (
-          <Dropdown menu={downloadMenu} trigger={['click']}>
-            <Button
-              size="small"
-              icon={<DownloadOutlined aria-hidden="true" />}
-              aria-label={t('terminal.download')}
+            <Tooltip title={t('terminal.find.tooltip')}>
+              <Button
+                size="small"
+                icon={<SearchOutlined aria-hidden="true" />}
+                aria-label={t('terminal.find')}
+                aria-pressed={searchOpen}
+                onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+              />
+            </Tooltip>
+            <Dropdown
+              menu={moreMenu}
+              trigger={['click']}
+              placement="bottomRight"
+              onOpenChange={setMenuOpen}
             >
-              {t('terminal.download')}
-            </Button>
-          </Dropdown>
-        ) : null}
-        {running ? (
-          <Dropdown menu={keysMenu} trigger={['click']} disabled={connection !== 'live'}>
-            <Button
-              size="small"
-              aria-label={t('terminal.keys.label')}
-              disabled={connection !== 'live'}
-            >
-              {t('terminal.keys')}
-            </Button>
-          </Dropdown>
-        ) : null}
-        {actions}
+              <Button
+                size="small"
+                icon={<EllipsisOutlined aria-hidden="true" />}
+                aria-label={t('terminals.pane.more')}
+                aria-haspopup="menu"
+              />
+            </Dropdown>
+            {actions}
+          </div>
+        </div>
       </div>
 
-      {connection === 'reconnecting' ? (
-        <Alert
-          className="dwp-terminal-banner"
-          type="warning"
-          showIcon
-          role="status"
-          title={t('terminal.reconnecting.title')}
-          description={t('terminal.reconnecting.description')}
-        />
-      ) : null}
-      {view.paused ? (
-        <Alert
-          className="dwp-terminal-banner"
-          type="info"
-          showIcon
-          role="status"
-          title={t('terminal.paused.title')}
-          description={
-            <div className="dwp-terminal-alert-body">
-              <span>{t('terminal.paused.description')}</span>
-              <div>
-                <Button size="small" onClick={() => view.setPaused(false)}>
-                  {t('terminal.paused.resume')}
-                </Button>
-              </div>
-            </div>
-          }
-        />
-      ) : null}
-      {view.truncated ? (
-        <Alert
-          className="dwp-terminal-banner"
-          type="info"
-          showIcon
-          closable={{
-            onClose: view.dismissTruncated,
-            'aria-label': t('terminal.truncated.dismiss'),
-          }}
-          title={t('terminal.truncated.title')}
-          description={
-            view.droppedBytes > 0
-              ? t('terminal.truncated.descriptionBytes', {
-                  bytes: format.number(view.droppedBytes),
-                })
-              : t('terminal.truncated.description')
-          }
-        />
-      ) : null}
-      {connection === 'exited' ? (
-        <Alert
-          className="dwp-terminal-banner"
-          type="info"
-          showIcon
-          role="status"
-          title={
-            session?.exitCode !== null && session?.exitCode !== undefined
-              ? t('terminal.exited.titleCode', { code: session.exitCode })
-              : session?.exitSignal
-                ? t('terminal.exited.titleSignal', { signal: session.exitSignal })
-                : t('terminal.exited.title')
-          }
-          description={
-            <div className="dwp-terminal-alert-body">
-              <span>{t('terminal.exited.description')}</span>
-              {exitedActions}
-            </div>
-          }
-        />
-      ) : null}
-      {view.notice ? (
-        <Alert
-          key={view.notice.id}
-          className="dwp-terminal-banner"
-          type={view.notice.kind === 'error' ? 'warning' : 'info'}
-          showIcon
-          closable={{ onClose: view.dismissNotice, 'aria-label': t('terminal.notice.dismiss') }}
-          title={view.notice.message}
-        />
-      ) : null}
-      {loadFailed ? (
-        <Alert
-          className="dwp-terminal-banner"
-          type="error"
-          showIcon
-          role="alert"
-          title={t('terminal.loadFailed.title')}
-          description={t('terminal.loadFailed.description')}
-        />
-      ) : null}
-
-      {searchOpen ? (
-        <div
-          className="dwp-terminal-search"
-          role="search"
-          aria-label={t('terminal.searchBar.region')}
+      <footer className="dwp-terminal-footer">
+        {connectionTag}
+        {meta}
+        {size ? <span className="dwp-terminal-size">{size}</span> : null}
+        <Popover
+          trigger="click"
+          placement="topRight"
+          title={t('terminals.pane.helpTitle')}
+          content={<p className="dwp-terminal-hint-text">{t('terminal.hint')}</p>}
         >
-          <Input
-            ref={(node) => {
-              searchInputRef.current = node?.input ?? null;
-            }}
-            size="small"
-            value={query}
-            placeholder={t('terminal.searchBar.placeholder')}
-            aria-label={t('terminal.searchBar.keyword')}
-            onChange={(event) => setQuery(event.target.value)}
-            onPressEnter={(event) => runSearch(event.shiftKey ? 'previous' : 'next')}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                closeSearch();
-              }
-            }}
-          />
-          <Button
-            size="small"
-            icon={<UpOutlined aria-hidden="true" />}
-            aria-label={t('terminal.searchBar.previous')}
-            onClick={() => runSearch('previous')}
-          />
-          <Button
-            size="small"
-            icon={<DownOutlined aria-hidden="true" />}
-            aria-label={t('terminal.searchBar.next')}
-            onClick={() => runSearch('next')}
-          />
-          <Button
-            size="small"
-            aria-pressed={caseSensitive}
-            aria-label={t('terminal.searchBar.caseSensitive')}
-            type={caseSensitive ? 'primary' : 'default'}
-            onClick={() => setCaseSensitive((value) => !value)}
-          >
-            {CASE_SENSITIVE_GLYPH}
-          </Button>
-          <span className="dwp-terminal-search-result" role="status">
-            {resultText}
-          </span>
-          <Button
-            size="small"
-            icon={<CloseOutlined aria-hidden="true" />}
-            aria-label={t('terminal.searchBar.close')}
-            onClick={closeSearch}
-          />
-        </div>
-      ) : null}
-
-      <div
-        className="dwp-terminal-host"
-        ref={hostRef}
-        style={{ ['--dwp-terminal-bg' as string]: terminalTheme(mode).background }}
-      />
-
-      <p className="dwp-terminal-hint" id={hintId}>
-        <EnterOutlined aria-hidden="true" /> {t('terminal.hint')}
+          <button type="button" className="dwp-terminal-help" aria-label={t('terminals.pane.help')}>
+            <QuestionCircleOutlined aria-hidden="true" />
+          </button>
+        </Popover>
+      </footer>
+      <p className="dwp-visually-hidden" id={hintId}>
+        {t('terminal.hint')}
       </p>
       <div className="dwp-visually-hidden" role="status" aria-live="polite" aria-atomic="true">
         {status}

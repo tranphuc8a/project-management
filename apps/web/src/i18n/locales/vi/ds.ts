@@ -110,7 +110,7 @@ export const ds = {
   'terminal.search.none': 'Không có kết quả',
   'terminal.region': 'Terminal {title}',
   'terminal.toolbar': 'Công cụ terminal {title}',
-  'terminal.find.tooltip': 'Tìm trong output (Ctrl+Shift+F)',
+  'terminal.find.tooltip': 'Tìm trong output (Ctrl+Shift+S)',
   'terminal.find': 'Tìm trong output',
   'terminal.copy.tooltip': 'Sao chép vùng chọn (Ctrl+Shift+C)',
   'terminal.copy': 'Sao chép vùng chọn',
@@ -157,5 +157,5 @@ export const ds = {
   'terminal.searchBar.caseSensitive': 'Phân biệt chữ hoa thường',
   'terminal.searchBar.close': 'Đóng tìm kiếm',
   'terminal.hint':
-    'Tab và Esc được gửi tới shell. Rời khỏi terminal: Ctrl+Shift+M hoặc Esc hai lần liên tiếp (Esc đầu vẫn gửi tới shell). Tìm: Ctrl+Shift+F · Sao chép/Dán: Ctrl+Shift+C / V · Đổi pane: Ctrl+Shift+← / →.',
+    'Tab và Esc được gửi tới shell. Rời khỏi terminal: Ctrl+Shift+M hoặc Esc hai lần liên tiếp (Esc đầu vẫn gửi tới shell). Tìm: Ctrl+Shift+S · Focus: Ctrl+Shift+F · Sao chép/Dán: Ctrl+Shift+C / V · Đổi pane: Ctrl+Shift+← / →.',
 } as const;

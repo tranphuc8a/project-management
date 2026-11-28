@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { App as AntdApp, Button, InputNumber, Popover, Select, Switch, Typography } from 'antd';
-import { PlusOutlined, SettingOutlined, ToolOutlined } from '@ant-design/icons';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { App as AntdApp, Button } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TerminalSessionDto } from '@dwp/contracts';
 import { listProjects, projectKeys } from '../../api/projects';
@@ -16,16 +23,15 @@ import {
 } from '../../api/terminals';
 import { useRealtimeStatus, useRealtimeTopic } from '../../api/useRealtime';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
+import { usePageKind } from '../../design-system/layout';
+import { useScrollFocusable } from '../../design-system/layout/useScrollFocusable';
+import { useT } from '../../i18n';
 import { noteLocationReplaced } from '../../shell/navigation';
 import { NewTerminalModal, type NewTerminalValues } from './NewTerminalModal';
 import { PaneGrid } from './PaneGrid';
 import { ProfilesDrawer } from './ProfilesDrawer';
-import { SessionTabs } from './SessionTabs';
+import { TermBar } from './TermBar';
 import {
-  FONT_SIZE_RANGE,
-  SCROLLBACK_RANGE,
-  SPLIT_KINDS,
-  SPLIT_LABEL,
   describeTerminalError,
   focusPane,
   isTerminalUnavailable,
@@ -39,7 +45,6 @@ import {
   saveSettings,
   selectSession,
   setSplit,
-  type SplitKind,
   type TerminalErrorInfo,
   type TerminalLayout,
   type TerminalSettings,
@@ -65,61 +70,21 @@ function useNarrowScreen(maxWidth = 768): boolean {
   return narrow;
 }
 
-function DisplaySettings({
-  settings,
-  onChange,
-}: {
-  settings: TerminalSettings;
-  onChange: (settings: TerminalSettings) => void;
-}) {
+/** Loading, empty and error states: a region of their own so a short window can scroll them. */
+function StateRegion({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useScrollFocusable(ref);
   return (
-    <div className="dwp-term-settings">
-      <label className="dwp-term-setting">
-        <span>Số dòng cuộn lại trong trình duyệt</span>
-        <InputNumber
-          min={SCROLLBACK_RANGE.min}
-          max={SCROLLBACK_RANGE.max}
-          step={500}
-          value={settings.scrollback}
-          aria-label="Số dòng cuộn lại"
-          onChange={(value) => value !== null && onChange({ ...settings, scrollback: value })}
-        />
-      </label>
-      <label className="dwp-term-setting">
-        <span>Cỡ chữ (px)</span>
-        <InputNumber
-          min={FONT_SIZE_RANGE.min}
-          max={FONT_SIZE_RANGE.max}
-          value={settings.fontSize}
-          aria-label="Cỡ chữ terminal"
-          onChange={(value) => value !== null && onChange({ ...settings, fontSize: value })}
-        />
-      </label>
-      <label className="dwp-term-setting">
-        <span>Tự sao chép khi chọn văn bản</span>
-        <Switch
-          checked={settings.copyOnSelect}
-          aria-label="Tự sao chép khi chọn văn bản"
-          onChange={(checked) => onChange({ ...settings, copyOnSelect: checked })}
-        />
-      </label>
-      <label className="dwp-term-setting">
-        <span>Chế độ trình đọc màn hình (đọc từng dòng output)</span>
-        <Switch
-          checked={settings.screenReaderMode}
-          aria-label="Chế độ trình đọc màn hình"
-          onChange={(checked) => onChange({ ...settings, screenReaderMode: checked })}
-        />
-      </label>
-      <Typography.Text type="secondary">
-        Mặc định output không được đọc to để khỏi ngập trình đọc màn hình. Bật chế độ này nếu bạn
-        cần đọc output bằng trình đọc màn hình.
-      </Typography.Text>
+    <div className="dwp-term-state dwp-scroll" ref={ref}>
+      {children}
     </div>
   );
 }
 
 export function TerminalsScreen({ initialId }: { initialId: string | null }) {
+  // The panes fill the page and own their scrolling; Focus must not turn the page into a flow.
+  usePageKind('workbench');
+  const { t } = useT();
   const { message } = AntdApp.useApp();
   const queryClient = useQueryClient();
   const socketStatus = useRealtimeStatus();
@@ -229,7 +194,7 @@ export function TerminalsScreen({ initialId }: { initialId: string | null }) {
       setFreshId(session.id);
       setLayout((previous) => selectSession(previous, session.id));
       void queryClient.invalidateQueries({ queryKey: terminalKeys.sessionsAll });
-      void message.success(`Đã mở terminal "${session.name}".`);
+      void message.success(t('terminals.msg.opened', { name: session.name }));
     },
     onError: (error) => setOpenError(describeTerminalError(error)),
   });
@@ -237,7 +202,7 @@ export function TerminalsScreen({ initialId }: { initialId: string | null }) {
     mutationFn: ({ id, name }: { id: string; name: string }) => renameTerminalSession(id, name),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: terminalKeys.sessionsAll });
-      void message.success('Đã đổi tên phiên.');
+      void message.success(t('terminals.msg.renamed'));
     },
     onError: (error) => void message.error(describeTerminalError(error).message),
   });
@@ -248,10 +213,10 @@ export function TerminalsScreen({ initialId }: { initialId: string | null }) {
       void queryClient.invalidateQueries({ queryKey: terminalKeys.sessionsAll });
       void message.success(
         session.state === 'running'
-          ? `Đã đóng "${session.name}" và dừng toàn bộ tiến trình trong đó.`
+          ? t('terminals.msg.closedRunning', { name: session.name })
           : session.state === 'exited'
-            ? `Đã xóa phiên "${session.name}" cùng output đã lưu.`
-            : `Đã xóa phiên "${session.name}" khỏi danh sách.`,
+            ? t('terminals.msg.closedExited', { name: session.name })
+            : t('terminals.msg.closedOther', { name: session.name }),
       );
     },
     onError: (error) => void message.error(describeTerminalError(error).message),
@@ -276,8 +241,8 @@ export function TerminalsScreen({ initialId }: { initialId: string | null }) {
       saveTextFile(file.filename, file.text);
       void message.success(
         file.truncated
-          ? `Đã tải ${file.filename} (output cũ đã bị cắt bớt trên máy chủ).`
-          : `Đã tải ${file.filename}.`,
+          ? t('terminals.msg.downloadTruncated', { file: file.filename })
+          : t('terminals.msg.downloaded', { file: file.filename }),
       );
     } catch (error) {
       void message.error(describeTerminalError(error).message);
@@ -302,39 +267,14 @@ export function TerminalsScreen({ initialId }: { initialId: string | null }) {
     (listError && isTerminalUnavailable(listError) ? listError : null) ??
     (openError && isTerminalUnavailable(openError) ? openError : null);
 
-  const toolbar = (
-    <div className="dwp-term-toolbar" role="toolbar" aria-label="Công cụ Terminals">
-      <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} onClick={openNew}>
-        Mở terminal mới
-      </Button>
-      {narrow ? null : (
-        <Select<SplitKind>
-          className="dwp-term-split-select"
-          aria-label="Chia màn hình"
-          value={layout.split}
-          onChange={(split) => setLayout((previous) => setSplit(previous, split))}
-          options={SPLIT_KINDS.map((kind) => ({ value: kind, label: SPLIT_LABEL[kind] }))}
-        />
-      )}
-      <Button icon={<ToolOutlined aria-hidden="true" />} onClick={() => setProfilesOpen(true)}>
-        Profile
-      </Button>
-      <Popover
-        trigger="click"
-        placement="bottomRight"
-        title="Hiển thị terminal"
-        content={<DisplaySettings settings={settings} onChange={setSettings} />}
-      >
-        <Button icon={<SettingOutlined aria-hidden="true" />}>Hiển thị</Button>
-      </Popover>
-    </div>
-  );
+  const showsGrid =
+    !unavailable && !sessions.isPending && !sessions.isError && orderedSessions.length > 0;
 
   let body;
   if (unavailable) {
     body = (
       <EmptyState
-        title="Terminal chưa khả dụng trên máy chủ này"
+        title={t('terminals.state.unavailable')}
         description={unavailable.message}
         action={
           <Button
@@ -343,70 +283,73 @@ export function TerminalsScreen({ initialId }: { initialId: string | null }) {
               void sessions.refetch();
             }}
           >
-            Thử lại
+            {t('terminals.retry')}
           </Button>
         }
       />
     );
   } else if (sessions.isPending) {
-    body = <LoadingState label="Đang tải danh sách terminal" />;
+    body = <LoadingState label={t('terminals.state.loading')} />;
   } else if (sessions.isError) {
     body = (
       <ErrorState
-        title="Không đọc được danh sách terminal"
-        description={listError?.message ?? 'Đã xảy ra lỗi.'}
+        title={t('terminals.state.errorTitle')}
+        description={listError?.message ?? t('terminals.state.errorFallback')}
         onRetry={() => void sessions.refetch()}
       />
     );
   } else if (orderedSessions.length === 0) {
     body = (
       <EmptyState
-        title="Chưa có terminal nào"
-        description="Mở một terminal tương tác (shell thật) trong thư mục của một project. Phiên đang chạy sẽ được nối lại khi bạn tải lại trang."
+        title={t('terminals.state.emptyTitle')}
+        description={t('terminals.state.emptyDescription')}
         action={
           <Button type="primary" onClick={openNew}>
-            Mở terminal mới
+            {t('terminals.bar.new')}
           </Button>
         }
       />
     );
   } else {
     body = (
-      <>
-        <SessionTabs
-          sessions={orderedSessions}
-          activeId={activeId}
-          paneOf={paneOf}
-          narrow={narrow}
-          renamePending={renameMutation.isPending}
-          onSelect={(id) => setLayout((previous) => selectSession(previous, id))}
-          onRename={async (id, name) => {
-            await renameMutation.mutateAsync({ id, name });
-          }}
-          onClose={(session) => closeMutation.mutate(session)}
-        />
-        <PaneGrid
-          layout={layout}
-          sessions={sessionById}
-          projectNames={projectNames}
-          settings={settings}
-          narrow={narrow}
-          freshId={freshId}
-          onFocusPane={(index) => setLayout((previous) => focusPane(previous, index))}
-          onSwitchPane={(delta) => setLayout((previous) => moveFocus(previous, delta))}
-          onOpenNew={openNew}
-          onReopen={reopen}
-          onDismiss={(session) => closeMutation.mutate(session)}
-          onDownloadLog={downloadLog}
-        />
-      </>
+      <PaneGrid
+        layout={layout}
+        sessions={sessionById}
+        projectNames={projectNames}
+        settings={settings}
+        narrow={narrow}
+        freshId={freshId}
+        onFocusPane={(index) => setLayout((previous) => focusPane(previous, index))}
+        onSwitchPane={(delta) => setLayout((previous) => moveFocus(previous, delta))}
+        onOpenNew={openNew}
+        onReopen={reopen}
+        onDismiss={(session) => closeMutation.mutate(session)}
+        onDownloadLog={downloadLog}
+      />
     );
   }
 
   return (
     <div className="dwp-term-screen" onKeyDown={onScreenKeyDown}>
-      {toolbar}
-      {body}
+      <TermBar
+        sessions={orderedSessions}
+        activeId={activeId}
+        paneOf={paneOf}
+        narrow={narrow}
+        split={layout.split}
+        settings={settings}
+        renamePending={renameMutation.isPending}
+        onSelect={(id) => setLayout((previous) => selectSession(previous, id))}
+        onRename={async (id, name) => {
+          await renameMutation.mutateAsync({ id, name });
+        }}
+        onClose={(session) => closeMutation.mutate(session)}
+        onNew={openNew}
+        onSplit={(split) => setLayout((previous) => setSplit(previous, split))}
+        onProfiles={() => setProfilesOpen(true)}
+        onSettings={setSettings}
+      />
+      {showsGrid ? body : <StateRegion>{body}</StateRegion>}
       <NewTerminalModal
         open={newOpen}
         projects={projectList}

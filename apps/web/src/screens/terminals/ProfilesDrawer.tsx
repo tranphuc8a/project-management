@@ -25,6 +25,7 @@ import {
   updateTerminalProfile,
 } from '../../api/terminals';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import {
   argsFromText,
   argsToText,
@@ -71,6 +72,7 @@ function ProfileForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useT();
   const { message } = AntdApp.useApp();
   const queryClient = useQueryClient();
   const [form] = Form.useForm<FormValues>();
@@ -109,7 +111,9 @@ function ProfileForm({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: terminalKeys.profiles });
-      void message.success(profile ? 'Đã lưu profile.' : 'Đã tạo profile.');
+      void message.success(
+        profile ? t('terminals.profiles.saved') : t('terminals.profiles.created'),
+      );
       onDone();
     },
     onError: (failure) => {
@@ -133,49 +137,53 @@ function ProfileForm({
       disabled={save.isPending}
     >
       <Typography.Title level={4} className="dwp-term-form-title">
-        {profile ? `Sửa profile "${profile.name}"` : 'Tạo profile mới'}
+        {profile
+          ? t('terminals.form.editTitle', { name: profile.name })
+          : t('terminals.form.newTitle')}
       </Typography.Title>
       {error && error.kind !== 'secret' && error.code !== 'TERMINAL_PROFILE_NAME_CONFLICT' ? (
         <Alert
           type="error"
           showIcon
           role="alert"
-          title="Không lưu được profile"
+          title={t('terminals.form.saveFailed')}
           description={error.message}
           style={{ marginBottom: 'var(--dwp-space-3)' }}
         />
       ) : null}
       <Form.Item
         name="name"
-        label="Tên profile"
+        label={t('terminals.form.name')}
         rules={[
-          { required: true, whitespace: true, message: 'Nhập tên profile.' },
-          { max: 100, message: 'Tối đa 100 ký tự.' },
+          { required: true, whitespace: true, message: t('terminals.form.nameRequired') },
+          { max: 100, message: t('terminals.form.nameMax') },
         ]}
       >
         <Input maxLength={100} />
       </Form.Item>
       <Form.Item
         name="executable"
-        label="Shell (đường dẫn hoặc tên lệnh)"
-        rules={[{ required: true, whitespace: true, message: 'Nhập shell cần chạy.' }]}
-        extra="Ví dụ /bin/bash hoặc pwsh. Nếu shell không chạy được, phiên không mở và cổng thông tin không thay bằng shell khác."
+        label={t('terminals.form.executable')}
+        rules={[
+          { required: true, whitespace: true, message: t('terminals.form.executableRequired') },
+        ]}
+        extra={t('terminals.form.executableExtra')}
       >
         <Input placeholder="/bin/bash" />
       </Form.Item>
       <Form.Item
         name="argsText"
-        label="Đối số (mỗi dòng một đối số)"
-        extra="Đây là mảng đối số, không phải dòng lệnh shell."
+        label={t('terminals.form.args')}
+        extra={t('terminals.form.argsExtra')}
       >
         <Input.TextArea rows={2} placeholder="-l" />
       </Form.Item>
-      <Form.Item label="Biến môi trường">
+      <Form.Item label={t('terminals.form.env')}>
         <Alert
           type="warning"
           showIcon
-          title="Không lưu secret ở đây"
-          description="Profile được xuất và sao lưu cùng cấu hình. Biến có tên giống token, password, secret, key bị từ chối; đặt secret trong Environments."
+          title={t('terminals.form.envWarnTitle')}
+          description={t('terminals.form.envWarnBody')}
           style={{ marginBottom: 'var(--dwp-space-2)' }}
         />
         {error?.kind === 'secret' ? (
@@ -183,7 +191,7 @@ function ProfileForm({
             type="error"
             showIcon
             role="alert"
-            title="Có biến môi trường trông như secret"
+            title={t('terminals.form.envSecretTitle')}
             description={error.message}
             style={{ marginBottom: 'var(--dwp-space-2)' }}
           />
@@ -196,20 +204,26 @@ function ProfileForm({
                   <Form.Item
                     name={[field.name, 'name']}
                     rules={[
-                      { required: true, message: 'Nhập tên biến.' },
-                      { pattern: ENV_NAME_PATTERN, message: 'Tên biến không hợp lệ.' },
+                      { required: true, message: t('terminals.form.envNameRequired') },
+                      { pattern: ENV_NAME_PATTERN, message: t('terminals.form.envNameInvalid') },
                     ]}
                     noStyle={false}
                   >
-                    <Input aria-label={`Tên biến ${field.name + 1}`} placeholder="TÊN_BIẾN" />
+                    <Input
+                      aria-label={t('terminals.form.envNameAria', { n: field.name + 1 })}
+                      placeholder={t('terminals.form.envNamePlaceholder')}
+                    />
                   </Form.Item>
                   <Form.Item name={[field.name, 'value']}>
-                    <Input aria-label={`Giá trị biến ${field.name + 1}`} placeholder="giá trị" />
+                    <Input
+                      aria-label={t('terminals.form.envValueAria', { n: field.name + 1 })}
+                      placeholder={t('terminals.form.envValuePlaceholder')}
+                    />
                   </Form.Item>
                   <Button
                     type="text"
                     icon={<MinusCircleOutlined aria-hidden="true" />}
-                    aria-label={`Xóa biến ${field.name + 1}`}
+                    aria-label={t('terminals.form.envRemoveAria', { n: field.name + 1 })}
                     onClick={() => remove(field.name)}
                   />
                 </div>
@@ -220,7 +234,7 @@ function ProfileForm({
                 icon={<PlusOutlined aria-hidden="true" />}
                 onClick={() => add({ name: '', value: '' })}
               >
-                Thêm biến
+                {t('terminals.form.envAdd')}
               </Button>
             </div>
           )}
@@ -228,33 +242,33 @@ function ProfileForm({
       </Form.Item>
       <Form.Item
         name="cwdDefault"
-        label="Thư mục mặc định (tùy chọn)"
-        extra="Phải nằm trong project khi mở phiên; để trống = thư mục project."
+        label={t('terminals.form.cwdDefault')}
+        extra={t('terminals.form.cwdDefaultExtra')}
       >
-        <Input placeholder="ví dụ apps/web" />
+        <Input placeholder={t('terminals.new.cwdPlaceholder')} />
       </Form.Item>
-      <Form.Item name="startupCommand" label="Lệnh chạy ngay sau khi mở (một dòng, tùy chọn)">
-        <Input placeholder="ví dụ source .venv/bin/activate" />
+      <Form.Item name="startupCommand" label={t('terminals.form.startup')}>
+        <Input placeholder={t('terminals.form.startupPlaceholder')} />
       </Form.Item>
-      <Form.Item name="projectId" label="Gắn với project (tùy chọn)">
+      <Form.Item name="projectId" label={t('terminals.form.project')}>
         <Select
           allowClear
           showSearch
           optionFilterProp="label"
-          placeholder="Dùng cho mọi project"
+          placeholder={t('terminals.form.projectPlaceholder')}
           options={projects.map((project) => ({ value: project.id, label: project.name }))}
         />
       </Form.Item>
       {profile ? null : (
-        <Form.Item name="isDefault" label="Đặt làm profile mặc định" valuePropName="checked">
+        <Form.Item name="isDefault" label={t('terminals.form.isDefault')} valuePropName="checked">
           <Switch />
         </Form.Item>
       )}
       <div className="dwp-term-form-actions">
         <Button type="primary" htmlType="submit" loading={save.isPending}>
-          {profile ? 'Lưu thay đổi' : 'Tạo profile'}
+          {profile ? t('terminals.form.save') : t('terminals.profiles.create')}
         </Button>
-        <Button onClick={onCancel}>Hủy</Button>
+        <Button onClick={onCancel}>{t('terminals.form.cancel')}</Button>
       </div>
     </Form>
   );
@@ -267,6 +281,7 @@ function ShellRow({
   shell: DetectedShellDto;
   onUse: (shell: DetectedShellDto) => void;
 }) {
+  const { t } = useT();
   return (
     <li className="dwp-term-shell-row">
       <div className="dwp-term-shell-main">
@@ -275,10 +290,10 @@ function ShellRow({
           {shell.executable}
         </Typography.Text>
         {shell.available ? (
-          <Tag>Dùng được</Tag>
+          <Tag>{t('terminals.profiles.shellUsable')}</Tag>
         ) : (
           <Tag icon={<WarningFilled aria-hidden="true" />} className="dwp-term-warn-tag">
-            Không dùng được: {shellReasonText(shell.reason)}
+            {t('terminals.profiles.unavailable', { reason: shellReasonText(shell.reason) })}
           </Tag>
         )}
       </div>
@@ -286,9 +301,9 @@ function ShellRow({
         <Button
           size="small"
           onClick={() => onUse(shell)}
-          aria-label={`Tạo profile từ ${shell.name}`}
+          aria-label={t('terminals.profiles.createFrom', { name: shell.name })}
         >
-          Tạo profile
+          {t('terminals.profiles.create')}
         </Button>
       ) : null}
     </li>
@@ -297,6 +312,7 @@ function ShellRow({
 
 /** Terminal profiles: list, create / edit / delete, default, and the shells found on the machine. */
 export function ProfilesDrawer({ open, onClose, projects }: Props) {
+  const { t } = useT();
   const { message } = AntdApp.useApp();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
@@ -319,7 +335,7 @@ export function ProfilesDrawer({ open, onClose, projects }: Props) {
     mutationFn: setDefaultTerminalProfile,
     onSuccess: (profile) => {
       void queryClient.invalidateQueries({ queryKey: terminalKeys.profiles });
-      void message.success(`Đã đặt "${profile.name}" làm profile mặc định.`);
+      void message.success(t('terminals.profiles.madeDefault', { name: profile.name }));
     },
     onError: (error) => void message.error(describeTerminalError(error).message),
   });
@@ -327,7 +343,7 @@ export function ProfilesDrawer({ open, onClose, projects }: Props) {
     mutationFn: deleteTerminalProfile,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: terminalKeys.profiles });
-      void message.success('Đã xóa profile.');
+      void message.success(t('terminals.profiles.deleted'));
     },
     onError: (error) => void message.error(describeTerminalError(error).message),
   });
@@ -339,34 +355,38 @@ export function ProfilesDrawer({ open, onClose, projects }: Props) {
     <div className="dwp-term-profiles">
       <div className="dwp-term-profiles-head">
         <Button type="primary" onClick={() => setMode({ kind: 'form', profile: null })}>
-          Tạo profile
+          {t('terminals.profiles.create')}
         </Button>
       </div>
       {profiles.isPending ? (
-        <LoadingState label="Đang tải profile" />
+        <LoadingState label={t('terminals.profiles.loading')} />
       ) : profiles.isError ? (
         <ErrorState
-          title="Không đọc được profile"
+          title={t('terminals.profiles.errorTitle')}
           description={describeTerminalError(profiles.error).message}
           onRetry={() => void profiles.refetch()}
         />
       ) : profiles.data.length === 0 ? (
         <EmptyState
           compact
-          title="Chưa có profile nào"
-          description="Khi mở terminal lần đầu, máy chủ tự tạo profile mặc định từ shell khả dụng đầu tiên. Bạn cũng có thể tạo từ danh sách shell bên dưới."
+          title={t('terminals.profiles.emptyTitle')}
+          description={t('terminals.profiles.emptyDescription')}
         />
       ) : (
-        <ul className="dwp-term-profile-list" aria-label="Danh sách profile terminal">
+        <ul className="dwp-term-profile-list" aria-label={t('terminals.profiles.listAria')}>
           {profiles.data.map((profile) => (
             <li key={profile.id} className="dwp-term-profile">
               <div className="dwp-term-profile-main">
                 <div className="dwp-term-profile-title">
                   <Typography.Text strong>{profile.name}</Typography.Text>
-                  {profile.isDefault ? <Tag color="blue">Mặc định</Tag> : null}
+                  {profile.isDefault ? (
+                    <Tag color="blue">{t('terminals.profiles.default')}</Tag>
+                  ) : null}
                   {profile.available ? null : (
                     <Tag icon={<WarningFilled aria-hidden="true" />} className="dwp-term-warn-tag">
-                      Không dùng được: {shellReasonText(profile.unavailableReason)}
+                      {t('terminals.profiles.unavailable', {
+                        reason: shellReasonText(profile.unavailableReason),
+                      })}
                     </Tag>
                   )}
                 </div>
@@ -375,17 +395,21 @@ export function ProfilesDrawer({ open, onClose, projects }: Props) {
                 </Typography.Text>
                 <Typography.Text type="secondary">
                   {[
-                    profile.cwdDefault ? `Thư mục: ${profile.cwdDefault}` : null,
+                    profile.cwdDefault
+                      ? t('terminals.profiles.cwd', { cwd: profile.cwdDefault })
+                      : null,
                     projectName(profile.projectId)
-                      ? `Project: ${projectName(profile.projectId)}`
+                      ? t('terminals.profiles.project', {
+                          name: projectName(profile.projectId) as string,
+                        })
                       : null,
                     Object.keys(profile.env).length > 0
-                      ? `${Object.keys(profile.env).length} biến môi trường`
+                      ? t('terminals.profiles.envCount', { count: Object.keys(profile.env).length })
                       : null,
-                    profile.startupCommand ? 'Có lệnh khởi động' : null,
+                    profile.startupCommand ? t('terminals.profiles.startup') : null,
                   ]
                     .filter(Boolean)
-                    .join(' · ') || 'Cấu hình mặc định'}
+                    .join(' · ') || t('terminals.profiles.plain')}
                 </Typography.Text>
               </div>
               <div className="dwp-term-profile-actions">
@@ -394,28 +418,32 @@ export function ProfilesDrawer({ open, onClose, projects }: Props) {
                     size="small"
                     loading={makeDefault.isPending && makeDefault.variables === profile.id}
                     onClick={() => makeDefault.mutate(profile.id)}
-                    aria-label={`Đặt mặc định cho ${profile.name}`}
+                    aria-label={t('terminals.profiles.setDefaultFor', { name: profile.name })}
                   >
-                    Đặt mặc định
+                    {t('terminals.profiles.setDefault')}
                   </Button>
                 )}
                 <Button
                   size="small"
                   onClick={() => setMode({ kind: 'form', profile })}
-                  aria-label={`Sửa ${profile.name}`}
+                  aria-label={t('terminals.profiles.editFor', { name: profile.name })}
                 >
-                  Sửa
+                  {t('terminals.profiles.edit')}
                 </Button>
                 <Popconfirm
-                  title={`Xóa profile "${profile.name}"?`}
-                  description="Các phiên đang mở từ profile này vẫn chạy bình thường."
-                  okText="Xóa profile"
-                  cancelText="Giữ lại"
+                  title={t('terminals.profiles.deleteTitle', { name: profile.name })}
+                  description={t('terminals.profiles.deleteDescription')}
+                  okText={t('terminals.profiles.deleteOk')}
+                  cancelText={t('terminals.close.keep')}
                   okButtonProps={{ danger: true }}
                   onConfirm={() => remove.mutate(profile.id)}
                 >
-                  <Button size="small" danger aria-label={`Xóa ${profile.name}`}>
-                    Xóa
+                  <Button
+                    size="small"
+                    danger
+                    aria-label={t('terminals.profiles.deleteFor', { name: profile.name })}
+                  >
+                    {t('terminals.profiles.delete')}
                   </Button>
                 </Popconfirm>
               </div>
@@ -425,20 +453,20 @@ export function ProfilesDrawer({ open, onClose, projects }: Props) {
       )}
 
       <Typography.Title level={5} className="dwp-term-form-title">
-        Shell tìm thấy trên máy chủ
+        {t('terminals.profiles.shellsTitle')}
       </Typography.Title>
       {shells.isPending ? (
-        <LoadingState label="Đang dò shell" />
+        <LoadingState label={t('terminals.profiles.shellsLoading')} />
       ) : shells.isError ? (
         <ErrorState
-          title="Không dò được shell"
+          title={t('terminals.profiles.shellsError')}
           description={describeTerminalError(shells.error).message}
           onRetry={() => void shells.refetch()}
         />
       ) : shells.data.shells.length === 0 ? (
-        <EmptyState compact title="Không tìm thấy shell nào" />
+        <EmptyState compact title={t('terminals.profiles.shellsEmpty')} />
       ) : (
-        <ul className="dwp-term-shell-list" aria-label="Shell phát hiện được">
+        <ul className="dwp-term-shell-list" aria-label={t('terminals.profiles.shellsAria')}>
           {shells.data.shells.map((shell) => (
             <ShellRow
               key={`${shell.name}:${shell.executable}`}
@@ -466,7 +494,7 @@ export function ProfilesDrawer({ open, onClose, projects }: Props) {
       open={open}
       className="dwp-term-dialog"
       onClose={onClose}
-      title="Profile terminal"
+      title={t('terminals.profiles.title')}
       placement="right"
       size={560}
       styles={{ wrapper: { maxWidth: '100vw' } }}
