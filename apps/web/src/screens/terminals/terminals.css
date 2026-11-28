@@ -315,3 +315,8 @@
 .dwp-term-warn-tag .anticon {
   color: var(--dwp-caution);
 }
+
+/* Confirmations must never be wider than a phone screen (they would add a horizontal scrollbar). */
+.dwp-term-popconfirm {
+  max-width: min(340px, calc(100vw - 24px));
+}

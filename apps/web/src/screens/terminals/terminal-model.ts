@@ -291,9 +291,32 @@ export function orderSessions(
   return [...known, ...rest];
 }
 
-/** Closing a running session stops its whole process tree, so it needs a confirmation. */
-export const needsCloseConfirmation = (session: Pick<TerminalSessionDto, 'state'>): boolean =>
-  session.state === 'running';
+export type CloseKind = 'stop' | 'delete-output' | 'remove';
+
+/**
+ * What closing a session does (docs/19: DELETE): a running one stops its whole process tree; an
+ * exited one that still holds output deletes that output for good; a lost one (no output left)
+ * only drops its record.
+ */
+export function closeKind(
+  session: Pick<TerminalSessionDto, 'state' | 'lastSeq' | 'exitCode'>,
+): CloseKind {
+  if (session.state === 'running') return 'stop';
+  if (session.state === 'exited' && (session.lastSeq > 0 || session.exitCode !== null)) {
+    return 'delete-output';
+  }
+  return 'remove';
+}
+
+/** Stopping processes and deleting saved output are both irreversible: they need a confirmation. */
+export const needsCloseConfirmation = (
+  session: Pick<TerminalSessionDto, 'state'> &
+    Partial<Pick<TerminalSessionDto, 'lastSeq' | 'exitCode'>>,
+): boolean => closeKind({ lastSeq: 0, exitCode: null, ...session }) !== 'remove';
+
+export const DELETE_OUTPUT_TITLE = 'Xóa phiên đã thoát?';
+export const DELETE_OUTPUT_DESCRIPTION =
+  'Output đã lưu sẽ bị xóa và không xem hay tải lại được. Hãy "Tải output" trước nếu cần.';
 
 export function sessionStateLabel(state: TerminalSessionDto['state']): string {
   switch (state) {

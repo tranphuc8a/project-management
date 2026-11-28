@@ -7,6 +7,7 @@ import {
   describeSocketError,
   initialStreamState,
   InputQueue,
+  shouldShowNotice,
   splitInput,
   type SinkAction,
   type StreamState,
@@ -321,5 +322,14 @@ describe('InputQueue', () => {
     queue.dispose();
     expect(queue.push('late')).toBe(false);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('shouldShowNotice', () => {
+  it('shows a new notice, hides an identical one inside the window, shows it again afterwards', () => {
+    expect(shouldShowNotice(null, 'a', 0)).toBe(true);
+    expect(shouldShowNotice({ message: 'a', at: 0 }, 'a', 1000)).toBe(false);
+    expect(shouldShowNotice({ message: 'a', at: 0 }, 'b', 1000)).toBe(true);
+    expect(shouldShowNotice({ message: 'a', at: 0 }, 'a', 5000)).toBe(true);
   });
 });

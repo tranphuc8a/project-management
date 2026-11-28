@@ -248,7 +248,7 @@ test.describe('Terminals (mocked backend)', () => {
     expect(api.calls('PATCH', /^\/terminals\//)).toHaveLength(1);
   });
 
-  test('closing a running session asks first and says what it stops; exited ones just go away', async ({
+  test('closing asks first: a running one says what it stops, an exited one says its output is deleted', async ({
     page,
   }) => {
     const api = new TerminalsApi();
@@ -274,9 +274,25 @@ test.describe('Terminals (mocked backend)', () => {
     expect(api.calls('DELETE', /^\/terminals\//)).toHaveLength(0);
     await expect(tab(page, 'dev server')).toBeVisible();
 
-    // An exited session is dismissed at once, without a confirmation.
-    await page.getByRole('button', { name: 'Ẩn old shell' }).click();
-    await expect(page.locator('.ant-popconfirm').filter({ visible: true })).toHaveCount(0);
+    // An exited session still holds output: removing it deletes that output, so it asks first.
+    await page.getByRole('button', { name: 'Xóa phiên old shell' }).click();
+    const deleteConfirm = page
+      .locator('.ant-popconfirm')
+      .filter({ visible: true, hasText: 'Xóa phiên đã thoát?' });
+    await expect(deleteConfirm).toContainText('Xóa phiên đã thoát?');
+    await expect(deleteConfirm).toContainText(
+      'Output đã lưu sẽ bị xóa và không xem hay tải lại được',
+    );
+    await expect(deleteConfirm).toContainText('Tải output');
+    await deleteConfirm.getByRole('button', { name: 'Giữ lại' }).click();
+    expect(api.calls('DELETE', /^\/terminals\//)).toHaveLength(0);
+    await expect(tab(page, 'old shell')).toBeVisible();
+    await page.getByRole('button', { name: 'Xóa phiên old shell' }).click();
+    await page
+      .locator('.ant-popconfirm')
+      .filter({ visible: true, hasText: 'Xóa phiên đã thoát?' })
+      .getByRole('button', { name: 'Xóa phiên', exact: true })
+      .click();
     await expect(tab(page, 'old shell')).toHaveCount(0);
     expect(api.calls('DELETE', new RegExp(`^/terminals/${T2}$`))).toHaveLength(1);
 
@@ -341,14 +357,14 @@ test.describe('Terminals (mocked backend)', () => {
     await expect(rows(page)).toContainText('step 1');
     const attachesBefore = api.attaches.length;
 
-    await page.getByRole('button', { name: 'Tạm dừng cuộn output' }).click();
+    await page.getByRole('button', { name: 'Tạm dừng cập nhật màn hình' }).click();
     await expect(page.getByText('Đã tạm dừng cập nhật màn hình')).toBeVisible();
     api.emitOutput(T1, 'step 2 during pause\r\n');
     api.emitOutput(T1, 'step 3 during pause\r\n');
     await page.waitForTimeout(300);
     await expect(rows(page)).not.toContainText('step 2 during pause');
 
-    await page.getByRole('button', { name: 'Tiếp tục cuộn output' }).click();
+    await page.getByRole('button', { name: 'Tiếp tục cập nhật màn hình' }).click();
     await expect(rows(page)).toContainText('step 3 during pause');
     const text = await rows(page).innerText();
     expect(text.match(/step 2 during pause/g)).toHaveLength(1);
@@ -448,7 +464,9 @@ test.describe('Terminals (mocked backend)', () => {
     await expect(page.getByText('Mất kết nối, đang thử lại…')).toBeVisible();
     await input(page).focus();
     await page.keyboard.type('rm -rf nothing');
-    await expect(page.getByText('Đang mất kết nối nên phím chưa được gửi.')).toBeVisible();
+    // The reconnecting banner already says keys are not sent: no extra alert per key.
+    await expect(page.getByText(/phím gõ lúc này chưa được gửi/)).toBeVisible();
+    await expect(page.getByText('Đang mất kết nối nên phím chưa được gửi.')).toHaveCount(0);
     api.refuseSockets = false;
     await expect(page.getByText('Mất kết nối, đang thử lại…')).toBeHidden({ timeout: 20_000 });
     await page.waitForTimeout(300);
@@ -484,7 +502,9 @@ test.describe('Terminals (mocked backend)', () => {
     });
     await expect(rows(page)).toContainText(PROMPT.trim());
 
-    await page.getByRole('button', { name: 'Ẩn dev server', exact: true }).click();
+    // A lost session keeps no output, so it is removed at once, without a confirmation.
+    await page.getByRole('button', { name: 'Xóa phiên dev server', exact: true }).click();
+    await expect(page.locator('.ant-popconfirm').filter({ visible: true })).toHaveCount(0);
     await expect(tab(page, 'dev server').first()).not.toContainText('Không khôi phục được');
     expect(api.calls('DELETE', new RegExp(`^/terminals/${T1}$`))).toHaveLength(1);
   });
@@ -664,6 +684,35 @@ test.describe('Terminals (mocked backend)', () => {
     await expect(page.getByRole('button', { name: 'Mở phiên mới cùng cấu hình' })).toBeVisible();
   });
 
+  test('pausing says typed keys still reach the shell', async ({ page }) => {
+    const api = oneSession();
+    await boot(page, api);
+    await ready(page);
+    await page.getByRole('button', { name: 'Tạm dừng cập nhật màn hình' }).click();
+    await expect(page.getByText(/Phím bạn gõ\s+vẫn được gửi tới shell/)).toBeVisible();
+    await input(page).focus();
+    await page.keyboard.type('x');
+    await expect.poll(() => api.inputs.some((item) => item.data === 'x')).toBe(true);
+  });
+
+  test('a repeated "no input" notice is shown once, not re-created for every key', async ({
+    page,
+  }) => {
+    const api = oneSession();
+    await boot(page, api);
+    await ready(page);
+    await type(page, 'exit');
+    await expect(page.getByText('Shell đã thoát (mã 0)')).toBeVisible();
+    await input(page).focus();
+    await page.keyboard.type('a');
+    const notice = page.getByText('Phiên đã kết thúc nên không nhận phím.');
+    await expect(notice).toHaveCount(1);
+    const handle = await notice.elementHandle();
+    await page.keyboard.type('bcdef');
+    await expect(notice).toHaveCount(1);
+    expect(await handle!.evaluate((node) => node.isConnected)).toBe(true);
+  });
+
   test('refresh reattaches running sessions and replays their scrollback', async ({ page }) => {
     const api = new TerminalsApi();
     api.seedTerminal(
@@ -710,6 +759,33 @@ test.describe('Terminals (mocked backend)', () => {
       await page.evaluate(() => document.activeElement?.closest('.dwp-terminal-toolbar') !== null),
     ).toBe(true);
     await expect(page.getByText(/Ctrl\+Shift\+M/).first()).toBeVisible();
+
+    // Fallback: Esc twice. The first Esc reaches the shell, the second leaves the terminal.
+    await input(page).focus();
+    const before = api.inputs.length;
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    expect(api.inputs.slice(before).map((item) => item.data)).toEqual(['\u001b']);
+    expect(
+      await page.evaluate(() => document.activeElement?.closest('.dwp-terminal-toolbar') !== null),
+    ).toBe(true);
+    // Two Escs with another key in between are ordinary input (vim, readline).
+    await input(page).focus();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('a');
+    await page.keyboard.press('Escape');
+    expect(
+      await page.evaluate(() =>
+        document.activeElement?.classList.contains('xterm-helper-textarea'),
+      ),
+    ).toBe(true);
+    // The way out is also a visible button, and the textarea is described by the hint.
+    await expect(page.getByRole('button', { name: 'Rời terminal' })).toBeVisible();
+    await expect(input(page)).toHaveAttribute('aria-describedby', /.+/);
+    await page.getByRole('button', { name: 'Rời terminal' }).click();
+    expect(
+      await page.evaluate(() => document.activeElement?.closest('.dwp-terminal-toolbar') !== null),
+    ).toBe(true);
 
     // Copy: select a line (triple click) then Ctrl+Shift+C.
     // xterm's own layer sits above the text, so click where the line is.
@@ -917,6 +993,46 @@ test.describe('Terminals UX matrix', () => {
         }
       }
       expect(errors).toEqual([]);
+    });
+  }
+});
+
+// Evidence for the destructive-action confirmation (deleting an exited session deletes its output).
+test.describe('Terminals delete-output confirmation evidence', () => {
+  test.setTimeout(240_000);
+
+  for (const colorScheme of ['dark', 'light'] as const) {
+    test(`popconfirm in ${colorScheme} mode`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme });
+      const api = new TerminalsApi();
+      api.seedTerminal(
+        makeTerminal({
+          id: T1,
+          name: 'build shell',
+          state: 'exited',
+          exitCode: 0,
+          output: [`${PROMPT}npm run build\r\nbuild ok\r\n`],
+        }),
+      );
+      await installTerminalMock(page, api);
+      for (const viewport of [viewports[0], viewports[3]]) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto('/terminals');
+        await expect(page.getByText('Shell đã thoát (mã 0)')).toBeVisible();
+        await page.getByRole('button', { name: 'Xóa phiên build shell' }).click();
+        const confirm = page.locator('.ant-popconfirm').filter({ visible: true });
+        await expect(confirm).toContainText('Xóa phiên đã thoát?');
+        await page.waitForTimeout(400);
+        const label = `terminals-delete-exited-confirm/${colorScheme}/${viewport.name}`;
+        await expectNoHorizontalOverflow(page, label);
+        const fileName = `${label.replaceAll('/', '-')}.png`;
+        const shot = process.env.UX_EVIDENCE_DIR
+          ? join(process.env.UX_EVIDENCE_DIR, fileName)
+          : testInfo.outputPath(`screenshots/${fileName}`);
+        await mkdir(dirname(shot), { recursive: true });
+        await page.screenshot({ path: shot, fullPage: true });
+        await expectNoSeriousAxeViolations(page, label);
+      }
     });
   }
 });

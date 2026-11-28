@@ -3,6 +3,7 @@ import { Alert, Button, Typography } from 'antd';
 import type { TerminalSessionDto } from '@dwp/contracts';
 import { EmptyState, LoadingState } from '../../design-system';
 import type { TerminalPaneSettings } from '../../design-system/TerminalPane';
+import { DeleteOutputConfirm } from './SessionTabs';
 import { visiblePanes, type TerminalLayout } from './terminal-model';
 
 // xterm lives in this lazily loaded chunk; the screen shell above stays light.
@@ -52,7 +53,7 @@ function LostSession({
                 Mở phiên mới cùng cấu hình
               </Button>
               <Button size="small" onClick={onDismiss}>
-                Bỏ qua phiên này
+                Xóa phiên này khỏi danh sách
               </Button>
             </div>
           </div>
@@ -147,9 +148,9 @@ export function PaneGrid({
                       <Button size="small" type="primary" onClick={() => onReopen(session)}>
                         Mở phiên mới cùng cấu hình
                       </Button>
-                      <Button size="small" onClick={() => onDismiss(session)}>
-                        Ẩn phiên
-                      </Button>
+                      <DeleteOutputConfirm onConfirm={() => onDismiss(session)}>
+                        <Button size="small">Xóa phiên</Button>
+                      </DeleteOutputConfirm>
                     </div>
                   }
                 />

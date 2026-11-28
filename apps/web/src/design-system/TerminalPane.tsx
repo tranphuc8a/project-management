@@ -70,6 +70,7 @@ type XtermModules = {
 };
 
 const RESIZE_DEBOUNCE_MS = 120;
+const DOUBLE_ESCAPE_MS = 600;
 
 /** Keys a phone keyboard lacks (or that a screen reader user cannot type into xterm). */
 const SPECIAL_KEYS: Array<{ key: string; label: string; data: string }> = [
@@ -158,6 +159,11 @@ export function TerminalPane({
   // The handlers given to xterm once must always reach the latest props and hook functions.
   const latest = useRef({ view, settings, onFocusPane, onSwitchPane, mode });
   latest.current = { view, settings, onFocusPane, onSwitchPane, mode };
+
+  /** Moves keyboard focus out of xterm (which captures Tab and Esc) to the pane's toolbar. */
+  const leaveTerminal = useCallback(() => {
+    sectionRef.current?.querySelector<HTMLElement>('.dwp-terminal-toolbar button')?.focus();
+  }, []);
 
   const announce = useCallback((message: string) => {
     setStatus('');
@@ -259,6 +265,8 @@ export function TerminalPane({
         terminal.loadAddon(fit);
         terminal.loadAddon(search);
         terminal.open(host);
+        // The keyboard hints belong to the input the screen reader lands on.
+        terminal.textarea?.setAttribute('aria-describedby', hintId);
         fitRef.current = fit;
         searchRef.current = search;
 
@@ -284,8 +292,24 @@ export function TerminalPane({
           }),
         );
 
+        let lastEscape = 0;
         terminal.attachCustomKeyEventHandler((event) => {
           if (event.type !== 'keydown') return true;
+          // Fallback exit: Esc twice in a row. The first Esc still reaches the shell.
+          const plain = !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey;
+          if (event.code === 'Escape' && plain) {
+            const now = Date.now();
+            if (now - lastEscape < DOUBLE_ESCAPE_MS) {
+              lastEscape = 0;
+              event.preventDefault();
+              event.stopPropagation();
+              leaveTerminal();
+              return false;
+            }
+            lastEscape = now;
+            return true;
+          }
+          if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) lastEscape = 0;
           const chord = event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey;
           if (chord) {
             const handled = (action: () => void) => {
@@ -314,11 +338,7 @@ export function TerminalPane({
                   window.setTimeout(() => searchInputRef.current?.select(), 0);
                 });
               case 'KeyM':
-                return handled(() => {
-                  sectionRef.current
-                    ?.querySelector<HTMLElement>('.dwp-terminal-toolbar button')
-                    ?.focus();
-                });
+                return handled(leaveTerminal);
               case 'ArrowLeft':
                 return handled(() => latest.current.onSwitchPane?.(-1));
               case 'ArrowRight':
@@ -539,7 +559,7 @@ export function TerminalPane({
                 <PauseOutlined aria-hidden="true" />
               )
             }
-            aria-label={view.paused ? 'Tiếp tục cuộn output' : 'Tạm dừng cuộn output'}
+            aria-label={view.paused ? 'Tiếp tục cập nhật màn hình' : 'Tạm dừng cập nhật màn hình'}
             aria-pressed={view.paused}
             onClick={() => {
               view.setPaused(!view.paused);
@@ -548,6 +568,11 @@ export function TerminalPane({
               );
             }}
           />
+        </Tooltip>
+        <Tooltip title="Rời khỏi terminal (Ctrl+Shift+M hoặc Esc hai lần)">
+          <Button size="small" aria-label="Rời terminal" disabled={!term} onClick={leaveTerminal}>
+            Rời terminal
+          </Button>
         </Tooltip>
         <Tooltip title="Cuộn xuống cuối">
           <Button
@@ -597,7 +622,10 @@ export function TerminalPane({
           title="Đã tạm dừng cập nhật màn hình"
           description={
             <div className="dwp-terminal-alert-body">
-              <span>Output vẫn được lưu trên máy chủ. Bấm Tiếp tục để hiện phần còn thiếu.</span>
+              <span>
+                Output vẫn được lưu trên máy chủ; bấm Tiếp tục để hiện phần còn thiếu. Phím bạn gõ
+                vẫn được gửi tới shell nhưng chưa hiện ra trên màn hình lúc này.
+              </span>
               <div>
                 <Button size="small" onClick={() => view.setPaused(false)}>
                   Tiếp tục
@@ -634,7 +662,10 @@ export function TerminalPane({
           }`}
           description={
             <div className="dwp-terminal-alert-body">
-              <span>Vẫn xem, tìm và tải được output đã lưu, nhưng không nhập thêm được.</span>
+              <span>
+                Bạn vẫn xem, tìm và tải được output đã lưu, nhưng không nhập thêm được. Xóa phiên sẽ
+                xóa luôn output này: hãy &quot;Tải output&quot; trước nếu cần.
+              </span>
               {exitedActions}
             </div>
           }
@@ -721,8 +752,8 @@ export function TerminalPane({
 
       <p className="dwp-terminal-hint" id={hintId}>
         <EnterOutlined aria-hidden="true" /> Tab và Esc được gửi tới shell. Rời khỏi terminal:
-        Ctrl+Shift+M. Tìm: Ctrl+Shift+F · Sao chép/Dán: Ctrl+Shift+C / V · Đổi pane: Ctrl+Shift+← /
-        →.
+        Ctrl+Shift+M hoặc Esc hai lần liên tiếp (Esc đầu vẫn gửi tới shell). Tìm: Ctrl+Shift+F · Sao
+        chép/Dán: Ctrl+Shift+C / V · Đổi pane: Ctrl+Shift+← / →.
       </p>
       <div className="dwp-visually-hidden" role="status" aria-live="polite" aria-atomic="true">
         {status}

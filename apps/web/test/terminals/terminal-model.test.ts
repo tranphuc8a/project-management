@@ -12,6 +12,7 @@ import {
   focusPane,
   isTerminalUnavailable,
   moveFocus,
+  closeKind,
   needsCloseConfirmation,
   orderSessions,
   paneCount,
@@ -138,10 +139,16 @@ describe('paths and settings', () => {
     expect(splitDirectoryInput('/apps/web/')).toEqual({ dir: 'apps/web', prefix: '' });
   });
 
-  it('asks for confirmation only when closing a running session', () => {
+  it('asks for confirmation when closing stops processes or deletes saved output', () => {
     expect(needsCloseConfirmation({ state: 'running' })).toBe(true);
-    expect(needsCloseConfirmation({ state: 'exited' })).toBe(false);
+    expect(closeKind({ state: 'running', lastSeq: 0, exitCode: null })).toBe('stop');
+    expect(closeKind({ state: 'exited', lastSeq: 5, exitCode: 0 })).toBe('delete-output');
+    expect(closeKind({ state: 'exited', lastSeq: 0, exitCode: 1 })).toBe('delete-output');
+    expect(closeKind({ state: 'exited', lastSeq: 0, exitCode: null })).toBe('remove');
+    // A lost session keeps no output: dismissing it deletes nothing the user could read.
+    expect(closeKind({ state: 'lost', lastSeq: 0, exitCode: null })).toBe('remove');
     expect(needsCloseConfirmation({ state: 'lost' })).toBe(false);
+    expect(needsCloseConfirmation({ state: 'exited', lastSeq: 3, exitCode: 0 })).toBe(true);
   });
 });
 

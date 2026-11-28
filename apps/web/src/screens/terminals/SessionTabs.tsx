@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Button, Input, Popconfirm, Select, Tooltip } from 'antd';
-import { CheckOutlined, CloseOutlined, EditOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import type { TerminalSessionDto } from '@dwp/contracts';
-import { needsCloseConfirmation, sessionStateLabel } from './terminal-model';
+import {
+  closeKind,
+  DELETE_OUTPUT_DESCRIPTION,
+  DELETE_OUTPUT_TITLE,
+  sessionStateLabel,
+} from './terminal-model';
 
 type Props = {
   sessions: TerminalSessionDto[];
@@ -19,6 +24,30 @@ type Props = {
 
 const NAME_MAX = 100;
 
+/** Confirmation of removing an exited session: its saved output is deleted with it. */
+export function DeleteOutputConfirm({
+  onConfirm,
+  children,
+}: {
+  onConfirm: () => void;
+  children: ReactElement;
+}) {
+  return (
+    <Popconfirm
+      title={DELETE_OUTPUT_TITLE}
+      description={DELETE_OUTPUT_DESCRIPTION}
+      okText="Xóa phiên"
+      cancelText="Giữ lại"
+      okButtonProps={{ danger: true }}
+      placement="bottomRight"
+      classNames={{ root: 'dwp-term-popconfirm' }}
+      onConfirm={onConfirm}
+    >
+      {children}
+    </Popconfirm>
+  );
+}
+
 function CloseControl({
   session,
   onClose,
@@ -26,7 +55,8 @@ function CloseControl({
   session: TerminalSessionDto;
   onClose: (session: TerminalSessionDto) => void;
 }) {
-  if (needsCloseConfirmation(session)) {
+  const kind = closeKind(session);
+  if (kind === 'stop') {
     return (
       <Popconfirm
         title={`Đóng terminal "${session.name}"?`}
@@ -34,6 +64,8 @@ function CloseControl({
         okText="Dừng và đóng"
         cancelText="Giữ lại"
         okButtonProps={{ danger: true }}
+        placement="bottomRight"
+        classNames={{ root: 'dwp-term-popconfirm' }}
         onConfirm={() => onClose(session)}
       >
         <Button
@@ -46,19 +78,21 @@ function CloseControl({
       </Popconfirm>
     );
   }
-  // Exited or lost: nothing is running, so removing the entry needs no confirmation.
-  return (
-    <Tooltip title="Ẩn phiên đã kết thúc">
-      <Button
-        type="text"
-        size="small"
-        className="dwp-term-tab-action"
-        icon={<CloseOutlined aria-hidden="true" />}
-        aria-label={`Ẩn ${session.name}`}
-        onClick={() => onClose(session)}
-      />
-    </Tooltip>
+  const button = (
+    <Button
+      type="text"
+      size="small"
+      className="dwp-term-tab-action"
+      icon={<DeleteOutlined aria-hidden="true" />}
+      aria-label={`Xóa phiên ${session.name}`}
+      {...(kind === 'remove' ? { onClick: () => onClose(session) } : {})}
+    />
   );
+  if (kind === 'delete-output') {
+    return <DeleteOutputConfirm onConfirm={() => onClose(session)}>{button}</DeleteOutputConfirm>;
+  }
+  // Lost: no output is left to lose, so removing the record needs no confirmation.
+  return <Tooltip title="Xóa phiên đã mất khỏi danh sách">{button}</Tooltip>;
 }
 
 function RenameForm({

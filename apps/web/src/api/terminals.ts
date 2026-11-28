@@ -23,6 +23,7 @@ import {
   describeSocketError,
   initialStreamState,
   InputQueue,
+  shouldShowNotice,
   type SinkAction,
   type StreamState,
   type TerminalConnection,
@@ -262,7 +263,12 @@ export function useTerminalSession(
     setView(viewRef.current);
   }, []);
 
+  const lastNotice = useRef<{ message: string; at: number } | null>(null);
   const pushNotice = useCallback((kind: TerminalNotice['kind'], message: string) => {
+    const now = Date.now();
+    // A held key or a burst of typing must not remount the alert (and re-announce it) every time.
+    if (!shouldShowNotice(lastNotice.current, message, now)) return;
+    lastNotice.current = { message, at: now };
     noticeCounter.current += 1;
     setNotice({ id: noticeCounter.current, kind, message });
   }, []);
@@ -395,11 +401,13 @@ export function useTerminalSession(
     (data: string) => {
       const current = connectionRef.current;
       if (current !== 'live') {
+        // While reconnecting the banner already says keys are not sent; no extra alert per key.
+        if (current === 'reconnecting') return;
         pushNotice(
           'error',
-          current === 'exited' || current === 'closed' || current === 'lost'
-            ? 'Phiên đã kết thúc nên không nhận phím.'
-            : 'Đang mất kết nối nên phím chưa được gửi.',
+          current === 'connecting'
+            ? 'Đang kết nối nên phím chưa được gửi.'
+            : 'Phiên đã kết thúc nên không nhận phím.',
         );
         return;
       }

@@ -113,6 +113,19 @@ export const CONNECTION_LABEL: Record<TerminalConnection, string> = {
   lost: 'Không khôi phục được',
 };
 
+/** The same notice repeated within this window is not shown again (no flashing alert per key). */
+export const NOTICE_DEDUPE_MS = 5000;
+
+/** Whether a notice should replace the one on screen: new text, or the old one has aged out. */
+export function shouldShowNotice(
+  last: { message: string; at: number } | null,
+  message: string,
+  now: number,
+  windowMs = NOTICE_DEDUPE_MS,
+): boolean {
+  return !last || last.message !== message || now - last.at >= windowMs;
+}
+
 /** Soft error frame codes (`TerminalSocketErrorCode`) in plain language. */
 export function describeSocketError(code: string): string {
   switch (code) {

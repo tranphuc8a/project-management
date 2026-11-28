@@ -249,7 +249,9 @@ export function TerminalsScreen({ initialId }: { initialId: string | null }) {
       void message.success(
         session.state === 'running'
           ? `Đã đóng "${session.name}" và dừng toàn bộ tiến trình trong đó.`
-          : `Đã ẩn phiên "${session.name}".`,
+          : session.state === 'exited'
+            ? `Đã xóa phiên "${session.name}" cùng output đã lưu.`
+            : `Đã xóa phiên "${session.name}" khỏi danh sách.`,
       );
     },
     onError: (error) => void message.error(describeTerminalError(error).message),

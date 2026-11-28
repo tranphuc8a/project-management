@@ -135,13 +135,7 @@ export function NewTerminalModal({
         </Button>,
       ]}
     >
-      <Form<FormValues>
-        form={form}
-        layout="vertical"
-        requiredMark="optional"
-        onFinish={submit}
-        disabled={submitting}
-      >
+      <Form<FormValues> form={form} layout="vertical" onFinish={submit} disabled={submitting}>
         {noProject ? (
           <Alert
             type="warning"
