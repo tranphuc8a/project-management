@@ -100,9 +100,14 @@ describe('project API routes', () => {
     });
     const listedActions = list.json().data[0].actions as Array<Record<string, unknown>>;
     expect(listedActions).toEqual([
-      { id: imported.json().data.actions[0].id, category: 'run', name: expect.any(String) },
+      {
+        id: imported.json().data.actions[0].id,
+        category: 'run',
+        name: expect.any(String),
+        port: null,
+      },
     ]);
-    expect(Object.keys(listedActions[0] ?? {}).sort()).toEqual(['category', 'id', 'name']);
+    expect(Object.keys(listedActions[0] ?? {}).sort()).toEqual(['category', 'id', 'name', 'port']);
 
     const renamed = await apiRequest('PATCH', `/api/v1/projects/${project.id}`, {
       name: 'renamed-project',

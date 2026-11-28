@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { ExecutionListQuerySchema, ExecutionOutputQuerySchema } from '@dwp/contracts';
 import type { ExecutionListOptions } from '@dwp/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -78,11 +79,11 @@ export function registerExecutionRoutes(server: FastifyInstance): void {
     const params = parseRequest(ExecutionIdParamsSchema, request.params, reply, request);
     if (!params) return reply;
     try {
-      const { entries } = await executions.readOutput(params.id);
+      const text = executions.streamLogText(params.id);
       return reply
         .header('content-type', 'text/plain; charset=utf-8')
         .header('content-disposition', `attachment; filename="execution-${params.id}.log"`)
-        .send(entries.map((entry) => entry.text).join(''));
+        .send(Readable.from(text, { objectMode: false }));
     } catch (error) {
       if (sendExecutionOperationError(reply, request, error)) return reply;
       throw error;

@@ -92,6 +92,7 @@ export function registerActionRoutes(server: FastifyInstance): void {
         ...(body.moduleId === undefined ? {} : { moduleId: body.moduleId }),
         ...(body.timeoutMs === undefined ? {} : { timeoutMs: body.timeoutMs }),
         ...(body.maxAttempts === undefined ? {} : { maxAttempts: body.maxAttempts }),
+        ...(body.port === undefined ? {} : { port: body.port }),
       };
       return reply.code(201).send({ data: repository.createAction(input) });
     } catch (error) {
@@ -128,6 +129,7 @@ export function registerActionRoutes(server: FastifyInstance): void {
         ...(body.moduleId === undefined ? {} : { moduleId: body.moduleId }),
         ...(body.timeoutMs === undefined ? {} : { timeoutMs: body.timeoutMs }),
         ...(body.maxAttempts === undefined ? {} : { maxAttempts: body.maxAttempts }),
+        ...(body.port === undefined ? {} : { port: body.port }),
       };
       return reply.send({ data: repository.updateAction(action.id, updates) });
     } catch (error) {
@@ -153,6 +155,7 @@ export function registerActionRoutes(server: FastifyInstance): void {
       const record = executions.startAction(params.actionId, {
         ...(body.mode === undefined ? {} : { mode: body.mode }),
         ...(body.groupKey === undefined ? {} : { groupKey: body.groupKey }),
+        ...(body.envOverrides === undefined ? {} : { envOverrides: body.envOverrides }),
       });
       return reply.code(202).send({ data: toExecutionDto(record) });
     } catch (error) {

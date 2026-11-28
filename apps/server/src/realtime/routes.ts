@@ -6,7 +6,9 @@ export function isAllowedTopic(topic: string): boolean {
     topic === 'system' ||
     topic === 'notifications' ||
     topic === 'executions' ||
-    /^(execution|terminal|workflow):[a-zA-Z0-9._-]+$/.test(topic)
+    topic === 'workspaces' ||
+    topic === 'workflows' ||
+    /^(execution|terminal|workflow|workspace|workflow-run):[a-zA-Z0-9._-]+$/.test(topic)
   );
 }
 

@@ -17,7 +17,7 @@ export interface ApiFixture {
   outsidePath: string;
   projectId: string;
   api(
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
     payload?: object,
   ): Promise<LightMyRequestResponse>;
@@ -25,33 +25,59 @@ export interface ApiFixture {
   createAction(name: string, script: string, extra?: Record<string, unknown>): Promise<string>;
   /** Polls until the execution reaches a terminal state and returns its detail. */
   waitForTerminal(executionId: string): Promise<ExecutionDetailDto>;
+  /**
+   * Starts a second backend on the same data directory (a "restart"): the first one keeps
+   * running, so its processes look like orphans to the new one. Closed by `close()`.
+   */
+  reopen(): Promise<ReopenedApi>;
   close(): Promise<void>;
+}
+
+export interface ReopenedApi {
+  server: FastifyInstance;
+  api: ApiFixture['api'];
 }
 
 const terminalStates = ['succeeded', 'failed', 'cancelled', 'timed_out'];
 
 /** A server with a session cookie and one registered project (with a `sub` directory and a symlink out). */
-export async function createApiFixture(): Promise<ApiFixture> {
+export async function createApiFixture(
+  options: { maxConcurrentExecutions?: number; metricsIntervalMs?: number } = {},
+): Promise<ApiFixture> {
   const dataDirectory = await mkdtemp(join(tmpdir(), 'dwp-server-exec-data-'));
   const projectPath = await mkdtemp(join(tmpdir(), 'dwp-server-exec-project-'));
   const outsidePath = await mkdtemp(join(tmpdir(), 'dwp-server-exec-outside-'));
   await mkdir(join(projectPath, 'sub'), { recursive: true });
   await symlink(outsidePath, join(projectPath, 'linked-outside'));
-  const server = await buildServer({ port: 7800, webPort: 5180, devUiPorts: [], dataDirectory });
-  const session = await server.inject({
-    method: 'POST',
-    url: '/api/v1/session',
-    headers: { host: requestHost, origin: requestOrigin },
-  });
-  const cookie = String(session.headers['set-cookie']).split(';', 1)[0] ?? '';
-
-  const api: ApiFixture['api'] = async (method, url, payload) =>
-    await server.inject({
-      method,
-      url,
-      headers: { host: requestHost, origin: requestOrigin, cookie },
-      ...(payload === undefined ? {} : { payload }),
+  const extraServers: FastifyInstance[] = [];
+  const open = async (): Promise<ReopenedApi> => {
+    const server = await buildServer({
+      port: 7800,
+      webPort: 5180,
+      devUiPorts: [],
+      dataDirectory,
+      // The periodic metric sampler is off in tests; they sample on demand.
+      metricsIntervalMs: 0,
+      // Queue tests rely on a small limit; the production default is larger.
+      maxConcurrentExecutions: 4,
+      ...options,
     });
+    const session = await server.inject({
+      method: 'POST',
+      url: '/api/v1/session',
+      headers: { host: requestHost, origin: requestOrigin },
+    });
+    const cookie = String(session.headers['set-cookie']).split(';', 1)[0] ?? '';
+    const api: ApiFixture['api'] = async (method, url, payload) =>
+      await server.inject({
+        method,
+        url,
+        headers: { host: requestHost, origin: requestOrigin, cookie },
+        ...(payload === undefined ? {} : { payload }),
+      });
+    return { server, api };
+  };
+  const { server, api } = await open();
 
   const created = await api('POST', '/api/v1/projects', {
     name: 'exec-fixture',
@@ -89,7 +115,13 @@ export async function createApiFixture(): Promise<ApiFixture> {
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
     },
+    async reopen() {
+      const reopened = await open();
+      extraServers.push(reopened.server);
+      return reopened;
+    },
     async close() {
+      for (const extra of extraServers) await extra.close();
       await server.close();
       await Promise.all([
         rm(dataDirectory, { recursive: true, force: true }),

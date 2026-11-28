@@ -57,7 +57,7 @@ export function registerProjectRoutes(server: FastifyInstance): void {
         ...project,
         actions: repository
           .listActions(project.id)
-          .map(({ id, category, name }) => ({ id, category, name })),
+          .map(({ id, category, name, port }) => ({ id, category, name, port })),
       })),
       nextCursor: hasNextPage ? String(query.offset + query.limit) : null,
     });

@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { DEFAULT_SAMPLE_INTERVAL_MS, MIN_SAMPLE_INTERVAL_MS } from '@dwp/modules';
 
 export interface ServerConfig {
   host: '127.0.0.1';
@@ -7,6 +8,10 @@ export interface ServerConfig {
   webPort: number;
   devUiPorts: number[];
   dataDirectory: string;
+  /** Executions running at once; further ones wait in the queue (FR-005). */
+  maxConcurrentExecutions: number;
+  /** Interval of the periodic metric sampler in ms; 0 turns the sampler off. */
+  metricsIntervalMs: number;
 }
 
 function parsePort(name: string, value: string | undefined, fallback?: number): number {
@@ -22,6 +27,31 @@ function parsePort(name: string, value: string | undefined, fallback?: number): 
     throw new Error(`${name} must be an integer TCP port between 1 and 65535.`);
   }
   return port;
+}
+
+function parseMaxConcurrentExecutions(value: string | undefined): number {
+  // Default sized so a five-service workspace (SC-003) never queues behind its own members.
+  if (value === undefined || value.trim().length === 0) return 16;
+  const parsed = Number(value.trim());
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 64) {
+    throw new Error('DWP_MAX_CONCURRENT_EXECUTIONS must be an integer between 1 and 64.');
+  }
+  return parsed;
+}
+
+function parseMetricsIntervalMs(value: string | undefined): number {
+  if (value === undefined || value.trim().length === 0) return DEFAULT_SAMPLE_INTERVAL_MS;
+  const parsed = Number(value.trim());
+  if (
+    !Number.isInteger(parsed) ||
+    (parsed !== 0 && parsed < MIN_SAMPLE_INTERVAL_MS) ||
+    parsed > 86_400_000
+  ) {
+    throw new Error(
+      `DWP_METRICS_INTERVAL_MS must be 0 (off) or an integer between ${MIN_SAMPLE_INTERVAL_MS} and 86400000.`,
+    );
+  }
+  return parsed;
 }
 
 function parseAdditionalUiPorts(value: string | undefined): number[] {
@@ -53,5 +83,9 @@ export function loadServerConfig(environment: NodeJS.ProcessEnv = process.env): 
     webPort: parsePort('DWP_WEB_PORT', environment.DWP_WEB_PORT, 5180),
     devUiPorts: parseAdditionalUiPorts(environment.DWP_DEV_UI_PORTS),
     dataDirectory,
+    maxConcurrentExecutions: parseMaxConcurrentExecutions(
+      environment.DWP_MAX_CONCURRENT_EXECUTIONS,
+    ),
+    metricsIntervalMs: parseMetricsIntervalMs(environment.DWP_METRICS_INTERVAL_MS),
   };
 }
