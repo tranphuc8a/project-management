@@ -84,6 +84,8 @@ export interface ActionRecord {
   timeoutMs: number | null;
   /** Total attempts per execution (1 = no retry). Stored in `retry_json`. */
   maxAttempts: number;
+  /** TCP port the action is expected to listen on (checked before it starts); null = none. */
+  port: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -100,6 +102,7 @@ export interface CreateActionInput {
   workingDirectory: string;
   timeoutMs?: number | null;
   maxAttempts?: number;
+  port?: number | null;
 }
 
 export type UpdateActionInput = Partial<Omit<CreateActionInput, 'projectId'>>;
@@ -224,6 +227,7 @@ function mapAction(row: unknown): ActionRecord {
     workingDirectory: requiredString(row, 'working_dir'),
     timeoutMs: nullableNumber(row, 'timeout_ms'),
     maxAttempts: maxAttemptsFromJson(row.retry_json),
+    port: nullableNumber(row, 'port'),
     createdAt: numberValue(row.created_at, 'created_at'),
     updatedAt: numberValue(row.updated_at, 'updated_at'),
   };
@@ -240,6 +244,14 @@ function validTimeout(value: number | null | undefined): number | null {
   if (value === undefined || value === null) return null;
   if (!Number.isInteger(value) || value < 1) {
     throw new TypeError('Action timeout must be a positive integer number of milliseconds.');
+  }
+  return value;
+}
+
+function validPort(value: number | null | undefined): number | null {
+  if (value === undefined || value === null) return null;
+  if (!Number.isInteger(value) || value < 1 || value > 65_535) {
+    throw new TypeError('Action port must be an integer between 1 and 65535.');
   }
   return value;
 }
@@ -564,8 +576,8 @@ export class ProjectsRepository {
       .prepare(
         `INSERT INTO actions (
           id, project_id, module_id, category, name, description, executable, args_json,
-          use_shell, working_dir, timeout_ms, retry_json, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          use_shell, working_dir, timeout_ms, retry_json, port, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -580,6 +592,7 @@ export class ProjectsRepository {
         resolve(input.workingDirectory),
         validTimeout(input.timeoutMs),
         JSON.stringify({ maxAttempts: validMaxAttempts(input.maxAttempts) }),
+        validPort(input.port),
         now,
         now,
       );
@@ -616,7 +629,7 @@ export class ProjectsRepository {
       .prepare(
         `UPDATE actions SET module_id = ?, category = ?, name = ?, description = ?, executable = ?,
           args_json = ?, use_shell = ?, working_dir = ?, timeout_ms = ?, retry_json = ?,
-          updated_at = ? WHERE id = ?`,
+          port = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         updates.moduleId === undefined ? current.moduleId : updates.moduleId,
@@ -638,6 +651,7 @@ export class ProjectsRepository {
               ? current.maxAttempts
               : validMaxAttempts(updates.maxAttempts),
         }),
+        updates.port === undefined ? current.port : validPort(updates.port),
         Date.now(),
         id,
       );

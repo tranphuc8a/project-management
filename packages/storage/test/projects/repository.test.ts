@@ -216,4 +216,26 @@ describe('ProjectsRepository', () => {
     });
     expect(plain).toMatchObject({ timeoutMs: null, maxAttempts: 1 });
   });
+
+  it('stores the optional action port with validation', () => {
+    const project = repository.createProject({ name: 'Ports', path: projectPath });
+    const base = {
+      projectId: project.id,
+      category: 'run',
+      name: 'serve',
+      executable: 'node',
+      workingDirectory: projectPath,
+    };
+    const action = repository.createAction({ ...base, port: 4321 });
+    expect(action.port).toBe(4321);
+    expect(repository.createAction({ ...base, name: 'plain' }).port).toBeNull();
+
+    expect(repository.updateAction(action.id, { name: 'renamed' }).port).toBe(4321);
+    expect(repository.updateAction(action.id, { port: 8080 }).port).toBe(8080);
+    expect(repository.updateAction(action.id, { port: null }).port).toBeNull();
+    for (const port of [0, 65_536, 1.5]) {
+      expect(() => repository.updateAction(action.id, { port })).toThrow(/port/);
+      expect(() => repository.createAction({ ...base, port })).toThrow(/port/);
+    }
+  });
 });

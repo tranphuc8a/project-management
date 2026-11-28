@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { applyMigrations, openDatabase } from '../src/database';
+import { applyMigrations, loadMigrations, openDatabase } from '../src/database';
 
 const temporaryDirectories: string[] = [];
 
@@ -26,11 +26,19 @@ describe('SQLite migrations', () => {
       { name: '0001-initial-schema.sql' },
       { name: '0002-projects.sql' },
       { name: '0003-executions.sql' },
+      { name: '0004-port-bindings.sql' },
+      { name: '0005-environments.sql' },
+      { name: '0006-workspaces.sql' },
+      { name: '0007-workflows.sql' },
+      { name: '0008-events-notifications.sql' },
+      { name: '0009-profiles-editors.sql' },
     ]);
     database.close();
 
     const reopened = openDatabase(databasePath);
-    expect(reopened.prepare('SELECT name FROM schema_migrations').all()).toHaveLength(3);
+    expect(reopened.prepare('SELECT name FROM schema_migrations').all()).toHaveLength(
+      loadMigrations().length,
+    );
     reopened.close();
   });
 
