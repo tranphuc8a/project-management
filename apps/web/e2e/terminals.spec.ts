@@ -11,6 +11,7 @@ import {
   bash,
   installTerminalMock,
   makeTerminal,
+  paneMenu,
   PROMPT,
   TerminalsApi,
   zsh,
@@ -320,7 +321,7 @@ test.describe('Terminals (mocked backend)', () => {
     await expect(rows(page)).not.toContainText('[31m');
 
     await input(page).focus();
-    await page.keyboard.press('Control+Shift+F');
+    await page.keyboard.press('Control+Shift+S');
     const search = page.getByRole('textbox', { name: 'Từ khóa tìm trong output' });
     await expect(search).toBeFocused();
     await search.fill('Việt');
@@ -357,14 +358,14 @@ test.describe('Terminals (mocked backend)', () => {
     await expect(rows(page)).toContainText('step 1');
     const attachesBefore = api.attaches.length;
 
-    await page.getByRole('button', { name: 'Tạm dừng cập nhật màn hình' }).click();
+    await paneMenu(page, 'Tạm dừng cập nhật màn hình');
     await expect(page.getByText('Đã tạm dừng cập nhật màn hình')).toBeVisible();
     api.emitOutput(T1, 'step 2 during pause\r\n');
     api.emitOutput(T1, 'step 3 during pause\r\n');
     await page.waitForTimeout(300);
     await expect(rows(page)).not.toContainText('step 2 during pause');
 
-    await page.getByRole('button', { name: 'Tiếp tục cập nhật màn hình' }).click();
+    await paneMenu(page, 'Tiếp tục cập nhật màn hình');
     await expect(rows(page)).toContainText('step 3 during pause');
     const text = await rows(page).innerText();
     expect(text.match(/step 2 during pause/g)).toHaveLength(1);
@@ -381,8 +382,7 @@ test.describe('Terminals (mocked backend)', () => {
 
     const download = async (item: string) => {
       const waiting = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Tải output' }).click();
-      await page.getByRole('menuitem', { name: item }).click();
+      await paneMenu(page, ['Tải output', item]);
       return waiting;
     };
     const plain = await download('Tải log văn bản (bỏ màu và escape)');
@@ -403,8 +403,7 @@ test.describe('Terminals (mocked backend)', () => {
     expect(api.calls('GET', /\/log$/)[1]?.search).toBe('?raw=true');
 
     api.logUnavailable = true;
-    await page.getByRole('button', { name: 'Tải output' }).click();
-    await page.getByRole('menuitem', { name: /Tải log văn bản/ }).click();
+    await paneMenu(page, ['Tải output', 'Tải log văn bản (bỏ màu và escape)']);
     await expect(page.locator('.ant-message')).toContainText('không tải được log');
   });
 
@@ -692,7 +691,7 @@ test.describe('Terminals (mocked backend)', () => {
     const api = oneSession();
     await boot(page, api);
     await ready(page);
-    await page.getByRole('button', { name: 'Tạm dừng cập nhật màn hình' }).click();
+    await paneMenu(page, 'Tạm dừng cập nhật màn hình');
     await expect(page.getByText(/Phím bạn gõ\s+vẫn được gửi tới shell/)).toBeVisible();
     await input(page).focus();
     await page.keyboard.type('x');
@@ -762,7 +761,13 @@ test.describe('Terminals (mocked backend)', () => {
     expect(
       await page.evaluate(() => document.activeElement?.closest('.dwp-terminal-toolbar') !== null),
     ).toBe(true);
-    await expect(page.getByText(/Ctrl\+Shift\+M/).first()).toBeVisible();
+    // The key hints sit behind the footer's "?" button (and stay the textarea's description).
+    const help = page.getByRole('button', { name: 'Gợi ý phím tắt' });
+    await help.click();
+    await expect(page.locator('.ant-popover').getByText(/Ctrl\+Shift\+M/)).toBeVisible();
+    await expect(page.locator('.ant-popover').getByText(/Tìm: Ctrl\+Shift\+S/)).toBeVisible();
+    await help.click();
+    await expect(page.locator('.ant-popover').filter({ visible: true })).toHaveCount(0);
 
     // Fallback: Esc twice. The first Esc reaches the shell, the second leaves the terminal.
     await input(page).focus();
@@ -783,10 +788,9 @@ test.describe('Terminals (mocked backend)', () => {
         document.activeElement?.classList.contains('xterm-helper-textarea'),
       ),
     ).toBe(true);
-    // The way out is also a visible button, and the textarea is described by the hint.
-    await expect(page.getByRole('button', { name: 'Rời terminal' })).toBeVisible();
+    // The way out is also a menu item, and the textarea is described by the hint.
     await expect(input(page)).toHaveAttribute('aria-describedby', /.+/);
-    await page.getByRole('button', { name: 'Rời terminal' }).click();
+    await paneMenu(page, 'Rời terminal');
     expect(
       await page.evaluate(() => document.activeElement?.closest('.dwp-terminal-toolbar') !== null),
     ).toBe(true);
@@ -931,7 +935,7 @@ test.describe('Terminals UX matrix', () => {
             await page.goto('/terminals');
             await expect(rows(page)).toContainText('Xin chào, Việt Nam!');
             await input(page).focus();
-            await page.keyboard.press('Control+Shift+F');
+            await page.keyboard.press('Control+Shift+S');
             await page.getByRole('textbox', { name: 'Từ khóa tìm trong output' }).fill('Việt');
           },
         },

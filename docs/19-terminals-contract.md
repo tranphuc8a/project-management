@@ -131,3 +131,12 @@ Envelope chuẩn `{v:1, seq, ts, topic, type, data}`:
 - **Đóng phiên dọn tiến trình**: `DELETE` (và tắt backend) dừng shell cùng mọi tiến trình nó đã chạy (kể cả job nền); không để tiến trình mồ côi.
 - **Restart**: phiên `running` cũ → `lost` ngay khi backend lên (có `terminals.changed`), vẫn liệt kê để UI báo và cho phép dismiss.
 - Cách đo/chẩn đoán: `GET /terminals/:id/snapshot` cho cùng dữ liệu như frame `terminal.snapshot`.
+
+## Giao diện Terminals v2 (LR-6): bố cục và phím tắt
+
+Không đổi API/WS ở trên; phần này ghi các quy ước phía UI mà người dùng và kiểm thử dựa vào.
+
+- **Bố cục**: màn `/terminals` là trang `workbench` (không cuộn trang). Một thanh `TermBar` cao 36 px gộp tab phiên (chấm trạng thái, đổi tên bằng bấm đúp/`F2`, đóng ×), nút "Mở terminal mới", chia màn hình, Profile và "Hiển thị" (cài đặt). Lưới pane chiếm toàn bộ chiều cao còn lại; mỗi pane có chân trang 20 px (trạng thái kết nối · project · thư mục · cỡ `cột×hàng` · nút `?`). Host xterm không còn `clamp`/`min-height`: ở 1280×720 cao ≥ 560 px (không Bảng dưới), ≥ 360 px (Bảng dưới mở mặc định), ≥ 660 px (Focus).
+- **Toolbar pane** là lớp phủ góc trên phải (hiện khi rê chuột hoặc có focus bàn phím; màn cảm ứng luôn hiện): `Tìm` và `⋯` (Sao chép, Dán, Tạm dừng/Tiếp tục, Cuộn xuống cuối, Rời terminal, Tải output ▸, Phím đặc biệt ▸). Cảnh báo kết nối (mất kết nối, tạm dừng, cắt output, shell đã thoát) là một dải phủ phía trên host nên không làm đổi cỡ terminal.
+- **Refit**: xterm tự khớp lại bằng `ResizeObserver` (debounce 120 ms) khi host đổi cỡ hoặc hiện lại sau khi bị ẩn (Focus, tối đa hóa Bảng dưới). Host đo 0×0 (đang ẩn) **không** được khớp lại và **không** gửi `terminal_resize` — nếu không xterm sẽ co về 2×1 và PTY nhận cỡ vô nghĩa.
+- **Phím tắt trong terminal** (`Ctrl+Shift+…`, vì `Tab`/`Esc`/`Ctrl+chữ` thuộc về shell): `C` sao chép vùng chọn · `V` dán · **`S` tìm trong output** (trước LR-6 là `F`) · `M` rời terminal (hoặc `Esc` hai lần) · `←`/`→` đổi pane · **`F` bật/tắt Focus** và `Enter` toàn màn hình (xterm không gửi hai chord này vào shell; sự kiện đi tiếp tới shell của trang). Lý do đổi tìm kiếm sang `S`: `Ctrl+Shift+F` là chord Focus của cả ứng dụng (docs/design/10 §B5) và trước đây bị xterm nuốt nên Focus không bật được khi con trỏ ở terminal.

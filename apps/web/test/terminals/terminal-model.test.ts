@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TerminalSessionDto } from '@dwp/contracts';
 import { ApiClientError } from '../../src/api/client';
+import { translateIn } from '../../src/i18n';
 import {
   DEFAULT_SETTINGS,
   argsFromText,
@@ -22,8 +23,14 @@ import {
   removeSession,
   selectSession,
   serializeLayout,
+  sessionDot,
+  sessionStateLabel,
   setSplit,
+  shellReasonText,
+  SPLIT_KINDS,
   splitDirectoryInput,
+  splitLabel,
+  splitShortLabel,
   terminalIdFromPath,
   visiblePanes,
 } from '../../src/screens/terminals/terminal-model';
@@ -241,5 +248,64 @@ describe('describeTerminalError', () => {
       code: null,
     });
     expect(describeTerminalError(new Error('boom')).message).toBe('boom');
+  });
+});
+
+describe('v2 bar and footer model', () => {
+  it('gives each session state its own tab dot', () => {
+    expect(sessionDot('running')).toBe('live');
+    expect(sessionDot('exited')).toBe('idle');
+    expect(sessionDot('lost')).toBe('warn');
+    expect(sessionDot('closed')).toBe('off');
+  });
+
+  it('names every split in full for the menu and short for the closed select', () => {
+    expect(splitLabel('cols')).toBe('Chia đôi dọc (2 cột)');
+    expect(splitLabel('grid')).toBe('Lưới 2×2 (4 pane)');
+    for (const kind of SPLIT_KINDS) {
+      expect(splitShortLabel(kind).length).toBeLessThan(splitLabel(kind).length + 1);
+      expect(splitShortLabel(kind).length).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it('keeps the Vietnamese texts and has an English twin for the strings of every state', () => {
+    expect(sessionStateLabel('lost')).toBe('Không khôi phục được');
+    expect(shellReasonText('not_executable')).toBe('file không có quyền thực thi');
+    expect(shellReasonText(null)).toBe('không dùng được');
+    expect(shellReasonText('weird')).toBe('weird');
+    expect(translateIn('en', 'terminals.sessionState.lost')).toBe('Could not be restored');
+    expect(translateIn('en', 'terminals.reason.not_executable')).toBe('the file is not executable');
+  });
+
+  it('composes the limit and the shell errors with and without their detail', () => {
+    const limit = describeTerminalError(
+      new ApiClientError(409, 'CONFLICT', 'x', { errorCode: 'TERMINAL_LIMIT_REACHED', limit: 4 }),
+    );
+    expect(limit.message).toBe(
+      'Đã đạt giới hạn 4 phiên đang chạy cùng lúc. Hãy đóng một phiên rồi thử lại.',
+    );
+    const anon = describeTerminalError(
+      new ApiClientError(409, 'CONFLICT', 'x', { errorCode: 'TERMINAL_LIMIT_REACHED' }),
+    );
+    expect(anon.message).toBe(
+      'Đã đạt giới hạn số phiên đang chạy cùng lúc. Hãy đóng một phiên rồi thử lại.',
+    );
+    const shell = describeTerminalError(
+      new ApiClientError(422, 'VALIDATION_FAILED', 'x', {
+        errorCode: 'TERMINAL_SHELL_UNAVAILABLE',
+        executable: '/bin/zsh',
+        reason: 'executable_not_found',
+      }),
+    );
+    expect(shell.message).toBe(
+      'Shell /bin/zsh không chạy được: không tìm thấy file thực thi. Cổng thông tin không tự đổi sang shell khác; hãy chọn profile khác hoặc sửa đường dẫn.',
+    );
+    const noExecutable = describeTerminalError(
+      new ApiClientError(422, 'VALIDATION_FAILED', 'x', {
+        errorCode: 'TERMINAL_SHELL_UNAVAILABLE',
+        reason: 'not_a_file',
+      }),
+    );
+    expect(noExecutable.message.startsWith('Shell không chạy được: ')).toBe(true);
   });
 });

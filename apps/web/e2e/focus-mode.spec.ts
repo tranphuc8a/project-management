@@ -325,10 +325,11 @@ test.describe('Focus with a terminal', () => {
     await page.keyboard.press('Enter');
     await expect(rows).toContainText('giu-phien');
 
-    // Focus again from the terminal: the chord is not xterm's (that is Ctrl+Shift+F = search), so
-    // leave the terminal first, then use the button.
-    await page.keyboard.press('Control+Shift+M');
-    await page.getByRole('button', { name: 'Chế độ Focus' }).click();
+    // Focus straight from the terminal: Ctrl+Shift+F is no longer xterm's search (that moved to
+    // Ctrl+Shift+S in LR-6), so the chord reaches the shell chrome and nothing reaches the shell.
+    const typed = api.terminals.inputs.length;
+    await page.keyboard.press('Control+Shift+F');
+    expect(api.terminals.inputs.length).toBe(typed);
     await expect(view(page)).toHaveAttribute('data-view', 'focus');
     await expect
       .poll(async () => (await host.boundingBox())?.width ?? 0)
@@ -339,7 +340,9 @@ test.describe('Focus with a terminal', () => {
       .toBeGreaterThan(normalSize.cols);
     await expect(rows).toContainText('giu-phien');
 
-    await page.keyboard.press('Escape');
+    // Esc belongs to the shell while the cursor is in xterm: leave with the same chord.
+    await page.keyboard.press('Control+Shift+F');
+    expect(api.terminals.inputs.length).toBe(typed);
     await expect(view(page)).toHaveAttribute('data-view', 'normal');
     await expect
       .poll(() => api.terminals.resizes.at(-1)?.cols ?? 0, { timeout: 10_000 })

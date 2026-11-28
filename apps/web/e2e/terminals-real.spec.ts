@@ -9,6 +9,7 @@ import {
   type APIResponse,
   type Page,
 } from '@playwright/test';
+import { paneMenu } from './terminals-support';
 
 // Real API + real PTY + real bash (T036, US3). Nothing is mocked: keystrokes go through xterm.js,
 // the WebSocket and node-pty to a real shell, and the assertions read the rendered xterm rows, the
@@ -243,7 +244,7 @@ async function scrollbackNumbers(page: Page, prefix: string): Promise<number[]> 
 /** How many times xterm's own search finds `term` in the whole buffer (scrollback included). */
 async function searchHits(page: Page, term: string): Promise<number> {
   await inputOf(page).focus();
-  await page.keyboard.press('Control+Shift+F');
+  await page.keyboard.press('Control+Shift+S');
   const search = page.getByRole('textbox', { name: 'Từ khóa tìm trong output' });
   await expect(search).toBeFocused();
   await search.fill(term);
@@ -385,7 +386,7 @@ test.describe('terminals (real server, real PTY)', () => {
 
     // Search: the Vietnamese phrase is on screen (typed twice, printed twice: at least 3 hits).
     await inputOf(page).focus();
-    await page.keyboard.press('Control+Shift+F');
+    await page.keyboard.press('Control+Shift+S');
     const search = page.getByRole('textbox', { name: 'Từ khóa tìm trong output' });
     await expect(search).toBeFocused();
     await search.fill('Việt Nam');
@@ -417,8 +418,7 @@ test.describe('terminals (real server, real PTY)', () => {
 
     // The same download from the pane toolbar.
     const waiting = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Tải output' }).click();
-    await page.getByRole('menuitem', { name: 'Tải log văn bản (bỏ màu và escape)' }).click();
+    await paneMenu(page, ['Tải output', 'Tải log văn bản (bỏ màu và escape)']);
     const download = await waiting;
     expect(download.suggestedFilename()).toBe(`terminal-${session.id}.log`);
     const file = await readFile((await download.path()) as string, 'utf8');

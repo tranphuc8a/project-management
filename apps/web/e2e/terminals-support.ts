@@ -713,3 +713,16 @@ export async function installTerminalMock(
     else api.attachSocket(ws);
   });
 }
+
+/**
+ * Opens the pane's "more actions" menu (the overlay toolbar shows on hover) and picks `path`:
+ * one item, or a submenu title then its item (`['Tải output', 'Tải log văn bản …']`).
+ */
+export async function paneMenu(page: Page, path: string | string[], pane = 0) {
+  const frame = page.locator('.dwp-terminal-pane').nth(pane);
+  await frame.hover();
+  await frame.getByRole('button', { name: 'Thao tác khác' }).click();
+  for (const name of Array.isArray(path) ? path : [path]) {
+    await page.getByRole('menuitem', { name }).click();
+  }
+}

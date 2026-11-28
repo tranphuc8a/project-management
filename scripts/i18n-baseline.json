@@ -1,6 +1,6 @@
 {
   "note": "Lines with hard-coded Vietnamese text per file; may only decrease (npm run check:i18n -- --update).",
-  "total": 3195,
+  "total": 3011,
   "files": {
     "apps/web/src/api/client.ts": 2,
     "apps/web/src/api/terminal-stream.ts": 13,
@@ -115,12 +115,6 @@
     "apps/web/src/screens/settings/RestorePanel.tsx": 41,
     "apps/web/src/screens/settings/settings-model.ts": 75,
     "apps/web/src/screens/settings/SettingsRoutes.tsx": 1,
-    "apps/web/src/screens/terminals/NewTerminalModal.tsx": 25,
-    "apps/web/src/screens/terminals/PaneGrid.tsx": 13,
-    "apps/web/src/screens/terminals/ProfilesDrawer.tsx": 64,
-    "apps/web/src/screens/terminals/SessionTabs.tsx": 19,
-    "apps/web/src/screens/terminals/terminal-model.ts": 33,
-    "apps/web/src/screens/terminals/TerminalsScreen.tsx": 30,
     "apps/web/src/screens/workflows/workflow-model.ts": 64,
     "apps/web/src/screens/workflows/WorkflowEditorScreen.tsx": 34,
     "apps/web/src/screens/workflows/WorkflowNodeEditor.tsx": 31,
