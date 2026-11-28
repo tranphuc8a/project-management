@@ -349,6 +349,11 @@ export function TerminalPane({
                 });
               case 'KeyM':
                 return handled(leaveTerminal);
+              case 'Enter':
+              case 'NumpadEnter':
+                // Fullscreen chord of the shell: xterm must not send it to the shell as a line
+                // feed; the event still bubbles to the window listener (see view-mode.ts).
+                return false;
               case 'ArrowLeft':
                 return handled(() => latest.current.onSwitchPane?.(-1));
               case 'ArrowRight':

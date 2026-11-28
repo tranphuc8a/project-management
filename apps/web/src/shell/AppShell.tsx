@@ -27,6 +27,11 @@ import { usePanelGeometry } from '../panels/usePanelGeometry';
 import { usePanelPrefs } from '../panels/usePanelPrefs';
 import { NotificationBell } from '../screens/notifications/NotificationBell';
 import { navigationKeyForPath, navigationRoutes, navigateTo } from './navigation';
+import { ShortcutsDialog } from './ShortcutsDialog';
+import { useViewMode, type ViewModeApi } from './useViewMode';
+import { ViewModeContext } from './view-mode-context';
+import { VIEW_SHORTCUT_KEYS } from './view-mode';
+import { FocusExitPill, ViewModeAnnouncer, ViewModeButtons } from './ViewModeControls';
 import './shell.css';
 
 const { Header, Sider, Content, Footer } = Layout;
@@ -94,7 +99,20 @@ function buildMenuItems(routes: typeof navigationRoutes): NonNullable<MenuProps[
   return items;
 }
 
-export function AppShell({
+/**
+ * Owns the Focus/fullscreen state (per screen, so it follows the route) and shares it with the
+ * screens through `ViewModeContext`; the frame below only renders it.
+ */
+export function AppShell(props: AppShellProps) {
+  const view = useViewMode(navigationKeyForPath(props.pathname));
+  return (
+    <ViewModeContext.Provider value={view}>
+      <AppShellFrame {...props} view={view} />
+    </ViewModeContext.Provider>
+  );
+}
+
+function AppShellFrame({
   pathname,
   title,
   description,
@@ -102,7 +120,8 @@ export function AppShell({
   kind = 'flow',
   showPageBar = true,
   bottomPanelHidden = false,
-}: AppShellProps) {
+  view,
+}: AppShellProps & { view: ViewModeApi }) {
   const { mobile, narrow, viewportHeight } = useResponsiveShell();
   const { preference, setPreference, density, setDensity } = useDwpTheme();
   const { t, locale } = useT();
@@ -127,6 +146,16 @@ export function AppShell({
   const panelReturnFocus = useRef<HTMLElement | null>(null);
   const focusPanelOnOpen = useRef(false);
   const selectedKey = navigationKeyForPath(pathname);
+  // Focus / fullscreen hide the chrome by CSS (`data-view`); the bottom panel goes through its
+  // own `hidden` flag so `open`/`maximized` are untouched and leaving restores them exactly.
+  const panelHidden = bottomPanelHidden || view.chromeHidden;
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!view.chromeHidden) return;
+    setMobilePanelOpen(false);
+    setMobileNavigationOpen(false);
+  }, [view.chromeHidden]);
 
   useEffect(() => {
     if (narrow) setCollapsed(true);
@@ -171,7 +200,7 @@ export function AppShell({
   };
   const togglePanelMaximizedRef = useRef(togglePanelMaximized);
   togglePanelMaximizedRef.current = togglePanelMaximized;
-  const panelMaximized = !mobile && panel.open && panel.maximized && !bottomPanelHidden;
+  const panelMaximized = !mobile && panel.open && panel.maximized && !panelHidden;
 
   // Moving to another screen leaves maximize: the page you navigated to must be visible.
   const lastPathname = useRef(pathname);
@@ -233,8 +262,45 @@ export function AppShell({
         shortcut: ['Ctrl', 'Shift', '`'],
         run: () => togglePanelMaximizedRef.current(),
       },
+      {
+        id: 'toggle-focus',
+        title: view.mode === 'focus' ? t('palette.focus.off') : t('palette.focus.on'),
+        keywords: [t('palette.focus.keywords')],
+        shortcut: VIEW_SHORTCUT_KEYS.focus,
+        run: view.toggleFocus,
+      },
+      ...(view.fullscreenAvailable
+        ? [
+            {
+              id: 'toggle-fullscreen',
+              title:
+                view.mode === 'fullscreen'
+                  ? t('palette.fullscreen.off')
+                  : t('palette.fullscreen.on'),
+              keywords: [t('palette.fullscreen.keywords')],
+              shortcut: VIEW_SHORTCUT_KEYS.fullscreen,
+              run: view.toggleFullscreen,
+            },
+          ]
+        : []),
+      {
+        id: 'show-shortcuts',
+        title: t('palette.shortcuts.title'),
+        keywords: [t('palette.shortcuts.keywords')],
+        shortcut: ['?'],
+        run: () => setShortcutsOpen(true),
+      },
     ],
-    [bottomPanelOpen, collapsed, panelMaximized, t],
+    [
+      bottomPanelOpen,
+      collapsed,
+      panelMaximized,
+      t,
+      view.mode,
+      view.fullscreenAvailable,
+      view.toggleFocus,
+      view.toggleFullscreen,
+    ],
   );
 
   useEffect(() => {
@@ -265,6 +331,11 @@ export function AppShell({
         return;
       }
       if (editable || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === '?') {
+        event.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
       if (waitingForRouteKey) {
         waitingForRouteKey = false;
         if (chordTimer) window.clearTimeout(chordTimer);
@@ -345,10 +416,11 @@ export function AppShell({
     preference === 'dark' ? MoonOutlined : preference === 'light' ? SunOutlined : BulbOutlined;
 
   return (
-    <Layout className="dwp-app-layout">
+    <Layout className="dwp-app-layout" data-view={view.mode}>
       <a className="dwp-skip-link" href="#main-content">
         {t('shell.skipLink')}
       </a>
+      <FocusExitPill view={view} />
       <Header className="dwp-topbar">
         <div className="dwp-topbar-leading">
           <Tooltip
@@ -475,6 +547,7 @@ export function AppShell({
             title={title}
             description={description}
             bar={showPageBar}
+            actions={showPageBar ? <ViewModeButtons view={view} /> : undefined}
             scrollResetKey={pathname}
           >
             {children}
@@ -490,7 +563,7 @@ export function AppShell({
               onResetSize={() => panel.setRatio(DEFAULT_PANEL_PREFS.ratio)}
               maximized={panelMaximized}
               onToggleMaximized={togglePanelMaximized}
-              hidden={bottomPanelHidden}
+              hidden={panelHidden}
               onClose={() => togglePanel(false)}
               autoFollow={panel.autoFollow}
               onAutoFollowChange={panel.setAutoFollow}
@@ -530,6 +603,8 @@ export function AppShell({
         </Drawer>
       ) : null}
 
+      <ViewModeAnnouncer view={view} />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <CommandPalette
         open={paletteOpen}
         commands={commands}

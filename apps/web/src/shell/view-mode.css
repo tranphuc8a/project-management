@@ -1,0 +1,117 @@
+/*
+ * Focus and Fullscreen (docs/design/10 §B5): `data-view` on `.dwp-app-layout` hides the chrome by
+ * CSS only. Nothing unmounts, so terminals keep their session and every region refits through its
+ * ResizeObserver when it comes back. The bottom panel is hidden through its own `hidden` prop
+ * (AppShell), the same way for Focus and for any caller, and never changes `open`/`maximized`.
+ * Anything else a screen wants out of Focus (a secondary toolbar) carries `data-focus-hide`.
+ */
+
+.dwp-app-layout:is([data-view='focus'], [data-view='fullscreen'])
+  :is(.dwp-topbar, .dwp-sider, .dwp-statusbar, .dwp-tray, [data-focus-hide]) {
+  display: none;
+}
+
+/* The PageBar goes, its title stays for screen readers (the page's only h1). */
+.dwp-app-layout:is([data-view='focus'], [data-view='fullscreen']) .dwp-page-bar {
+  position: absolute;
+  width: var(--dwp-visually-hidden-size);
+  height: var(--dwp-visually-hidden-size);
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+  white-space: nowrap;
+}
+
+.dwp-app-layout:is([data-view='focus'], [data-view='fullscreen']) .dwp-page-bar > :not(h1) {
+  display: none;
+}
+
+.dwp-view-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+}
+
+/* Floating way out, top right; the tooltip names the chord and Esc. */
+.dwp-view-pill {
+  position: fixed;
+  z-index: 20;
+  top: var(--dwp-space-1);
+  right: var(--dwp-space-3);
+  display: inline-flex;
+  height: var(--dwp-control-height-sm);
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+  padding: 0 var(--dwp-space-2);
+  border: var(--dwp-border-width) solid var(--dwp-control-border);
+  border-radius: var(--dwp-radius-lg);
+  background: var(--dwp-elevated);
+  color: var(--dwp-text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--dwp-font-size-caption);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dwp-view-pill:hover,
+.dwp-view-pill:focus-visible {
+  border-color: var(--dwp-primary);
+  color: var(--dwp-text);
+}
+
+.dwp-view-pill:focus-visible {
+  outline: var(--dwp-focus-width) solid var(--dwp-primary);
+  outline-offset: var(--dwp-focus-offset);
+}
+
+.dwp-view-pill .dwp-key-hint kbd {
+  border-color: transparent;
+}
+
+.dwp-shortcuts-group + .dwp-shortcuts-group {
+  margin-top: var(--dwp-space-3);
+}
+
+.dwp-shortcuts-heading {
+  margin: 0 0 var(--dwp-space-1);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-meta);
+  font-weight: 600;
+}
+
+.dwp-shortcuts-list {
+  margin: 0;
+}
+
+.dwp-shortcuts-row {
+  display: flex;
+  min-height: var(--dwp-row-height);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-3);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-shortcuts-row dt {
+  min-width: 0;
+  color: var(--dwp-text);
+}
+
+.dwp-shortcuts-row dd {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.dwp-shortcuts-note {
+  margin: var(--dwp-space-3) 0 0;
+  color: var(--dwp-text-tertiary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+@media (max-width: 768px) {
+  .dwp-view-pill .dwp-key-hint {
+    display: none;
+  }
+}
