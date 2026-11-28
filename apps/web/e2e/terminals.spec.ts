@@ -416,13 +416,17 @@ test.describe('Terminals (mocked backend)', () => {
     await expect(rows(page)).toContainText('line-B');
     expect(api.connections).toBe(1);
 
-    // The socket drops; output keeps arriving on the server while the client is away.
+    // The socket drops; output keeps arriving on the server while the client is away. The server
+    // stays unreachable until the lines are written: the client retries after 500 ms, and a test
+    // that races that timer (it did, on a loaded machine) would deliver the "away" lines live.
+    api.refuseSockets = true;
     api.dropSockets();
     await expect(page.getByText('Mất kết nối, đang thử lại…')).toBeVisible();
     // The terminal keeps its text while disconnected.
     await expect(rows(page)).toContainText('line-B');
     api.emitOutput(T1, 'line-C while away\r\n', { deliver: false });
     api.emitOutput(T1, 'line-D while away\r\n', { deliver: false });
+    api.refuseSockets = false;
 
     await expect(page.getByText('Mất kết nối, đang thử lại…')).toBeHidden({ timeout: 10_000 });
     await expect(rows(page)).toContainText('line-D while away');
