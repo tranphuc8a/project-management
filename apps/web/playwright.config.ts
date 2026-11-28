@@ -39,8 +39,14 @@ export default defineConfig({
       env: serverEnv,
     },
     {
-      command: `npm run dev --workspace @dwp/web -- --port ${webPort}`,
-      cwd: join(import.meta.dirname, '..', '..'),
+      // DWP_E2E_PREVIEW=1 serves the production bundle (run `npm run build -w @dwp/web` first);
+      // performance.spec.ts asserts SC-008 against it.
+      command: process.env.DWP_E2E_PREVIEW
+        ? `npx vite preview --host 127.0.0.1 --port ${webPort} --strictPort`
+        : `npm run dev --workspace @dwp/web -- --port ${webPort}`,
+      cwd: process.env.DWP_E2E_PREVIEW
+        ? import.meta.dirname
+        : join(import.meta.dirname, '..', '..'),
       url: baseURL,
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,

@@ -4,6 +4,110 @@
 
 **Báo cáo lịch sử 2026-11-22:** Phase 0, UX-0, Phase 1 (Wave 1 + UX-1), Phase 2 backend, Phase 2 web (Wave 2b) và WP-F được ghi là hoàn tất; UX gate PASS có điều kiện. Phase 3 được ghi là bước kế tiếp.
 
+## Đối chiếu FR/NFR/SC (T070, 2026-11-28)
+Cơ sở: đọc `spec.md`, `tasks.md` (bảng truy vết), báo cáo UX gate, grep code/test; **không chạy lại** test/Playwright/CI trong lần đối chiếu này (số liệu xanh lấy từ các mục US1–US7/T067 bên dưới). Windows: `.github/workflows/ci.yml` mới có file, **chưa chạy**. Trạng thái: **Đã kiểm chứng** = có test tự động xanh trên Ubuntu · **Một phần** = làm một phần / chỉ mocked / chưa đo đủ · **Chưa làm** · **Chưa kiểm chứng** = chưa có test/số đo.
+Viết tắt bằng chứng: vitest `core/ host/ mod/ stor/` = `packages/{core,host,modules,storage}/test/`, `srv/` = `apps/server/test/`, `web/` = `apps/web/test/`; `X.spec` = Playwright mocked, `X-real.spec` = Playwright server thật (`apps/web/e2e/`). Các báo cáo `ux-reviews/{actions,environments,ports,settings}.md` nhắc `actions/environments/ports/settings.spec.ts` **không tồn tại** trong checkout → không dùng làm bằng chứng.
+
+| ID | Tóm tắt | Trạng thái | Bằng chứng / ghi chú |
+|---|---|---|---|
+| FR-001 | CRUD/lưu trữ project, xóa record giữ file | **Đã kiểm chứng** | `mod/projects/service.test`, `srv/projects/routes.test`, `projects.spec` (real: SC-001/002 xóa record, file còn) |
+| FR-002 | Phát hiện/nhập project, chọn gợi ý, không ghi đè | **Đã kiểm chứng** | `core/projects/detect.test`, `mod/projects/detector.test`, `projects.spec` (import, trùng, xung đột) |
+| FR-003 | Tìm/lọc/sắp xếp/nhóm/yêu thích/ghim | **Một phần** | `web/projects/project-view.test`, `projects.spec` (mocked). Project đủ; **module không có favorite/pin** (`ProjectModuleSchema` chỉ name/path/kind/defaultPort) |
+| FR-004 | Cấu hình action đầy đủ trường | **Một phần** | `srv/executions/routes.test`, `web/actions/action-form.test`, `executions.spec`. Có: tên, lệnh+args, cwd, profile env + override, port, timeout, retry, chế độ chạy (theo lần chạy). **Thiếu**: prerequisite, follow-up, điều kiện kết quả, đích output, cờ xác nhận — cột có ở `0002-projects.sql` và backup nhưng không có trong contracts/service/UI |
+| FR-005 | Chạy đồng thời/tuần tự, hàng đợi, giới hạn | **Đã kiểm chứng** | `core/executions/scheduler.test`, `mod/executions/service.test`, `executions-real.spec`. Giới hạn chỉ chỉnh bằng `DWP_MAX_CONCURRENT_EXECUTIONS` (không có UI) |
+| FR-006 | 8 trạng thái, chặn chuyển không hợp lệ | **Đã kiểm chứng** | `core/executions/state-machine.test`, `web/executions/execution-state.test`, `executions.spec` (đủ nhãn) |
+| FR-007 | stdout/stderr tách, exit, thời lượng, live+lịch sử | **Đã kiểm chứng** | `mod/executions/{log-store,execution-runner}.test`, `host/process/runner.test`, `executions-real.spec`. Nợ: live output qua WebSocket thật chưa e2e (mocked chạy polling; `srv/realtime/*` chỉ test hub); log tải về trộn hai kênh |
+| FR-008 | Hủy/timeout/retry/rerun, dừng cả cây | **Đã kiểm chứng** | `host/process/terminator.test`, `mod/executions/{execution-runner,service}.test`, `executions-real.spec`, `workspaces-workflows-real.spec` (kill cây) |
+| FR-009 | Terminal PTY thật, tab, split, kết nối lại | **Chưa làm** | US3 T032–T037 chưa triển khai (chờ duyệt dependency); không có `packages/host/src/terminal`, route, màn `/terminals` (chỉ mục menu). Dependency mới chỉ thêm vào `package.json` |
+| FR-010 | Tìm/lọc/tạm dừng/copy/tải/ANSI output | **Một phần** | Output execution: lọc kênh, tạm dừng auto-scroll, tải log (`executions.spec`, `web/executions/output-model.test`). **Không có** tìm kiếm văn bản, copy, ANSI trong `OutputViewer`; phần terminal **Chưa làm** |
+| FR-011 | Xem process, cây cha/con, tài nguyên, orphan/lost | **Đã kiểm chứng** | `host/process/inspector.test`, `mod/processes/service.test`, `srv/processes/routes.test`, `processes-ports-real.spec`. Chỉ Linux (Windows trả 501) |
+| FR-012 | Không kill unmanaged nếu chưa xác nhận | **Đã kiểm chứng** | `mod/processes/service.test`, `host/process/terminator.test`, `processes-ports-real.spec` |
+| FR-013 | Xem/kiểm tra cổng, cảnh báo xung đột, gợi ý | **Đã kiểm chứng** | `host/ports/inspector.test`, `mod/ports/service.test`, `processes-ports(-real).spec`. Chỉ Linux |
+| FR-014 | Git đọc/ghi, thao tác hủy diệt cần xác nhận | **Đã kiểm chứng** | `host/git/cli.test`, `mod/git/safety.test` (38), `srv/git/routes.test`, `environments-git(-real).spec` |
+| FR-015 | Profile env, kế thừa, env file, override | **Một phần** | `core/environments/resolver.test`, `mod/environments/service.test`, `srv/environments/routes.test`. UI chưa sửa biến project/action, chưa có env file và layer workspace (chỉ API) |
+| FR-016 | Secret che trong view/snapshot/log/history | **Đã kiểm chứng** | `mod/environments/execution-environment.test`, `srv/environments/routes.test`, `environments-git-real.spec`. Phạm vi: biến gắn cờ secret + mẫu tên; override action/member không có cờ |
+| FR-017 | Workspace, phụ thuộc, readiness, start/stop thứ tự | **Một phần** | `core/workspaces/dependency-graph.test`, `mod/workspaces/service.test`, `srv/workspaces/routes.test`, `workspaces-workflows(-real).spec`. Readiness chỉ theo trạng thái execution; **chưa có health/port check** |
+| FR-018 | Workflow tuần tự/song song, điều kiện, retry | **Đã kiểm chứng** | `core/workflows/engine.test`, `mod/workflows/service.test`, `srv/workflows/routes.test`, `workspaces-workflows-real.spec` |
+| FR-019 | Workflow chỉ chạy local, không target từ xa | **Đã kiểm chứng** | `core/workflows/engine.test`, `workspaces-workflows-real.spec` (target từ xa bị từ chối) |
+| FR-020 | Dashboard tổng quan, lỗi gần đây, cảnh báo | **Đã kiểm chứng** | `srv/analytics/routes.test`, `mod/monitoring/service.test`, `web/overview/overview-model.test`, `monitoring-files-backup(-real).spec` |
+| FR-021 | Duyệt/sửa file, bản sao phục hồi, editor ngoài | **Đã kiểm chứng** | `host/files/guard.test` (34), `mod/files/{service,editor}.test`, `srv/files/routes.test`, `monitoring-files-backup(-real).spec` |
+| FR-022 | Thông báo in-app, desktop opt-in | **Đã kiểm chứng** | `mod/notifications/*.test`, `web/notifications/browser-notify.test`, `monitoring-files-backup-real.spec` (denied). Desktop mới kiểm bằng stub `Notification` |
+| FR-023 | Profile ứng dụng và profile terminal | **Một phần** | Profile ứng dụng + editor + báo công cụ thiếu: `mod/profiles/service.test`, `srv/profiles/routes.test`. **Chưa có profile terminal** độc lập (chỉ `terminal.shell` trong profile ứng dụng; thuộc US3) |
+| FR-024 | Export/import cấu hình | **Đã kiểm chứng** | `mod/backup/{restore,runtime}.test`, `srv/backup/routes.test`, `monitoring-files-backup-real.spec`. Snapshot 14 bảng (project…workflow, profile, editor); không có profile terminal, không có lịch sử chạy |
+| FR-025 | Backup/restore xác nhận, rollback khi lỗi | **Đã kiểm chứng** | `mod/backup/restore.test`, `stor/backups/repository.test`, `srv/backup/routes.test`, `monitoring-files-backup-real.spec` |
+| FR-026 | Export mặc định không secret | **Một phần** | `srv/backup/routes.test`, `mod/backup/restore.test`: secret gắn cờ bị loại 100%. **`env_overrides_json` của action/member vẫn xuất nguyên văn** (không cờ; UI chỉ cảnh báo) |
+| FR-027 | Trạng thái loading/empty/error/offline/unavailable | **Một phần** | Có trong spec mocked của mọi màn đã làm (`executions`, `projects`, `processes-ports`, `environments-git`, `workspaces-workflows`, `monitoring-files-backup`); **thiếu màn Terminals** (T035/T036) |
+| NFR-001 | Ứng dụng local, một người dùng | **Đã kiểm chứng** | `srv/security/local-session.test`; `config.ts` cố định bind `127.0.0.1` (không có test bind riêng) |
+| NFR-002 | Phiên local, từ chối Origin/Host lạ | **Đã kiểm chứng** | `srv/security/local-session.test`, "requires the local session" ở `srv/{environments,git}/routes.test`. `/ws` dùng chung hook `onRequest` nhưng **chưa có test handshake WebSocket** |
+| NFR-003 | File trong root cho phép, chặn traversal/symlink | **Đã kiểm chứng** | `host/files/guard.test`, `mod/files/service.test`, `monitoring-files-backup-real.spec`. Chỉ Linux (symlink/`mkfifo` POSIX) |
+| NFR-004 | ≥10k dòng/s, giữ tới 1 triệu dòng | **Một phần** | `mod/performance/output.test`: ingest 145–225k dòng/s, backlog 1 ms, 1M dòng 6–7 s, đọc p95 44–76 ms; runtime 8 MiB×16 ≈ 1,08M dòng (đạt) nhưng **`LogStore` mặc định 5×1 MiB ≈ 42k dòng (không đạt)**. UI với 200k dòng: `apps/web/e2e/performance.spec.ts` (chưa commit, **chưa chạy**) |
+| NFR-005 | Hỗ trợ Windows và Ubuntu | **Một phần** | Ubuntu: vitest + Playwright. Windows: CI chưa chạy; host process/ports là Linux-only (501); nhiều test Linux-only chưa có guard (`docs/13`); PTY chưa có |
+| NFR-006 | Dùng được từ 768 px, tối ưu ≥1024 | **Một phần** | Ma trận 1280/1024/768 (tràn ngang + axe) trong spec từng màn (`foundation`, `projects`, `executions`, `processes-ports`, `environments-git`, `workspaces-workflows`, `monitoring-files-backup`). T068 chưa xong (`phase-acceptance.md` chưa có); thiếu Terminals |
+| NFR-007 | Contrast, bàn phím, focus, không chỉ dùng màu | **Một phần** | axe 0 critical/serious trên ma trận trên; trạng thái có nhãn chữ. Chưa thử screen reader thật; T068 và phím tắt terminal chưa xong |
+| NFR-008 | Đóng/làm mới trình duyệt không giết process | **Một phần** | Server: `mod/performance/output.test` (backend thứ hai thấy process cũ ≈100 ms). Backend restart làm process cũ thành **orphan, không re-adopt**; e2e reload trình duyệt (`performance.spec.ts`) chưa chạy |
+| NFR-009 | Nói rõ khi không khôi phục/gửi được | **Một phần** | Live/output/thông báo: `unavailable`/`last-known`, log bị cắt, `denied`/unsupported (`web/notifications/*`, `monitoring-files-backup.spec`). Terminal session chưa có |
+| SC-001 | Import→chạy thành công <60 s, ≤8 thao tác | **Đã kiểm chứng** | `projects.spec` (real): 5 thao tác, <60 s |
+| SC-002 | Build/Run/Stop ≤1 thao tác từ listing, ≤3 từ màn khác | **Một phần** | Listing: `projects.spec` (quick actions, Stop real). "≤3 từ màn khác" chưa có test khẳng định |
+| SC-003 | Workspace 5 service một lần bấm, trạng thái ≤1 s | **Đã kiểm chứng** | `workspaces-workflows-real.spec` (5 trạng thái ≤1 s), `mod/workspaces/service.test`. Đo **877–918 ms** trên máy tải — sát ngưỡng 1000 ms |
+| SC-004 | Từ alert tới dòng lỗi đầu ≤2 thao tác, 5 s | **Đã kiểm chứng** | `monitoring-files-backup-real.spec` (1 thao tác, <5 s), `srv/analytics/routes.test`, `mod/notifications/first-error.test` |
+| SC-005 | Giải quyết xung đột cổng ≤2 thao tác | **Đã kiểm chứng** | `processes-ports-real.spec` (đổi cổng 2 thao tác), `processes-ports.spec` |
+| SC-006 | Stage+commit ≤4 thao tác, không mất thay đổi âm thầm | **Đã kiểm chứng** | `environments-git-real.spec` (4 thao tác, discard token cũ), `mod/git/safety.test` |
+| SC-007 | Tìm/copy/tải 1M dòng, 95% tìm ≤1 s | **Một phần** | Chỉ lớp server: đọc/lọc p95 44–76 ms, tải 132 MiB 355–696 ms (`mod/performance/output.test`). UI **không có tìm kiếm văn bản/copy**; chưa đo ở UI |
+| SC-008 | Reload thấy process đang chạy ≤2 s | **Một phần** | Server ≈100 ms (`mod/performance/output.test`). `apps/web/e2e/performance.spec.ts` có nhưng **chưa chạy/chưa commit**; process backend cũ thành orphan; đo trên Vite dev |
+| SC-009 | Backup khôi phục đủ, export mặc định 0 secret | **Một phần** | Restore chính xác + rollback: `mod/backup/restore.test`, `monitoring-files-backup-real.spec`; 0 secret gắn cờ: `srv/backup/routes.test`. Chưa đạt 100% với override env không cờ (xem FR-026) |
+| SC-010 | ≥80% người thử hoàn thành 5 hành trình | **Chưa kiểm chứng** | T071 chưa làm (cần 3–5 người dùng thật); không có `usability-test-plan.md` |
+| SC-011 | Mọi màn ≥4/5, axe sạch, 768/1024/1280 | **Một phần** | Báo cáo UX gate US1–US7 (PASS, ≥4/5, axe 0 critical/serious); T068 và `phase-acceptance.md` chưa có; thiếu Terminals; backlog UX-7 mở |
+
+**Tổng kết (47 mục: 27 FR + 9 NFR + 11 SC):** **Đã kiểm chứng 26** (FR 18, NFR 3, SC 5) · **Một phần 19** (FR 8, NFR 6, SC 5) · **Chưa làm 1** (FR-009) · **Chưa kiểm chứng 1** (SC-010).
+
+**Việc còn lại ưu tiên cao**
+- Duyệt dependency rồi làm US3 (T032–T037): FR-009/010/023, NFR-009, một phần NFR-004/005/006/007 và FR-027.
+- Chạy `apps/web/e2e/performance.spec.ts` trên bản build production; commit nếu xanh (SC-008, NFR-004 phía UI); sửa mục "chưa tạo" ở phần T067.
+- Re-adopt process của backend cũ thành execution + e2e reload trình duyệt (NFR-008, SC-008).
+- Thêm tìm kiếm văn bản/copy/ANSI cho `OutputViewer` và đo ở UI (FR-010, SC-007); nâng mặc định retention `LogStore` hoặc cho cấu hình bằng env (NFR-004).
+- Secret trong env override action/member: thêm cờ secret hoặc loại khỏi export mặc định (FR-016/026, SC-009).
+- Đẩy CI chạy thật trên Ubuntu + Windows; thêm guard `process.platform` cho test Linux-only (NFR-005).
+- T068 (`phase-acceptance.md`, duyệt `ui-ux-owner`) và T071 (usability, SC-010).
+- FR-004: bổ sung prerequisite/follow-up/điều kiện kết quả/đích output/cờ xác nhận ở contracts+service+UI (hoặc sửa spec).
+- Readiness bằng health/port check (FR-017); favorite/pin module (FR-003); UI env project/action/env file (FR-015).
+- Test handshake WebSocket (xác thực `/ws`, NFR-002) và e2e live output qua WS thật (FR-007); theo dõi biên SC-003.
+
+## Hiệu năng đo được (T067) — hoàn tất đo; 1 khoảng trống UI + 1 ngưỡng biên (2026-11-28)
+Máy: Intel i3-7020U (2 nhân/4 luồng), 11 GiB RAM, Node 22.22.1, Ubuntu; đo khi CPU rảnh ≥85% (load 1 phút 2–3: VS Code + dev server chạy nền). Web đo bằng Chrome ổn định. Test: `packages/modules/test/performance/output.test.ts` (`DWP_SKIP_PERF=1` bỏ qua) và `apps/web/e2e/performance.spec.ts`; cả hai in dòng `[T067] ...` và ghi ra file khi đặt `DWP_PERF_REPORT=<file>`. Ngưỡng là của spec, không hạ.
+Chạy: `npx vitest run --project packages packages/modules/test/performance` (nên chạy riêng: chạy song song với 23 file khác làm lag event loop tăng ~3×); e2e: `npm run build -w @dwp/web` rồi `DWP_E2E_PREVIEW=1 PLAYWRIGHT_CHANNEL=chrome npm run test:e2e -- apps/web/e2e/performance.spec.ts` (`DWP_E2E_PREVIEW=1` phục vụ bundle production bằng `vite preview`; không đặt thì dùng Vite dev, chỉ kiểm cấu trúc, không kiểm ngưỡng thời gian).
+
+**Backend / LogStore (vitest, tiến trình thật)**
+| Hạng mục | Trước tối ưu | Sau | Ngưỡng | Kết luận |
+|---|---|---|---|---|
+| Ingest tiến trình thật 3 × 300k dòng (gồm flush), trung vị | 168k dòng/s | 267k dòng/s (248–269k), lag event loop ≤ 9 ms | ≥ 10.000/s | **đạt** |
+| Mỗi dòng một entry, 10k dòng/s × 6 s: backlog ghi đĩa sau dòng cuối | 3278 ms | 1 ms | ≤ 1000 ms | **đạt** |
+| Ingest 1M dòng, mỗi dòng một entry (gồm flush) | 159 s (6,3k/s) | 6,2 s (162k/s) | ≥ 10.000/s | **đạt** |
+| Đọc/lọc phân trang trên 1M dòng (60 truy vấn: đầu, giữa, lọc stderr, đuôi) | p95 1705 ms | p50 28 / p95 43 / max 61 ms; lag 24 ms | p95 ≤ 1 s (SC-007) | **đạt** |
+| Tải log thô `readRaw` 132 MiB / đọc cả 1M entry / stream `iterate` | — | 321 ms (lag 116) / 1,95 s (lag 121) / 2,4 s (lag 158, RSS +203 MiB) | lag ≤ 250 ms (≤ 750 ms cho đọc cả log) | **đạt** |
+| SC-008 phía server: backend thứ hai trên cùng DB, process cũ | — | 105 ms, process sống, liệt kê `orphan`, output đọc được | ≤ 2000 ms | **đạt về thời gian; không re-adopt** (xem giới hạn) |
+
+**Trình duyệt (Playwright, server thật, bundle production)**
+| Hạng mục | Đo được | Ngưỡng | Kết luận |
+|---|---|---|---|
+| SC-008/NFR-008: reload trang chi tiết execution đang chạy → UI hiện lại "Đang chạy" (7 lần/lần chạy) | trung vị 746–911 ms, p95 1255–1370 ms (3 lần chạy; lần nhiễu nhất 1216/1496) | ≤ 2000 ms | **đạt** |
+| Như trên, trang `/executions` (hàng đợi/đang chạy) | trung vị 659–728 ms, p95 1151–1162 ms | ≤ 2000 ms | **đạt** |
+| Process/execution sau 14 lần reload | vẫn `running`, `kill(pid,0)` sống, cùng pid | không bị dừng | **đạt** |
+| Cùng phép đo trên Vite **dev** (module không bundle) | trung vị 1980–2004 ms, p95 2086–2338 ms (trang chi tiết); list 1715–1991 / 2018–2548 | ≤ 2000 ms | **biên/không đạt trên dev** — vì vậy ngưỡng chỉ kiểm trên bundle production |
+| 200.000 dòng (~10k dòng/s, 20 s): số dòng render | tối đa 2000 (= giới hạn), cuối 2000 | ≤ 2000 | **đạt** |
+| Độ trễ tương tác khi output đang tới (đổi kênh lọc / cuộn), p95 | lọc p50 129–248 ms, p95 903 / 914 / 1266 ms; cuộn p95 336–414 ms; long task lớn nhất 742 / 763 / 1152 ms | ≤ 1 s | **biên mỏng: 2/3 lần đạt**, 1/3 lần vượt (1266 ms) |
+| Cùng phép đo ở ~15k dòng/s (bó 25 dòng, bản thử trước) | lọc p95 0,85–1,9 s, long task tới 1,65 s | ≤ 1 s | **không ổn định/không đạt** (3/4 lần) |
+| Tải log 200k dòng: `GET /executions/:id/log` (11,5 MiB, đủ 200.000 dòng, đúng thứ tự mỗi kênh) | 348–543 ms; `/health` song song tối đa 179–313 ms | backend không treo (≤ 1 s) | **đạt** |
+| Nút "Tải log đầy đủ" trên UI | tải đúng tên `execution-<id>.log`, 12,09 MB | — | **đạt** |
+
+**Đã sửa để đạt (backend):** `LogStore` gộp các lần ghi (trước: một `appendFile` cho mỗi entry), `read()` bỏ qua file/dòng ≤ `afterSeq` không parse JSON và dừng sớm khi đủ `limit`, thêm `iterate()`; `GET /executions/:id/log` stream (không dựng 1M object trong RAM).
+**Retention:** `LogStore` mặc định vẫn 1 MiB × 5 (~42k dòng, **không** đạt NFR-004 một triệu dòng — test `default-retention` ghi nhận); runtime (`createProjectsRuntime`) dùng 8 MiB × 16 ≈ 1,08 triệu dòng/execution, tối đa 128 MiB (ghi đè bằng `logMaxBytesPerFile`/`logMaxFiles`; chưa có biến môi trường).
+**Khoảng trống / rủi ro còn lại:**
+1. **Chưa có tìm kiếm văn bản trong OutputViewer** (chỉ lọc kênh + tải log) nên SC-007 "95% tìm kiếm ≤ 1 s" chỉ được đo ở lớp server (đọc/lọc phân trang trên 1M dòng) và bằng độ trễ lọc kênh trên UI; copy/tìm trong UI chưa có. Việc thêm tìm kiếm client-side (trên cửa sổ ≤ 2000 dòng) + nút "Tải log đầy đủ" chưa làm.
+2. **Độ trễ UI khi output ~10k dòng/s sát ngưỡng 1 s** (long task ~0,75–1,15 s): mỗi lô WebSocket (≤50 ms) làm React dựng lại tối đa 2000 hàng. Đề xuất (chưa làm): gộp cập nhật UI theo ~250 ms hoặc ảo hóa danh sách. Test e2e giữ ngưỡng thật nên có thể đỏ lẻ tẻ khi máy tải.
+3. "Dòng" trong UI là entry (chunk stdout/stderr), không phải dòng văn bản: giới hạn render 2000 áp cho entry; tiến trình ghi hàng loạt (pipe gộp nhiều dòng/chunk) cho ít entry hơn nhiều.
+4. SC-008 thật sự khi **backend restart** chưa đạt nghĩa "vẫn thấy đang chạy": backend mới đóng execution dở dang thành `failed`/`INTERRUPTED`; process cũ sống và hiện là `orphan` (không re-adopt thành execution). SC-008 theo nghĩa refresh trình duyệt (backend sống) **đạt** trên bundle production.
+5. Phần web đo bằng Chrome trên máy 2 nhân; trên bundle production. Số đo trên Vite dev chậm hơn rõ rệt (xem bảng).
+
 ## US7 — Giám sát, Files, Backup, Profiles (T058–T065) hoàn tất; UX gate PASS sau khi sửa B1/B2 (2026-11-28)
 - **Monitoring/Notifications**: events/notifications (migration `0008`, không FK, dedupe theo execution/run, preference theo project), `MonitoringService` (dashboard, metrics `/proc`/`os`, retention; nguồn không đọc được → `unavailable`/`last-known`, không bịa số), `firstErrorLocation` (SC-004), giao trình duyệt opt-in trung thực (`denied` → chỉ in-app).
 - **Files/Editor**: `FileSystemGuard` (allowed roots, realpath, chặn `..`/symlink thoát root/fifo, TOCTOU, ghi nguyên tử + etag, bản sao phục hồi), `.git` chỉ đọc, quyền mở file ngoài project MỘT LẦN (không `addRoot` vĩnh viễn — nợ cũ đã xử lý), `ExternalEditorLauncher` không shell, không thay editor âm thầm.
