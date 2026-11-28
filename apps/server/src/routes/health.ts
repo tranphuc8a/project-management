@@ -6,6 +6,8 @@ export function registerHealthRoutes(server: FastifyInstance): void {
       status: 'ok',
       bootId: server.bootId,
       timestamp: Date.now(),
+      // Capabilities the web client feature-detects instead of probing with failing requests.
+      features: ['projects.duplicate', 'repos', 'repos.clone', 'git.advanced', 'terminals'],
     },
   }));
 }

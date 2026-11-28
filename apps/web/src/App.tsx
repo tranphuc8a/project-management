@@ -12,6 +12,7 @@ import { processesPage } from './screens/processes/processes-page';
 import { projectsPage } from './screens/projects/ProjectsRoutes';
 import { repositoriesPage } from './screens/repositories/repositories-page';
 import { settingsPage } from './screens/settings/settings-page';
+import { terminalsPage } from './screens/terminals/terminals-page';
 import { workflowsPage } from './screens/workflows/workflows-page';
 import { workspacesPage } from './screens/workspaces/workspaces-page';
 import { ExecutionRegistryProvider } from './screens/projects/executions';
@@ -65,6 +66,12 @@ const WorkflowsRoutes = lazy(() =>
   })),
 );
 
+const TerminalsRoutes = lazy(() =>
+  import('./screens/terminals/TerminalsRoutes').then((module) => ({
+    default: module.TerminalsRoutes,
+  })),
+);
+
 const OverviewScreen = lazy(() =>
   import('./screens/overview/OverviewScreen').then((module) => ({
     default: module.OverviewScreen,
@@ -95,6 +102,12 @@ const DesignSystemGallery = lazy(() =>
   })),
 );
 
+const AdvancedHarness = lazy(() =>
+  import('./screens/repositories/advanced/AdvancedHarness').then((module) => ({
+    default: module.AdvancedHarness,
+  })),
+);
+
 function useLocation(): { pathname: string; search: string } {
   const [href, setHref] = useState(() => window.location.pathname + window.location.search);
   useEffect(() => {
@@ -121,13 +134,20 @@ export default function App() {
   const { pathname, search } = useLocation();
   const route = routeForPath(pathname);
   const gallery = pathname === '/_ds' && isGalleryEnabled();
-  const notFound = route.key === 'not-found' || (pathname === '/_ds' && !gallery);
+  // Dev/e2e harness of the advanced Git tabs (`/_git-advanced?repo=ID`), gated like the gallery.
+  const gitHarness = pathname === '/_git-advanced' && isGalleryEnabled();
+  const notFound =
+    route.key === 'not-found' ||
+    (pathname === '/_ds' && !gallery) ||
+    (pathname === '/_git-advanced' && !gitHarness);
   const projects = route.key === 'projects' && !notFound ? projectsPage(pathname) : null;
   const executions = route.key === 'executions' && !notFound ? executionsPage(pathname) : null;
+  const terminals = route.key === 'terminals' && !notFound ? terminalsPage() : null;
   const processes = route.key === 'processes' && !notFound ? processesPage() : null;
   const ports = route.key === 'ports' && !notFound ? portsPage() : null;
   const environments = route.key === 'environments' && !notFound ? environmentsPage() : null;
-  const repositories = route.key === 'repositories' && !notFound ? repositoriesPage() : null;
+  const repositories =
+    route.key === 'repositories' && !notFound ? repositoriesPage(pathname) : null;
   const workspaces = route.key === 'workspaces' && !notFound ? workspacesPage(pathname) : null;
   const workflows = route.key === 'workflows' && !notFound ? workflowsPage(pathname) : null;
   const overview = route.key === 'overview' && !notFound ? overviewPage() : null;
@@ -141,6 +161,7 @@ export default function App() {
     settings ??
     projects ??
     executions ??
+    terminals ??
     processes ??
     ports ??
     environments ??
@@ -153,17 +174,23 @@ export default function App() {
       <ExecutionRegistryProvider>
         <AppShell
           pathname={pathname}
-          title={gallery ? 'Design System' : (page?.title ?? route.label)}
+          title={
+            gallery ? 'Design System' : gitHarness ? 'Git nâng cao' : (page?.title ?? route.label)
+          }
           description={
-            gallery
+            gallery || gitHarness
               ? undefined
               : (page?.description ?? 'Developer Workspace Portal · nền tảng giao diện')
           }
-          showPageHeader={!gallery}
+          showPageHeader={!gallery && !gitHarness}
         >
           {gallery ? (
             <Suspense fallback={<LoadingState label="Đang tải design system" />}>
               <DesignSystemGallery />
+            </Suspense>
+          ) : gitHarness ? (
+            <Suspense fallback={<LoadingState label="Đang tải Git nâng cao" />}>
+              <AdvancedHarness search={search} />
             </Suspense>
           ) : notFound ? (
             <Result
@@ -180,6 +207,10 @@ export default function App() {
             <Suspense fallback={<LoadingState label="Đang tải màn hình Executions" />}>
               <ExecutionsRoutes pathname={pathname} search={search} />
             </Suspense>
+          ) : terminals ? (
+            <Suspense fallback={<LoadingState label="Đang tải màn hình Terminals" />}>
+              <TerminalsRoutes pathname={pathname} />
+            </Suspense>
           ) : processes ? (
             <Suspense fallback={<LoadingState label="Đang tải màn hình Processes" />}>
               <ProcessesRoutes search={search} />
@@ -194,7 +225,7 @@ export default function App() {
             </Suspense>
           ) : repositories ? (
             <Suspense fallback={<LoadingState label="Đang tải màn hình Repositories" />}>
-              <RepositoriesRoutes search={search} />
+              <RepositoriesRoutes pathname={pathname} search={search} />
             </Suspense>
           ) : workspaces ? (
             <Suspense fallback={<LoadingState label="Đang tải màn hình Workspaces" />}>

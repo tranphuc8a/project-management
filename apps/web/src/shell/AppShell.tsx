@@ -141,6 +141,20 @@ export function AppShell({
         run: () => navigateTo(route.path),
       })),
       {
+        id: 'repository-add',
+        title: 'Thêm repository',
+        description: 'Đăng ký thư mục có sẵn (kể cả chưa phải git)',
+        keywords: ['repo', 'repository', 'git', 'thêm', 'đăng ký', 'init'],
+        run: () => navigateTo('/repositories?add=1'),
+      },
+      {
+        id: 'repository-clone',
+        title: 'Clone repository từ remote',
+        description: 'Clone URL vào một thư mục và đăng ký vào danh sách',
+        keywords: ['repo', 'repository', 'git', 'clone', 'remote'],
+        run: () => navigateTo('/repositories?clone=1'),
+      },
+      {
         id: 'toggle-sidebar',
         title: collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng',
         keywords: ['sidebar', 'menu'],
