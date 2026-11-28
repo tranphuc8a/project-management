@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
 import { Alert, Button, Input, Select, Typography } from 'antd';
 import type { GitCommitSummary, GitRebaseTodoAction } from '@dwp/contracts';
@@ -15,6 +15,7 @@ import {
   setMessage,
   summarizeTodo,
   TODO_ACTIONS,
+  todoActionShort,
   todoActionText,
   toRequestTodo,
   type TodoRow,
@@ -49,7 +50,7 @@ export function TodoSummaryView({ summary, onto }: { summary: TodoSummary; onto:
             <ul aria-label={`Commit gộp vào ${group.target.shortSha}`}>
               {group.members.map((row) => (
                 <li key={row.key}>
-                  <code>{row.shortSha}</code> {row.subject} ({row.action})
+                  <code>{row.shortSha}</code> {row.subject} ({todoActionShort[row.action]})
                 </li>
               ))}
             </ul>
@@ -109,11 +110,46 @@ export function RebaseTodoEditor({
   const check = checkTodo(rows, original);
   const summary = summarizeTodo(rows, original);
 
-  const onRowKeyDown = (event: KeyboardEvent<HTMLLIElement>, key: string) => {
+  const list = useRef<HTMLOListElement | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  /** Which move button of which row should hold focus after the list re-rendered. */
+  const refocus = useRef<{ key: string; direction: 'up' | 'down' } | null>(null);
+
+  const move = (key: string, delta: -1 | 1) => {
+    const next = moveRow(rows, key, delta);
+    const position = next.findIndex((row) => row.key === key);
+    const row = next[position];
+    if (!row || next.every((item, index) => item.key === rows[index]?.key)) return;
+    refocus.current = { key, direction: delta === -1 ? 'up' : 'down' };
+    setRows(next);
+    setAnnouncement(`Đã chuyển ${row.shortSha} lên vị trí ${position + 1}/${next.length}`);
+  };
+
+  // After a move React re-orders the rows (the focused button may be re-inserted): put focus back
+  // on the same button, or on its sibling when the row reached the top or bottom (disabled button).
+  useEffect(() => {
+    const target = refocus.current;
+    if (!target) return;
+    refocus.current = null;
+    const rowElement = [...(list.current?.querySelectorAll<HTMLElement>('[data-sha]') ?? [])].find(
+      (element) => element.dataset.sha === target.key,
+    );
+    const wanted = rowElement?.querySelector<HTMLButtonElement>(
+      `[data-move="${target.direction}"]`,
+    );
+    const other = rowElement?.querySelector<HTMLButtonElement>(
+      `[data-move="${target.direction === 'up' ? 'down' : 'up'}"]`,
+    );
+    (wanted && !wanted.disabled ? wanted : other)?.focus();
+  }, [rows]);
+
+  // Alt+Arrow only acts while focus is on a row's move buttons, never inside the action Select or
+  // the message textarea (where Alt+Arrow belongs to the control).
+  const onMoveKeyDown = (event: KeyboardEvent<HTMLElement>, key: string) => {
     if (!event.altKey) return;
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
-      setRows((current) => moveRow(current, key, event.key === 'ArrowUp' ? -1 : 1));
+      move(key, event.key === 'ArrowUp' ? -1 : 1);
     }
   };
 
@@ -133,31 +169,38 @@ export function RebaseTodoEditor({
     <div className="dwp-adv-todo">
       <Typography.Text type="secondary">
         Cũ nhất ở trên, chạy trước. Đổi hành động ở từng dòng; dùng nút lên/xuống (hoặc Alt + mũi
-        tên khi đang ở dòng) để đổi thứ tự.
+        tên khi đang ở một nút đó) để đổi thứ tự.
       </Typography.Text>
-      <ol className="dwp-adv-todo-list" aria-label="Danh sách commit của rebase tương tác">
+      <div role="status" className="dwp-visually-hidden">
+        {announcement}
+      </div>
+      <ol
+        className="dwp-adv-todo-list"
+        aria-label="Danh sách commit của rebase tương tác"
+        ref={list}
+      >
         {rows.map((row, index) => {
           return (
-            <li
-              key={row.key}
-              className={`dwp-adv-todo-row is-${row.action}`}
-              data-sha={row.sha}
-              onKeyDown={(event) => onRowKeyDown(event, row.key)}
-            >
-              <div className="dwp-adv-todo-move">
+            <li key={row.key} className={`dwp-adv-todo-row is-${row.action}`} data-sha={row.sha}>
+              <div
+                className="dwp-adv-todo-move"
+                onKeyDown={(event) => onMoveKeyDown(event, row.key)}
+              >
                 <Button
                   size="small"
                   icon={<ArrowUpOutlined />}
                   aria-label={`Đưa commit ${row.shortSha} lên (chạy sớm hơn)`}
                   disabled={index === 0}
-                  onClick={() => setRows((current) => moveRow(current, row.key, -1))}
+                  data-move="up"
+                  onClick={() => move(row.key, -1)}
                 />
                 <Button
                   size="small"
                   icon={<ArrowDownOutlined />}
                   aria-label={`Đưa commit ${row.shortSha} xuống (chạy muộn hơn)`}
                   disabled={index === rows.length - 1}
-                  onClick={() => setRows((current) => moveRow(current, row.key, 1))}
+                  data-move="down"
+                  onClick={() => move(row.key, 1)}
                 />
               </div>
               <div className="dwp-adv-todo-main">

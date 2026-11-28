@@ -87,6 +87,9 @@ test.describe('history graph', () => {
     await openGraph(page, api);
 
     await expect(rows(page)).toHaveCount(6);
+    await expect(
+      page.getByText(/Home\/End về đầu\/cuối, PageUp\/PageDown nhảy 10 commit/),
+    ).toBeVisible();
     // Ref chips name their kind in words: HEAD, branch, remote, "tag: …".
     const top = rowOf(page, /Merge branch feature/);
     await expect(top.locator('[data-ref-kind="head"]')).toHaveText('HEAD');
@@ -247,7 +250,7 @@ test.describe('history graph', () => {
     await rowOf(page, /sửa lỗi chính tả/).click();
 
     await openCommitMenu(page, 'Checkout commit này (detached HEAD)');
-    await expect(page.getByText(/Đã checkout a2c0de2 \(detached HEAD\)/).first()).toBeVisible();
+    await expect(page.getByText(/Đã chuyển sang a2c0de2/).first()).toBeVisible();
     expect(executeCalls(api).at(-1)?.body).toEqual({ operation: 'checkout', ref: sha('a2c0de2') });
 
     await openCommitMenu(page, 'Tạo nhánh tại đây…');
@@ -311,8 +314,18 @@ test.describe('history graph', () => {
     await page.getByRole('menuitem', { name: /^Hard:/ }).click();
 
     const dialog = page.getByRole('dialog', { name: /Xác nhận: Reset cứng/ });
-    await expect(dialog).toContainText('Reset nhánh về a2c0de2');
-    await expect(dialog).toContainText('Thay đổi chưa commit bị mất.');
+    // The server says all of this in English; the dialog must read Vietnamese.
+    await expect(dialog).toContainText('Reset cứng (--hard) nhánh hiện tại về');
+    await expect(dialog).toContainText('(a2c0de2)');
+    await expect(dialog).toContainText(
+      '2 commit sẽ không còn nằm trên nhánh hiện tại (chỉ cứu lại được qua reflog):',
+    );
+    await expect(dialog).toContainText(
+      'File chưa theo dõi được giữ nguyên, trừ khi commit đích có chứa chúng.',
+    );
+    await expect(dialog).not.toContainText(/will no longer|Hard-reset|recoverable only/);
+    // The dialog does not promise an undo button it does not have.
+    await expect(dialog).toContainText('Portal không có nút hoàn tác. Xem phần Hậu quả');
     // No execute until the user confirms.
     expect(executeCalls(api)).toHaveLength(0);
     await dialog.getByRole('button', { name: 'Reset cứng (reset --hard)' }).click();
@@ -444,9 +457,7 @@ test.describe('merge conflict flow', () => {
     expect(post(api, 'abort')).toHaveLength(0);
   });
 
-  test('markers can only be kept after an explicit confirmation, and the server still checks', async ({
-    page,
-  }) => {
+  test('leftover markers block "resolved" and point to "save only"', async ({ page }) => {
     const api = new GitAdvancedApi([]);
     api.startMerge([conflictFile('src/a.ts')]);
     await open(page, api, 'Xung đột');
@@ -454,17 +465,69 @@ test.describe('merge conflict flow', () => {
     await resolver.getByRole('button', { name: 'Sửa tay' }).click();
     const mark = resolver.getByRole('button', { name: 'Đánh dấu đã giải quyết' });
     await expect(mark).toBeDisabled();
-    await resolver.getByRole('checkbox', { name: /vẫn còn dấu xung đột và muốn đánh dấu/ }).check();
-    await expect(mark).toBeEnabled();
-    await mark.click();
-    // The server refuses leftover markers (CONFLICT_MARKERS_REMAIN) and nothing is resolved.
-    await expect(resolver.getByText('Nội dung còn dấu xung đột').first()).toBeVisible();
-    await expect(page.getByText('Còn 1 file xung đột')).toBeVisible();
+    // There is no way to keep markers: the server answers 422 CONFLICT_MARKERS_REMAIN anyway.
+    await expect(resolver.getByRole('checkbox')).toHaveCount(0);
+    await expect(resolver.getByText('Còn 3 dòng đánh dấu xung đột')).toBeVisible();
+    await expect(resolver.getByText(/dùng “Chỉ lưu vào file \(chưa đánh dấu\)”/)).toBeVisible();
+    expect(post(api, 'resolve')).toHaveLength(0);
     // The preview paints the marker lines with a text cue.
     await resolver.getByText('Xem trước với dấu xung đột được đánh dấu').click();
     await expect(
       resolver.getByLabel('Xem trước kết quả với dấu xung đột được đánh dấu'),
     ).toContainText('Dấu xung đột');
+  });
+
+  test('taking a side with a manual draft open asks first and never drops the draft silently', async ({
+    page,
+  }) => {
+    const api = new GitAdvancedApi([]);
+    api.startMerge([conflictFile('src/a.ts')]);
+    await open(page, api, 'Xung đột');
+    const resolver = page.getByRole('region', { name: 'Giải quyết xung đột src/a.ts' });
+    await resolver.getByRole('button', { name: 'Sửa tay' }).click();
+    const editor = resolver.getByLabel('Kết quả (sửa tay)');
+    await editor.fill('bản nháp quý giá của tôi');
+
+    await resolver.getByRole('button', { name: 'Lấy ours' }).click();
+    const dialog = page.getByRole('dialog', {
+      name: 'Bỏ bản nháp chưa đánh dấu của src/a.ts và lấy ours?',
+    });
+    await expect(dialog).toContainText('Bản nháp sửa tay chưa đánh dấu đã giải quyết sẽ mất.');
+    await expect(dialog).toContainText('kể cả phần đã lưu bằng “Chỉ lưu vào file”');
+    await expect(dialog.getByRole('button', { name: 'Giữ nguyên' })).toBeFocused();
+    // Nothing has been sent, and the draft is intact.
+    expect(post(api, 'resolve')).toHaveLength(0);
+
+    await dialog.getByRole('button', { name: 'Giữ nguyên' }).click();
+    await expect(dialog).toBeHidden();
+    expect(post(api, 'resolve')).toHaveLength(0);
+    await expect(editor).toHaveValue('bản nháp quý giá của tôi');
+
+    // Same for theirs; confirming names the action and then (only then) calls the API.
+    await resolver.getByRole('button', { name: 'Lấy theirs' }).click();
+    const theirs = page.getByRole('dialog', {
+      name: 'Bỏ bản nháp chưa đánh dấu của src/a.ts và lấy theirs?',
+    });
+    await theirs.getByRole('button', { name: 'Bỏ bản nháp và lấy theirs' }).click();
+    await expect(theirs).toBeHidden();
+    expect(post(api, 'resolve').at(-1)?.body).toEqual({
+      path: 'src/a.ts',
+      resolution: 'theirs',
+      markResolved: true,
+    });
+    await expect(page.getByText('Không có xung đột')).toBeVisible();
+  });
+
+  test('taking a side without a draft stays one click', async ({ page }) => {
+    const api = new GitAdvancedApi([]);
+    api.startMerge([conflictFile('src/a.ts')]);
+    await open(page, api, 'Xung đột');
+    await page
+      .getByRole('region', { name: 'Giải quyết xung đột src/a.ts' })
+      .getByRole('button', { name: 'Lấy ours' })
+      .click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(post(api, 'resolve')).toHaveLength(1);
   });
 
   test('"save only" stores the draft without marking it resolved', async ({ page }) => {
@@ -582,7 +645,9 @@ test.describe('merge conflict flow', () => {
     await page.getByLabel('Message mới (để trống = giữ nguyên)').fill('Thông điệp mới');
     await page.getByRole('button', { name: 'Xem hậu quả và xác nhận…' }).click();
     const dialog = page.getByRole('dialog', { name: /Xác nhận: Sửa commit cuối/ });
-    await expect(dialog).toContainText('Commit cuối được thay bằng commit mới');
+    await expect(dialog).toContainText('sẽ được thay bằng một commit mới có mã (sha) khác');
+    await expect(dialog).toContainText('Sửa commit cuối (amend)');
+    await expect(dialog).not.toContainText(/will be replaced|Amend the last/);
     await dialog.getByRole('button', { name: 'Sửa commit cuối (amend)' }).click();
     expect(executeCalls(api).at(-1)?.body).toMatchObject({
       operation: 'amend',
@@ -704,7 +769,19 @@ test.describe('interactive rebase', () => {
     await expect(summary).toContainText('Đổi thứ tự');
     await expect(summary).toContainText('mã (sha) mới');
     // The server's own description is shown as well.
-    await expect(dialog).toContainText('Commit bị bỏ: c3c0003');
+    await expect(dialog).toContainText(
+      '1 commit sẽ bị bỏ và biến mất khỏi nhánh (chỉ cứu lại được qua reflog):',
+    );
+    await expect(dialog).toContainText(
+      'Rebase tương tác 4 commit lên main: 1 bỏ (drop), 1 gộp (squash/fixup)',
+    );
+    await expect(dialog).toContainText('1 commit sẽ được gộp vào d4d0004');
+    await expect(dialog).toContainText('Thứ tự các commit thay đổi.');
+    await expect(dialog).not.toContainText(/will be|Interactive rebase of|commit\(s\)/);
+    // The squashed member names its action in Vietnamese, not the bare keyword.
+    await expect(summary.getByLabel('Commit gộp vào d4d0004')).toContainText(
+      '(squash: gộp cả message)',
+    );
     expect(executeCalls(api)).toHaveLength(0);
     expect(describeCalls(api).at(-1)?.body).toMatchObject({
       operation: 'rebaseInteractive',
@@ -778,6 +855,52 @@ test.describe('interactive rebase', () => {
       .getByRole('listitem');
     await expect(items.nth(1)).toContainText('C: thêm kiểm thử');
     await expect(items.nth(2)).toContainText('B: sửa lỗi nhỏ');
+  });
+
+  test('moving a commit keeps focus on the moved row, announces it, and Alt+Arrow stays on the buttons', async ({
+    page,
+  }) => {
+    const api = new GitAdvancedApi([]);
+    await openRebaseEditor(page, api);
+    const items = page
+      .getByRole('list', { name: 'Danh sách commit của rebase tương tác' })
+      .getByRole('listitem');
+
+    // Click "down" on the oldest commit: focus follows the commit to its new place.
+    const down = todoRow(page, 'a1a0001').getByRole('button', { name: /Đưa commit a1a0001 xuống/ });
+    await down.click();
+    await expect(items.nth(1)).toContainText('A: thêm tính năng');
+    await expect(
+      todoRow(page, 'a1a0001').getByRole('button', { name: /Đưa commit a1a0001 xuống/ }),
+    ).toBeFocused();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Đã chuyển a1a0001 lên vị trí 2/4' }),
+    ).toHaveCount(1);
+
+    // Keyboard on the move button: Alt+ArrowDown again, then up to the very top.
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(items.nth(0)).toContainText('A: thêm tính năng');
+    // At the top the "up" button is disabled, so focus lands on its "down" sibling.
+    await expect(
+      todoRow(page, 'a1a0001').getByRole('button', { name: /Đưa commit a1a0001 xuống/ }),
+    ).toBeFocused();
+
+    // Alt+Arrow inside the message textarea or the action Select must not move the row.
+    await chooseSelect(
+      todoRow(page, 'b2b0002').getByRole('combobox', { name: 'Hành động của commit b2b0002' }),
+      page,
+      'reword',
+    );
+    const message = todoRow(page, 'b2b0002').getByLabel('Message mới của b2b0002');
+    await message.focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(items.nth(1)).toContainText('B: sửa lỗi nhỏ');
+    await todoRow(page, 'b2b0002')
+      .getByRole('combobox', { name: 'Hành động của commit b2b0002' })
+      .focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(items.nth(1)).toContainText('B: sửa lỗi nhỏ');
   });
 
   test('a server-side REBASE_TODO_INVALID shows its problems and changes nothing', async ({
@@ -902,7 +1025,11 @@ test.describe('stash', () => {
       .getByRole('button', { name: /^Xóa/ })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Xác nhận: Xóa stash' });
-    await expect(dialog).toContainText('Nội dung stash "công việc dở" bị mất vĩnh viễn.');
+    await expect(dialog).toContainText(
+      'Stash stash@{0} "công việc dở" chứa 4 file thay đổi (+4 -1); chúng sẽ bị xóa.',
+    );
+    await expect(dialog).toContainText('Các stash phía sau được đánh số lại.');
+    await expect(dialog).not.toContainText(/will be deleted|renumbered|holds/);
     expect(executeCalls(api)).toHaveLength(0);
     await dialog.getByRole('button', { name: 'Xóa stash' }).click();
     expect(executeCalls(api).at(-1)?.body).toMatchObject({
@@ -933,6 +1060,9 @@ test.describe('reflog', () => {
     await expect(table.getByRole('columnheader')).toHaveCount(6);
     await expect(table.getByRole('row')).toHaveCount(5);
     await expect(table).toContainText('HEAD@{2}');
+    // Raw git actions are shown as Vietnamese labels.
+    await expect(table).toContainText('Rebase (hoàn tất)');
+    await expect(table.getByRole('cell', { name: 'rebase (finish)', exact: true })).toHaveCount(0);
     await expect(table).toContainText('moving to HEAD~1');
 
     const lost = table.getByRole('row').filter({ hasText: 'moving to HEAD~1' });

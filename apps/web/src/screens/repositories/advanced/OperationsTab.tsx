@@ -33,6 +33,7 @@ import type { AdvancedActions } from './useAdvancedAction';
 import { useAdvancedAction } from './useAdvancedAction';
 import { useAdvancedDestructive } from './useDestructive';
 import type { AdvancedTabProps } from './advanced-model';
+import { translateGitText } from '../git-consequences';
 import './advanced.css';
 
 type Section =
@@ -197,7 +198,8 @@ function useNotify(actions: AdvancedActions) {
   const { message } = AntdApp.useApp();
   return async (label: string, fn: Parameters<AdvancedActions['run']>[1]) => {
     const done = await actions.run(label, fn);
-    if (done && done.repoState?.state === 'idle') void message.success(done.summary);
+    if (done && done.repoState?.state === 'idle')
+      void message.success(translateGitText(done.summary));
     return done;
   };
 }

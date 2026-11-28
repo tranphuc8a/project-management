@@ -5,6 +5,7 @@ import type { GitGraphRef, GitOperationResult, GitRepoState } from '@dwp/contrac
 import { getRepoState, gitAdvancedKeys } from '../../../api/git-advanced';
 import type { GitTarget } from '../../../api/git-target';
 import { lockReason, refChip } from './advanced-model';
+import { translateGitText } from '../git-consequences';
 import './advanced.css';
 
 /** The repository state (idle / merging / rebasing ...), shared by every tab through the cache. */
@@ -70,7 +71,7 @@ export function ResultNotice({
       role="status"
       className="dwp-adv-block"
       closable={onClose ? { onClose } : false}
-      title={result.summary}
+      title={translateGitText(result.summary)}
       description={
         busy ? (
           'Thao tác dừng giữa chừng. Dùng khung trạng thái ở trên để tiếp tục, bỏ qua hoặc hủy.'
@@ -126,8 +127,8 @@ export function ConsequenceDialog({
       {children}
       <Typography.Text strong>Hậu quả:</Typography.Text>
       <ul className="dwp-git-consequences" aria-label="Hậu quả">
-        {consequences.map((item) => (
-          <li key={item}>{item}</li>
+        {consequences.map((item, index) => (
+          <li key={`${index}:${item}`}>{translateGitText(item)}</li>
         ))}
       </ul>
     </Modal>

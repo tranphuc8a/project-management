@@ -232,7 +232,8 @@ export function HistoryGraphTab({ target, onOpenTab }: AdvancedTabProps) {
                 </Typography.Text>
               ) : null}
               <Typography.Text type="secondary" className="dwp-adv-hint">
-                Dùng mũi tên lên/xuống để di chuyển giữa các commit, Enter để mở chi tiết.
+                Dùng mũi tên lên/xuống để di chuyển giữa các commit, Home/End về đầu/cuối,
+                PageUp/PageDown nhảy 10 commit, Enter để mở chi tiết.
               </Typography.Text>
             </>
           )}

@@ -205,3 +205,48 @@ export function changeKindOf(kind: string): { letter: string; label: string } {
     }
   );
 }
+
+// --- Reflog ------------------------------------------------------------------------------------
+
+const REFLOG_BASE: Record<string, string> = {
+  commit: 'Commit',
+  checkout: 'Checkout',
+  reset: 'Reset',
+  merge: 'Merge',
+  rebase: 'Rebase',
+  'cherry-pick': 'Cherry-pick',
+  revert: 'Revert',
+  pull: 'Pull',
+  clone: 'Clone',
+  branch: 'Tạo/đổi nhánh',
+  stash: 'Stash',
+  fetch: 'Fetch',
+  push: 'Push',
+};
+
+const REFLOG_DETAIL: Record<string, string> = {
+  amend: 'sửa commit (amend)',
+  initial: 'commit đầu tiên',
+  merge: 'commit merge',
+  finish: 'hoàn tất',
+  start: 'bắt đầu',
+  continue: 'tiếp tục',
+  abort: 'hủy',
+  pick: 'áp dụng một commit',
+  reword: 'đổi message',
+  squash: 'gộp',
+  fixup: 'gộp, bỏ message',
+  edit: 'dừng để sửa',
+  drop: 'bỏ',
+  'fast-forward': 'fast-forward',
+};
+
+/** Vietnamese label of a reflog action such as `commit (amend)` or `rebase (finish)`; unknown stays. */
+export function reflogActionText(action: string): string {
+  const match = /^([a-z-]+)(?: \((.+)\))?$/.exec(action.trim());
+  const base = match ? REFLOG_BASE[match[1] as string] : undefined;
+  if (!match || !base) return action;
+  const detail = match[2];
+  if (!detail) return base;
+  return `${base} (${REFLOG_DETAIL[detail] ?? detail})`;
+}

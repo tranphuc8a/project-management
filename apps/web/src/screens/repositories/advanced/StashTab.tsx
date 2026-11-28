@@ -21,6 +21,7 @@ import { RepoStateBanner } from './RepoStateBanner';
 import { useAdvancedAction } from './useAdvancedAction';
 import { useAdvancedDestructive } from './useDestructive';
 import type { AdvancedTabProps } from './advanced-model';
+import { translateGitText } from '../git-consequences';
 import './advanced.css';
 
 /** Stash list, create, inspect, apply / pop / branch, and drop (destructive, with the token). */
@@ -44,7 +45,7 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
   const notify = async (label: string, fn: Parameters<typeof actions.run>[1]) => {
     const done = await actions.run(label, fn);
     if (done && done.repoState?.state !== 'rebasing' && done.repoState?.state !== 'merging') {
-      void message.success(done.summary);
+      void message.success(translateGitText(done.summary));
     }
     return done;
   };

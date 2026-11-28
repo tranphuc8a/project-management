@@ -259,6 +259,11 @@
   font-size: var(--dwp-font-size-caption);
 }
 
+.dwp-git-consequences li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .dwp-git-file-list,
 .dwp-git-consequences {
   margin: var(--dwp-space-1) 0 0;

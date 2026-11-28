@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Input, Modal, Progress, Typography } from 'antd';
+import { Alert, Button, Checkbox, Input, Modal, Popconfirm, Progress, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CloneJobDto } from '@dwp/contracts';
 import { cancelCloneJob, getCloneJob, listCloneJobs, repoKeys, startClone } from '../../api/repos';
@@ -19,6 +19,7 @@ import {
   visibleCloneJobs,
   type CloneForm,
   type RepoFailure,
+  cloneProgressDetail,
 } from './repo-model';
 import './repositories.css';
 
@@ -35,6 +36,7 @@ export function CloneJobCard({
   onDismiss?: () => void;
 }) {
   const progress = cloneProgressView(job);
+  const detail = isCloneActive(job) ? cloneProgressDetail(job) : null;
   const failure = job.state === 'failed' ? describeCloneJobError(job) : null;
   const status =
     job.state === 'failed' ? 'exception' : job.state === 'succeeded' ? 'success' : 'active';
@@ -60,9 +62,7 @@ export function CloneJobCard({
       ) : null}
       <Typography.Text role="status" aria-live="polite">
         {progress.label}
-        {isCloneActive(job) && job.progress.message && job.progress.message !== job.progress.phase
-          ? ` — ${job.progress.message}`
-          : ''}
+        {detail ? ` — ${detail}` : ''}
       </Typography.Text>
       {failure ? <RepoFailureAlert failure={failure} /> : null}
       {job.state === 'cancelled' ? (
@@ -83,9 +83,18 @@ export function CloneJobCard({
       ) : null}
       <div className="dwp-project-form-row">
         {isCloneActive(job) && onCancel ? (
-          <Button danger loading={cancelling} onClick={onCancel}>
-            Hủy clone
-          </Button>
+          <Popconfirm
+            title="Hủy clone?"
+            description={`Thư mục đích ${job.targetPath} do clone tạo ra sẽ bị xóa (thư mục rỗng có sẵn được giữ). Dữ liệu đã tải về sẽ mất.`}
+            okText="Hủy clone và xóa thư mục"
+            cancelText="Tiếp tục clone"
+            okButtonProps={{ danger: true }}
+            onConfirm={onCancel}
+          >
+            <Button danger loading={cancelling}>
+              Hủy clone
+            </Button>
+          </Popconfirm>
         ) : null}
         {job.state === 'succeeded' && job.repo ? (
           <Button

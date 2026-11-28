@@ -335,7 +335,10 @@ test.describe('clone from a remote (mocked API)', () => {
       .poll(() => api.calls('GET', /^\/repos\/clone\/job-1$/).length)
       .toBeGreaterThanOrEqual(2);
 
-    await dialog.getByRole('button', { name: 'Hủy clone' }).click();
+    await dialog.getByRole('button', { name: 'Hủy clone', exact: true }).click();
+    // Cancelling deletes the half-cloned directory, so it asks first and names it.
+    await expect(page.getByText(/Thư mục đích .* do clone tạo ra sẽ bị xóa/)).toBeVisible();
+    await page.getByRole('button', { name: 'Hủy clone và xóa thư mục' }).click();
     await expect(dialog.getByText('Clone đã bị hủy')).toBeVisible();
     expect(api.calls('POST', /^\/repos\/clone\/job-1\/cancel$/)).toHaveLength(1);
     await expect(dialog.getByRole('button', { name: 'Hủy clone' })).toHaveCount(0);

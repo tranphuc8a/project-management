@@ -22,6 +22,7 @@ import {
 import type { GitTarget } from '../../../api/git-target';
 import type { AdvancedActions } from './useAdvancedAction';
 import { useAdvancedDestructive } from './useDestructive';
+import { translateGitText } from '../git-consequences';
 import './advanced.css';
 
 /** What an action needs of a commit: loaded graph rows and commit details both qualify. */
@@ -93,7 +94,7 @@ export function useCommitActions({
     fn: () => Promise<import('@dwp/contracts').GitOperationResult>,
   ) => {
     const done = await actions.run(label, fn);
-    if (done) void message.success(done.summary);
+    if (done) void message.success(translateGitText(done.summary));
   };
 
   const cherryPick = (commit: ActionCommit, mainline?: number) =>

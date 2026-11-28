@@ -9,7 +9,7 @@ import { LockNotice, ResultNotice, useLockReason } from './AdvancedShared';
 import { useCommitActions } from './CommitActions';
 import { RepoStateBanner } from './RepoStateBanner';
 import { useAdvancedAction } from './useAdvancedAction';
-import type { AdvancedTabProps } from './advanced-model';
+import { reflogActionText, type AdvancedTabProps } from './advanced-model';
 import './advanced.css';
 
 const PAGE = 100;
@@ -109,7 +109,7 @@ export function ReflogTab({ target, onOpenTab }: AdvancedTabProps) {
                   <code>{entry.shortSha}</code>
                 </span>
                 <span role="cell" data-label="Loại">
-                  {entry.action}
+                  {reflogActionText(entry.action)}
                 </span>
                 <span role="cell" className="dwp-adv-subject" data-label="Nội dung">
                   {entry.message}

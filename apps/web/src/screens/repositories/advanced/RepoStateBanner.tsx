@@ -16,6 +16,7 @@ import {
 } from './advanced-model';
 import { ConsequenceDialog, useRepoState } from './AdvancedShared';
 import { useAdvancedAction } from './useAdvancedAction';
+import { translateGitText } from '../git-consequences';
 import './advanced.css';
 
 type Pending = 'skip' | 'abort' | null;
@@ -57,17 +58,17 @@ export function RepoStateBanner({
 
   const doContinue = async () => {
     const done = await actions.run('continue', () => continueGit(target));
-    if (done) void message.success(done.summary);
+    if (done) void message.success(translateGitText(done.summary));
   };
   const doSkip = async () => {
     setConfirm(null);
     const done = await actions.run('skip', () => skipGit(target));
-    if (done) void message.success(done.summary);
+    if (done) void message.success(translateGitText(done.summary));
   };
   const doAbort = async () => {
     setConfirm(null);
     const done = await actions.run('abort', () => abortGit(target));
-    if (done) void message.success(done.summary);
+    if (done) void message.success(translateGitText(done.summary));
   };
 
   const continueBlocked = !state.canContinue

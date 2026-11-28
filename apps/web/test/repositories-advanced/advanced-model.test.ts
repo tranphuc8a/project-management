@@ -165,3 +165,17 @@ describe('refChip and change kinds', () => {
     expect(changeKindOf('weird')).toEqual({ letter: '?', label: 'weird' });
   });
 });
+
+describe('reflogActionText', () => {
+  it('labels raw reflog actions in Vietnamese and keeps unknown ones', async () => {
+    const { reflogActionText } =
+      await import('../../src/screens/repositories/advanced/advanced-model');
+    expect(reflogActionText('commit')).toBe('Commit');
+    expect(reflogActionText('commit (amend)')).toBe('Commit (sửa commit (amend))');
+    expect(reflogActionText('rebase (finish)')).toBe('Rebase (hoàn tất)');
+    expect(reflogActionText('reset')).toBe('Reset');
+    expect(reflogActionText('checkout')).toBe('Checkout');
+    expect(reflogActionText('weird thing')).toBe('weird thing');
+    expect(reflogActionText('commit (new)')).toBe('Commit (new)');
+  });
+});

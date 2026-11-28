@@ -1,4 +1,5 @@
 import { App as AntdApp } from 'antd';
+import { translateGitText } from '../git-consequences';
 import type { GitTarget } from '../../../api/git-target';
 import { useDestructiveFlow } from '../DestructiveDialog';
 import type { AdvancedActions } from './useAdvancedAction';
@@ -15,7 +16,7 @@ export function useAdvancedDestructive(target: GitTarget, actions: AdvancedActio
     target,
     async (result) => {
       await actions.complete(result);
-      void message.success(result.summary);
+      void message.success(translateGitText(result.summary));
     },
     (error) => {
       void actions.fail(error);

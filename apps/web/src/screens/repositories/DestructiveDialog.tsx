@@ -18,6 +18,7 @@ import {
   type GitFailure,
 } from './git-model';
 import { GitFailureAlert } from './GitFailureAlert';
+import { translateDescription } from './git-consequences';
 import './repositories.css';
 
 type Flow = {
@@ -173,7 +174,8 @@ function DestructiveDialog({
   onRefresh: () => void;
   onClose: () => void;
 }) {
-  const { description } = flow;
+  // The server describes in English; the UI shows the same facts in Vietnamese.
+  const description = flow.description ? translateDescription(flow.description) : null;
   // The server names what it classified (a `pull` by rebase is described as `pullRebase`).
   const operation = description?.operation ?? flow.request.operation;
   const label = destructiveLabel(operation);
@@ -235,7 +237,7 @@ function DestructiveDialog({
             title={description.summary}
             description={
               description.destructive
-                ? 'Thao tác này không thể hoàn tác từ portal.'
+                ? 'Portal không có nút hoàn tác. Xem phần Hậu quả để biết cách cứu (nếu có).'
                 : 'Thao tác này không hủy diệt.'
             }
           />
@@ -257,8 +259,8 @@ function DestructiveDialog({
             <div className="dwp-git-dialog-block">
               <Typography.Text strong>Hậu quả:</Typography.Text>
               <ul className="dwp-git-consequences" aria-label="Hậu quả">
-                {description.consequences.map((item) => (
-                  <li key={item}>{item}</li>
+                {description.consequences.map((item, index) => (
+                  <li key={`${index}:${item}`}>{item}</li>
                 ))}
               </ul>
             </div>

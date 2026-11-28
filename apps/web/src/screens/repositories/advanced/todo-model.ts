@@ -30,6 +30,16 @@ export const todoActionText: Record<GitRebaseTodoAction, { label: string; hint: 
   drop: { label: 'drop — bỏ commit', hint: 'Commit biến mất khỏi nhánh.' },
 };
 
+/** Short Vietnamese word for an action, used where a full label does not fit. */
+export const todoActionShort: Record<GitRebaseTodoAction, string> = {
+  pick: 'giữ nguyên',
+  reword: 'đổi message',
+  edit: 'dừng để sửa',
+  squash: 'squash: gộp cả message',
+  fixup: 'fixup: gộp, bỏ message',
+  drop: 'bỏ',
+};
+
 export type TodoRow = {
   /** Stable id (the full sha). */
   key: string;

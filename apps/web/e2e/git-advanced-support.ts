@@ -304,7 +304,7 @@ export class GitAdvancedApi extends MockApi {
       action: 'merge',
       message: 'merge feature: Merge made by the ort strategy',
     },
-    { sha: hex('a2c0de2'), action: 'commit', message: 'fix: sửa lỗi chính tả' },
+    { sha: hex('a2c0de2'), action: 'rebase (finish)', message: 'fix: sửa lỗi chính tả' },
     { sha: hex('dead001'), action: 'reset', message: 'moving to HEAD~1' },
     { sha: hex('a1c0de1'), action: 'commit', message: 'chore: cập nhật phụ thuộc' },
   ];
@@ -425,33 +425,112 @@ export class GitAdvancedApi extends MockApi {
   private describeOp(request: Record<string, unknown>) {
     const operation = String(request.operation);
     const consequences: string[] = [];
-    let summary = `Thực hiện ${operation}`;
+    let summary = `Do ${operation}.`;
+    const short = (value: string) => value.slice(0, 7);
+    const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+    // The server's own English sentences (packages/modules/src/git/*): the UI must show Vietnamese.
     if (operation === 'rebaseInteractive') {
       const todo = (request.todo ?? []) as TodoItem[];
-      summary = `Rebase tương tác ${todo.length} commit lên ${String(request.onto)}`;
-      for (const item of todo) {
-        const commit = this.topic.find((entry) => entry.sha.startsWith(item.sha.slice(0, 7)));
-        if (item.action === 'drop')
-          consequences.push(`Commit bị bỏ: ${item.sha.slice(0, 7)} ${commit?.subject ?? ''}`);
-        if (item.action === 'squash' || item.action === 'fixup') {
-          consequences.push(`Commit ${item.sha.slice(0, 7)} được gộp (${item.action}).`);
-        }
+      const subject = (sha: string) =>
+        this.topic.find((entry) => entry.sha.startsWith(short(sha)))?.subject ?? '';
+      const label = (sha: string) => `${short(sha)} ${subject(sha)}`.trim();
+      const dropped = todo.filter((item) => item.action === 'drop');
+      const reworded = todo.filter((item) => item.action === 'reword');
+      const edited = todo.filter((item) => item.action === 'edit');
+      let combined = 0;
+      if (dropped.length > 0) {
+        consequences.push(
+          `${dropped.length} commit(s) will be dropped and disappear from the branch (recoverable only through the reflog):`,
+          ...dropped.map((item) => `  - ${label(item.sha)}`),
+        );
       }
-      consequences.push('Mọi commit được áp dụng lại có mã mới.');
+      let target: TodoItem | null = null;
+      const groups = new Map<string, TodoItem[]>();
+      for (const item of todo) {
+        if (item.action === 'drop') continue;
+        if (item.action === 'squash' || item.action === 'fixup') {
+          combined += 1;
+          if (target) groups.set(target.sha, [...(groups.get(target.sha) ?? []), item]);
+        } else target = item;
+      }
+      for (const [sha, members] of groups) {
+        consequences.push(
+          `${members.length} commit(s) will be combined into ${label(sha)}:`,
+          ...members.map(
+            (member) =>
+              `  - ${member.action} ${label(member.sha)}${member.action === 'fixup' ? ' (its message is discarded)' : ''}`,
+          ),
+        );
+      }
+      for (const item of reworded) {
+        consequences.push(`Reword ${label(item.sha)} -> "${(item.message ?? '').split('\n')[0]}"`);
+      }
+      for (const item of edited) {
+        consequences.push(`The rebase will stop after ${label(item.sha)} so you can edit it.`);
+      }
+      const kept = todo.filter((item) => item.action !== 'drop').map((item) => short(item.sha));
+      const original = this.topic
+        .map((entry) => short(entry.sha))
+        .reverse()
+        .filter((sha) => kept.includes(sha));
+      if (kept.some((sha, index) => sha !== original[index])) {
+        consequences.push('The order of the commits changes.');
+      }
+      consequences.push(
+        `${todo.length - dropped.length} commit(s) are replayed and get new ids; the branch moves to the rewritten head.`,
+      );
+      consequences.push(
+        'If a commit conflicts the rebase stops: resolve and continue, skip the commit, or abort.',
+      );
+      summary = `Interactive rebase of ${this.topic.length} commit(s): ${dropped.length} drop, ${combined} squash/fixup, ${reworded.length} reword, ${edited.length} edit. Onto ${String(request.onto)}.`;
     } else if (operation === 'rebase') {
-      summary = `Rebase nhánh hiện tại lên ${String(request.onto)}`;
-      consequences.push('Các commit của nhánh được áp dụng lại và có mã mới.');
+      summary = `Rebase topic onto ${String(request.onto)}.`;
+      consequences.push(
+        `${plural(this.topic.length, 'commit')} will be rewritten and get new ids:`,
+        ...this.topic.map((entry) => `  ${short(entry.sha)} ${entry.subject}`),
+        'If a conflict occurs the rebase stops: resolve it and continue, skip the commit, or abort.',
+      );
     } else if (operation === 'stashDrop') {
-      const stash = this.stashes[Number(request.index)];
-      summary = `Xóa stash@{${String(request.index)}}`;
-      consequences.push(`Nội dung stash "${stash?.message ?? ''}" bị mất vĩnh viễn.`);
+      const index = Number(request.index);
+      const stash = this.stashes[index];
+      const selector = `stash@{${index}}`;
+      summary = `Drop ${selector} (${stash?.message ?? ''}).`;
+      consequences.push(
+        `The stash entry ${selector} "${stash?.message ?? ''}" holds ${plural(STATS.files, 'changed file')} (+${STATS.additions} -${STATS.deletions}); they will be deleted.`,
+        `Entries after it are renumbered. The commit ${short(stash?.sha ?? '')} stays in git's object store until it is pruned.`,
+      );
     } else if (operation.startsWith('reset')) {
-      summary = `Reset nhánh về ${String(request.ref)} (${operation})`;
-      consequences.push('Các commit sau điểm đích rời khỏi nhánh (tìm lại ở reflog).');
-      if (operation === 'resetHard') consequences.push('Thay đổi chưa commit bị mất.');
+      const ref = String(request.ref);
+      const index = this.commits.findIndex((commit) => commit.sha.startsWith(ref.slice(0, 7)));
+      const leaving = index > 0 ? this.commits.slice(0, index) : [];
+      const mode =
+        operation === 'resetSoft' ? 'soft' : operation === 'resetMixed' ? 'mixed' : 'hard';
+      summary =
+        mode === 'hard'
+          ? `Hard-reset the current branch to ${ref} (${short(ref)}).`
+          : `Reset (${mode}) the current branch to ${ref} (${short(ref)}).`;
+      consequences.push(
+        leaving.length > 0
+          ? `${plural(leaving.length, 'commit')} will no longer be on the current branch (recoverable only through the reflog):`
+          : 'No commit leaves the branch.',
+        ...leaving.map((commit) => `  ${short(commit.sha)} ${commit.subject}`),
+      );
+      if (mode === 'soft') consequences.push('The changes of those commits stay staged.');
+      if (mode === 'mixed') {
+        consequences.push(
+          'The changes of those commits stay in the working tree, unstaged; the index is reset.',
+        );
+      }
+      if (mode === 'hard') {
+        consequences.push('Untracked files are kept unless the target commit contains them.');
+      }
     } else if (operation === 'amend') {
-      summary = 'Sửa commit cuối';
-      consequences.push('Commit cuối được thay bằng commit mới có mã khác.');
+      const top = this.commits[0];
+      summary = 'Amend the last commit.';
+      consequences.push(
+        `Commit ${short(top?.sha ?? '')} "${top?.subject ?? ''}" will be replaced by a new commit with a different id.`,
+        'No staged changes: only the message / commit metadata changes.',
+      );
     }
     const destructive = DESTRUCTIVE.has(operation);
     let token: string | null = null;
@@ -764,7 +843,7 @@ export class GitAdvancedApi extends MockApi {
       );
       this.settle();
       this.pushReflog(label, `${label} (finish)`);
-      return result('operationContinue', 'Đã tiếp tục và hoàn tất');
+      return result('operationContinue', 'Continue.');
     }
     if (method === 'POST' && rest === 'skip') {
       if (!busy)
@@ -773,7 +852,7 @@ export class GitAdvancedApi extends MockApi {
           repoState: this.repoState,
         });
       this.settle();
-      return result('operationSkip', 'Đã bỏ qua commit hiện tại');
+      return result('operationSkip', 'Skip.');
     }
     if (method === 'POST' && rest === 'abort') {
       if (!busy)
@@ -782,7 +861,7 @@ export class GitAdvancedApi extends MockApi {
           repoState: this.repoState,
         });
       this.settle();
-      return result('operationAbort', 'Đã hủy và quay về trạng thái trước thao tác');
+      return result('operationAbort', 'Aborted.');
     }
     if (method === 'POST' && rest === 'resolve') {
       const file = this.conflicts.find((item) => item.path === body.path);
@@ -804,7 +883,10 @@ export class GitAdvancedApi extends MockApi {
       if (resolution === 'manual' && body.markResolved === false) {
         file.merged.content = content;
         file.merged.hasMarkers = /^<{7}/m.test(content);
-        return result('resolveConflict', `Đã lưu ${file.path}`);
+        return result(
+          'resolveConflict',
+          `Saved ${file.path}; ${this.conflicts.length} conflicted file(s) left.`,
+        );
       }
       this.conflicts = this.conflicts.filter((item) => item.path !== file.path);
       this.repoState = {
@@ -813,7 +895,10 @@ export class GitAdvancedApi extends MockApi {
         canContinue: this.conflicts.length === 0,
       };
       this.version += 1;
-      return result('resolveConflict', `Đã giải quyết ${file.path} (${resolution})`);
+      return result(
+        'resolveConflict',
+        `Resolved ${file.path}; ${this.conflicts.length} conflicted file(s) left.`,
+      );
     }
 
     if (
@@ -835,7 +920,7 @@ export class GitAdvancedApi extends MockApi {
         });
       }
       this.prepend(`Merge ${String(body.ref)} vào main`);
-      return result('merge', `Đã merge ${String(body.ref)}`);
+      return result('merge', `Merge of ${String(body.ref)}.`);
     }
     if (method === 'POST' && rest === 'cherry-pick') {
       const shas = (body.shas ?? []) as string[];
@@ -852,11 +937,11 @@ export class GitAdvancedApi extends MockApi {
         return stopped();
       }
       this.prepend(`Cherry-pick ${shas.map((s) => s.slice(0, 7)).join(', ')}`);
-      return result('cherryPick', `Đã cherry-pick ${shas.length} commit`);
+      return result('cherryPick', `Cherry-pick of ${shas.length} commits.`);
     }
     if (method === 'POST' && rest === 'revert') {
       this.prepend(`Revert ${String(body.sha).slice(0, 7)}`);
-      return result('revert', `Đã revert ${String(body.sha).slice(0, 7)}`);
+      return result('revert', `Revert of ${String(body.sha).slice(0, 7)}.`);
     }
     if (method === 'POST' && rest === 'stash') {
       if (!this.hasChanges)
@@ -868,7 +953,7 @@ export class GitAdvancedApi extends MockApi {
         untracked: body.includeUntracked ? ['notes.txt'] : [],
       });
       this.version += 1;
-      return result('stashPush', 'Đã cất thay đổi vào stash');
+      return result('stashPush', 'Stashed local changes.');
     }
     const stashOp = rest.match(/^stash\/(apply|pop|branch)$/);
     if (method === 'POST' && stashOp) {
@@ -880,12 +965,14 @@ export class GitAdvancedApi extends MockApi {
       this.version += 1;
       return result(
         `stash${(stashOp[1] as string).replace(/^./, (c) => c.toUpperCase())}`,
-        `Đã ${stashOp[1]} stash@{${index}}`,
+        stashOp[1] === 'branch'
+          ? `Branch ${String(body.name)} created from stash@{${index}}.`
+          : `${stashOp[1] === 'apply' ? 'Apply' : 'Pop'} of stash@{${index}}.`,
       );
     }
     if (method === 'POST' && rest === 'commit') {
       this.prepend(String(body.message ?? 'commit'));
-      return result('commit', 'Đã commit');
+      return result('commit', 'Created a commit.');
     }
 
     // --- Describe / execute --------------------------------------------------------------------
@@ -931,7 +1018,7 @@ export class GitAdvancedApi extends MockApi {
           this.applyTodo((input.todo ?? []) as TodoItem[]);
           this.pushReflog('rebase (finish)', 'rebase -i (finish): returning to refs/heads/topic');
           this.version += 1;
-          return result(operation, 'Đã rebase tương tác');
+          return result(operation, 'Interactive rebase.');
         }
         case 'rebase':
           if (input.onto === this.conflictRef) {
@@ -940,7 +1027,7 @@ export class GitAdvancedApi extends MockApi {
           }
           this.pushReflog('rebase (finish)', 'rebase (finish)');
           this.version += 1;
-          return result(operation, `Đã rebase lên ${String(input.onto)}`);
+          return result(operation, `Rebased onto ${String(input.onto)}.`);
         case 'resetSoft':
         case 'resetMixed':
         case 'resetHard': {
@@ -954,30 +1041,35 @@ export class GitAdvancedApi extends MockApi {
             String(input.ref),
           );
           this.version += 1;
-          return result(operation, `Đã reset về ${String(input.ref).slice(0, 7)}`);
+          return result(
+            operation,
+            operation === 'resetHard'
+              ? `Reset to ${String(input.ref).slice(0, 7)}.`
+              : `Reset (${operation === 'resetSoft' ? 'soft' : 'mixed'}) to ${String(input.ref).slice(0, 7)}.`,
+          );
         }
         case 'stashDrop':
           this.stashes.splice(Number(input.index), 1);
           this.version += 1;
-          return result(operation, `Đã xóa stash@{${String(input.index)}}`);
+          return result(operation, `Dropped stash@{${String(input.index)}}.`);
         case 'amend': {
           const top = this.commits[0];
           if (top && typeof input.message === 'string' && input.message)
             top.subject = input.message;
           this.version += 1;
-          return result(operation, 'Đã sửa commit cuối');
+          return result(operation, 'Amended the last commit.');
         }
         case 'checkout':
           this.version += 1;
-          return result(operation, `Đã checkout ${String(input.ref).slice(0, 7)} (detached HEAD)`);
+          return result(operation, `Switched to ${String(input.ref)}.`);
         case 'createBranch':
           this.version += 1;
-          return result(operation, `Đã tạo nhánh ${String(input.name)}`);
+          return result(operation, `Created branch ${String(input.name)}.`);
         case 'tagCreate':
           this.version += 1;
-          return result(operation, `Đã tạo tag ${String(input.name)}`);
+          return result(operation, `Created tag ${String(input.name)}.`);
         default:
-          return result(operation, `Đã thực hiện ${operation}`);
+          return result(operation, `Done ${operation}.`);
       }
     }
     return error(404, 'NOT_FOUND', `Unmocked ${method} ${path}`);

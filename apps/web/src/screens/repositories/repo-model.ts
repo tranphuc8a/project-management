@@ -272,6 +272,28 @@ export function cloneProgressView(job: CloneJobDto): CloneProgressView {
   return { percent: clamped, label: clamped === null ? base : `${base}: ${clamped}%` };
 }
 
+/**
+ * Extra text of a running clone, or `null` when it only repeats the label ("Receiving objects: 70%"
+ * as phase and again as message). What remains after a repeated prefix (e.g. "(7/10)") is kept.
+ */
+export function cloneProgressDetail(job: CloneJobDto): string | null {
+  const { phase, message } = job.progress;
+  if (!message) return null;
+  const norm = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const text = norm(message);
+  const label = norm(cloneProgressView(job).label);
+  if (text === label || (phase !== null && text === norm(phase))) return null;
+  if (text.startsWith(label)) return text.slice(label.length).trim() || null;
+  if (phase !== null && text.startsWith(norm(phase))) {
+    const rest = text
+      .slice(norm(phase).length)
+      .replace(/^:?\s*\d+%\s*/, '')
+      .trim();
+    return rest || null;
+  }
+  return text;
+}
+
 // --- Errors ---------------------------------------------------------------------------------
 
 export type RepoFailure = {

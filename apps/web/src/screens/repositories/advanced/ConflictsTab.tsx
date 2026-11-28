@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { App as AntdApp, Alert, Button, Checkbox, Input, Modal, Typography } from 'antd';
+import { App as AntdApp, Alert, Button, Input, Modal, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import type { GitConflictFile, GitConflicts } from '@dwp/contracts';
 import { getConflicts, gitAdvancedKeys, resolveConflictGit } from '../../../api/git-advanced';
@@ -19,6 +19,7 @@ import {
   sideUnavailable,
   type SideKey,
 } from './conflict-model';
+import { ConsequenceDialog } from './AdvancedShared';
 import { RepoStateBanner } from './RepoStateBanner';
 import { useAdvancedAction } from './useAdvancedAction';
 import './advanced.css';
@@ -260,13 +261,14 @@ function ConflictResolver({
   const id = useId();
   const { message } = AntdApp.useApp();
   const actions = useAdvancedAction(target);
-  const [confirmMarkers, setConfirmMarkers] = useState(false);
+  const [pick, setPick] = useState<'ours' | 'theirs' | null>(null);
   const editable = canEditManually(file);
   const editing = draft !== undefined;
   const text = draft ?? '';
   const markers = useMemo(() => (editing ? findConflictMarkers(text) : []), [editing, text]);
   const marked = useMemo(() => (editing ? markLines(text) : []), [editing, text]);
-  const gate = canMarkResolved(text, confirmMarkers);
+  // The server refuses leftover markers (CONFLICT_MARKERS_REMAIN): the button waits for a clean text.
+  const gate = canMarkResolved(text, false);
 
   const resolve = async (
     label: string,
@@ -278,6 +280,17 @@ function ConflictResolver({
       done?.();
       void message.success(`Đã giải quyết ${file.path}`);
     }
+  };
+
+  const takeSide = (side: 'ours' | 'theirs') =>
+    resolve(side, { path: file.path, resolution: side, markResolved: true }, () =>
+      onDraft(undefined),
+    );
+  // Taking a side replaces the file: with a manual draft open (or text saved with "save only") that
+  // would silently throw the user's edits away, so it asks first.
+  const choose = (side: 'ours' | 'theirs') => {
+    if (editing) setPick(side);
+    else void takeSide(side);
   };
 
   return (
@@ -299,24 +312,14 @@ function ConflictResolver({
         <Button
           disabled={actions.busy}
           loading={actions.pending === 'ours'}
-          onClick={() =>
-            void resolve('ours', { path: file.path, resolution: 'ours', markResolved: true }, () =>
-              onDraft(undefined),
-            )
-          }
+          onClick={() => choose('ours')}
         >
           {pickLabel(file, 'ours')}
         </Button>
         <Button
           disabled={actions.busy}
           loading={actions.pending === 'theirs'}
-          onClick={() =>
-            void resolve(
-              'theirs',
-              { path: file.path, resolution: 'theirs', markResolved: true },
-              () => onDraft(undefined),
-            )
-          }
+          onClick={() => choose('theirs')}
         >
           {pickLabel(file, 'theirs')}
         </Button>
@@ -325,7 +328,6 @@ function ConflictResolver({
             type="primary"
             disabled={!editable || actions.busy}
             onClick={() => {
-              setConfirmMarkers(false);
               onDraft(file.merged.content ?? '');
             }}
           >
@@ -356,21 +358,13 @@ function ConflictResolver({
               showIcon
               role="alert"
               title={`Còn ${markers.length} dòng đánh dấu xung đột`}
-              description={`Dòng ${markers.map((marker) => marker.line).join(', ')}. Xóa các dòng <<<<<<<, ======= và >>>>>>> (giữ phần bạn muốn) trước khi đánh dấu đã giải quyết.`}
+              description={`Dòng ${markers.map((marker) => marker.line).join(', ')}. Xóa các dòng <<<<<<<, ======= và >>>>>>> (giữ phần bạn muốn) mới đánh dấu được là đã giải quyết. Nếu chưa xong, dùng “Chỉ lưu vào file (chưa đánh dấu)” để giữ bản nháp.`}
             />
           ) : (
             <Typography.Text role="status" type="secondary">
               Không còn dấu xung đột trong kết quả.
             </Typography.Text>
           )}
-          {markers.length > 0 ? (
-            <Checkbox
-              checked={confirmMarkers}
-              onChange={(event) => setConfirmMarkers(event.target.checked)}
-            >
-              Tôi hiểu file vẫn còn dấu xung đột và muốn đánh dấu đã giải quyết như vậy
-            </Checkbox>
-          ) : null}
           <details className="dwp-adv-preview">
             <summary>Xem trước với dấu xung đột được đánh dấu</summary>
             <pre
@@ -442,6 +436,23 @@ function ConflictResolver({
       {actions.failure ? (
         <GitFailureAlert failure={actions.failure} onClose={actions.clear} />
       ) : null}
+      <ConsequenceDialog
+        open={pick !== null}
+        title={`Bỏ bản nháp chưa đánh dấu của ${file.path} và lấy ${pick ?? ''}?`}
+        confirmLabel={`Bỏ bản nháp và lấy ${pick ?? ''}`}
+        busy={actions.busy}
+        consequences={[
+          'Bản nháp sửa tay chưa đánh dấu đã giải quyết sẽ mất.',
+          'Nội dung hiện có của file (kể cả phần đã lưu bằng “Chỉ lưu vào file”) bị thay bằng phiên bản đã chọn.',
+          'File được đánh dấu là đã giải quyết.',
+        ]}
+        onCancel={() => setPick(null)}
+        onConfirm={() => {
+          const side = pick;
+          setPick(null);
+          if (side) void takeSide(side);
+        }}
+      />
     </section>
   );
 }
