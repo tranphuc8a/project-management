@@ -15,3 +15,4 @@ export * from './files';
 export * from './monitoring';
 export * from './notifications';
 export * from './terminals';
+export * from './repos';

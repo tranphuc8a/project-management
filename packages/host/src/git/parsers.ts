@@ -7,6 +7,7 @@ import type {
   GitFileChange,
   GitRemote,
   GitStatus,
+  GitTag,
 } from '@dwp/contracts';
 import { redactRemoteUrl } from './redact';
 
@@ -301,4 +302,24 @@ export function mergeDiffFiles(
       binary: stat ? stat.additions === null : false,
     };
   });
+}
+
+/** Parses `for-each-ref` output produced with the tag format used by `GitCli.tags`. */
+export function parseTags(raw: string): GitTag[] {
+  const tags: GitTag[] = [];
+  for (const line of raw.split('\n')) {
+    if (!line) continue;
+    const [name, objectType, sha, peeled, date, ...subject] = line.split(FIELD);
+    if (!name || !sha) continue;
+    const annotated = objectType === 'tag';
+    tags.push({
+      name,
+      annotated,
+      sha,
+      targetSha: annotated && peeled ? peeled : sha,
+      subject: subject.join(FIELD),
+      taggedAt: date ? date : null,
+    });
+  }
+  return tags;
 }

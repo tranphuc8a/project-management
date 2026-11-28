@@ -22,6 +22,18 @@ const API_CODE_BY_GIT_CODE: Record<GitErrorCode, { status: number; code: ApiErro
   REMOTE_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
   OPERATION_FAILED: { status: 409, code: 'CONFLICT' },
   TIMEOUT: { status: 504, code: 'INTERNAL_ERROR' },
+  // The portal itself is fine; the remote refused the machine's credentials or cannot be reached.
+  AUTH_FAILED: { status: 502, code: 'INTERNAL_ERROR' },
+  REMOTE_UNREACHABLE: { status: 502, code: 'INTERNAL_ERROR' },
+  TARGET_EXISTS: { status: 409, code: 'CONFLICT' },
+  ALREADY_A_REPOSITORY: { status: 409, code: 'CONFLICT' },
+  INVALID_URL: { status: 422, code: 'VALIDATION_FAILED' },
+  BRANCH_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  TAG_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  ALREADY_EXISTS: { status: 409, code: 'CONFLICT' },
+  REMOTE_REQUIRED: { status: 422, code: 'VALIDATION_FAILED' },
+  BRANCH_REQUIRED: { status: 422, code: 'VALIDATION_FAILED' },
+  CANCELLED: { status: 409, code: 'CONFLICT' },
 };
 
 /**
@@ -32,6 +44,7 @@ export function sendGitOperationError(
   reply: FastifyReply,
   request: FastifyRequest,
   error: unknown,
+  options: { legacy?: boolean } = {},
 ): boolean {
   if (sendProjectOperationError(reply, request, error)) return true;
 
@@ -41,7 +54,7 @@ export function sendGitOperationError(
       request,
       409,
       'CONFLICT',
-      'The project folder is not the root of a Git repository.',
+      'The folder is not the root of a Git repository.',
       { errorCode: 'NOT_A_REPOSITORY' },
     );
     return true;
@@ -54,26 +67,32 @@ export function sendGitOperationError(
   }
   if (!(error instanceof GitServiceError)) return false;
 
-  const { status, code } = API_CODE_BY_GIT_CODE[error.code];
+  // `/projects/:id/git/*` predates the remote-failure codes: it keeps reporting them as plain
+  // OPERATION_FAILED (409), the repository API reports AUTH_FAILED / REMOTE_UNREACHABLE (502).
+  const errorCode: GitErrorCode =
+    options.legacy === true && (error.code === 'AUTH_FAILED' || error.code === 'REMOTE_UNREACHABLE')
+      ? 'OPERATION_FAILED'
+      : error.code;
+  const { status, code } = API_CODE_BY_GIT_CODE[errorCode];
   if (error instanceof ConfirmationRequiredError) {
     sendApiError(reply, request, status, code, error.message, {
-      errorCode: error.code,
+      errorCode,
       reason: error.reason,
       description: error.description,
     });
   } else if (error instanceof DirtyWorkingTreeError) {
     sendApiError(reply, request, status, code, error.message, {
-      errorCode: error.code,
+      errorCode,
       files: [...error.files],
     });
   } else if (error instanceof GitOperationFailedError) {
     sendApiError(reply, request, status, code, error.message, {
-      errorCode: error.code,
+      errorCode,
       exitCode: error.exitCode,
       stderr: error.stderr,
     });
   } else {
-    sendApiError(reply, request, status, code, error.message, { errorCode: error.code });
+    sendApiError(reply, request, status, code, error.message, { errorCode });
   }
   return true;
 }

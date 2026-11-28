@@ -122,7 +122,9 @@ describe('operation classification table', () => {
         'deleteBranchForce',
         'discardChanges',
         'forcePush',
+        'pullRebase',
         'rebase',
+        'remoteRemove',
         'resetHard',
       ].sort(),
     );

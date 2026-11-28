@@ -4,5 +4,8 @@ export * from './process/runner';
 export * from './process/terminator';
 export * from './ports/inspector';
 export * from './git/cli';
+export * from './git/failures';
+export * from './git/runner';
+export * from './git/urls';
 export * from './files/file-system-guard';
 export * from './terminal';

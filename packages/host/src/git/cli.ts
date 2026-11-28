@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import type {
   GitBranchList,
@@ -7,6 +6,7 @@ import type {
   GitHistory,
   GitRemote,
   GitStatus,
+  GitTag,
 } from '@dwp/contracts';
 import {
   BRANCH_FORMAT,
@@ -18,23 +18,24 @@ import {
   parseNumstat,
   parseRemoteConfig,
   parseStatusPorcelainV2,
+  parseTags,
 } from './parsers';
+import { DEFAULT_GIT_MAX_OUTPUT_BYTES, DEFAULT_GIT_TIMEOUT_MS, runGitProcess } from './process';
 import { redactUrlCredentials } from './redact';
 
 export * from './parsers';
+export * from './process';
 export * from './redact';
 
-export const DEFAULT_GIT_TIMEOUT_MS = 30_000;
-export const DEFAULT_GIT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_DIFF_MAX_BYTES = 256 * 1024;
-const MAX_STDERR_BYTES = 64 * 1024;
-
-export class GitUnavailableError extends Error {
-  constructor(message = 'The git executable could not be started.') {
-    super(message);
-    this.name = 'GitUnavailableError';
-  }
-}
+const TAG_FORMAT = [
+  '%(refname:short)',
+  '%(objecttype)',
+  '%(objectname)',
+  '%(*objectname)',
+  '%(creatordate:iso-strict)',
+  '%(contents:subject)',
+].join('%1f');
 
 export class GitNotRepositoryError extends Error {
   readonly directory: string;
@@ -55,14 +56,22 @@ export class GitCommandError extends Error {
 
   constructor(
     args: readonly string[],
-    result: { exitCode: number | null; stderr: string; timedOut: boolean; truncated: boolean },
+    result: {
+      exitCode: number | null;
+      stderr: string;
+      timedOut: boolean;
+      truncated: boolean;
+      aborted?: boolean;
+    },
   ) {
     const safeArgs = args.map(redactUrlCredentials);
     const reason = result.timedOut
       ? 'timed out'
-      : result.truncated
-        ? 'produced more output than allowed'
-        : `exited with code ${result.exitCode ?? 'unknown'}`;
+      : result.aborted
+        ? 'was cancelled'
+        : result.truncated
+          ? 'produced more output than allowed'
+          : `exited with code ${result.exitCode ?? 'unknown'}`;
     super(`git ${safeArgs.slice(0, 3).join(' ')} ${reason}: ${result.stderr.trim()}`.trim());
     this.name = 'GitCommandError';
     this.args = safeArgs;
@@ -85,6 +94,10 @@ export interface GitCliOptions {
 export interface GitRunOptions {
   timeoutMs?: number;
   maxOutputBytes?: number;
+  /** Aborting kills the process tree; the result reports `aborted`. */
+  signal?: AbortSignal;
+  /** Stderr text as it arrives, credential-masked (progress output of fetch/clone). */
+  onStderr?: (text: string) => void;
 }
 
 export interface GitRunResult {
@@ -95,87 +108,7 @@ export interface GitRunResult {
   exitCode: number | null;
   truncated: boolean;
   timedOut: boolean;
-}
-
-const INHERITED_ENVIRONMENT = [
-  'PATH',
-  'Path',
-  'PATHEXT',
-  'HOME',
-  'USERPROFILE',
-  'HOMEDRIVE',
-  'HOMEPATH',
-  'APPDATA',
-  'LOCALAPPDATA',
-  'SystemRoot',
-  'SYSTEMROOT',
-  'COMSPEC',
-  'TEMP',
-  'TMP',
-  'TMPDIR',
-  'USER',
-  'LOGNAME',
-  'SSH_AUTH_SOCK',
-  'XDG_CONFIG_HOME',
-  'GIT_CONFIG_GLOBAL',
-  'GIT_CONFIG_SYSTEM',
-  'GIT_CONFIG_NOSYSTEM',
-  'GIT_SSH',
-  'GIT_SSH_COMMAND',
-] as const;
-
-function cleanEnvironment(extra: Readonly<Record<string, string>> | undefined) {
-  const env: Record<string, string> = {};
-  for (const key of INHERITED_ENVIRONMENT) {
-    const value = process.env[key];
-    if (value !== undefined) env[key] = value;
-  }
-  env.GIT_TERMINAL_PROMPT = '0';
-  env.GCM_INTERACTIVE = 'never';
-  env.SSH_ASKPASS_REQUIRE = 'never';
-  env.LC_ALL = 'C';
-  env.LANG = 'C';
-  env.GIT_PAGER = 'cat';
-  env.GIT_EDITOR = 'true';
-  env.GIT_SEQUENCE_EDITOR = 'true';
-  env.GIT_MERGE_AUTOEDIT = 'no';
-  env.GIT_OPTIONAL_LOCKS = '0';
-  // Path arguments are file names, never `:(glob)` / `:(top)` pathspec magic.
-  env.GIT_LITERAL_PATHSPECS = '1';
-  env.GIT_SSH_COMMAND ??= 'ssh -o BatchMode=yes';
-  return { ...env, ...extra };
-}
-
-/** Global options placed before every sub-command. */
-const GLOBAL_ARGUMENTS = [
-  '--no-pager',
-  '-c',
-  'core.quotepath=false',
-  // `ext::` transports run arbitrary commands: never allow them through a remote URL.
-  '-c',
-  'protocol.ext.allow=never',
-  '-c',
-  'core.fsmonitor=false',
-] as const;
-
-/** Trims a possibly cut buffer back to a complete UTF-8 sequence before decoding. */
-function decodeUtf8(buffer: Buffer): string {
-  let end = buffer.length;
-  let back = 0;
-  while (end > 0 && back < 4) {
-    const byte = buffer[end - 1] ?? 0;
-    if ((byte & 0xc0) === 0x80) {
-      end -= 1;
-      back += 1;
-      continue;
-    }
-    if (byte >= 0xc0) {
-      const needed = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : 2;
-      if (back + 1 < needed) end -= 1;
-    }
-    break;
-  }
-  return buffer.subarray(0, end).toString('utf8');
+  aborted: boolean;
 }
 
 /**
@@ -224,87 +157,20 @@ export class GitCli {
   }
 
   /** Runs `git <args>` in the repository root. Never throws for a non-zero exit code. */
-  run(args: readonly string[], options: GitRunOptions = {}): Promise<GitRunResult> {
-    const timeoutMs = options.timeoutMs ?? this.options.timeoutMs ?? DEFAULT_GIT_TIMEOUT_MS;
-    const maxOutputBytes =
-      options.maxOutputBytes ?? this.options.maxOutputBytes ?? DEFAULT_GIT_MAX_OUTPUT_BYTES;
-
-    return new Promise((resolve, reject) => {
-      const child = spawn(this.options.executable ?? 'git', [...GLOBAL_ARGUMENTS, ...args], {
-        cwd: this.root,
-        env: cleanEnvironment(this.options.env),
-        shell: false,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-        detached: process.platform !== 'win32',
-      });
-
-      const stdout: Buffer[] = [];
-      const stderr: Buffer[] = [];
-      let stdoutBytes = 0;
-      let stderrBytes = 0;
-      let truncated = false;
-      let timedOut = false;
-      let settled = false;
-
-      const kill = () => {
-        try {
-          if (process.platform !== 'win32' && child.pid !== undefined) {
-            process.kill(-child.pid, 'SIGKILL');
-          } else {
-            child.kill('SIGKILL');
-          }
-        } catch {
-          // Already gone.
-        }
-      };
-      const timer = setTimeout(() => {
-        timedOut = true;
-        kill();
-      }, timeoutMs);
-
-      child.stdout.on('data', (chunk: Buffer) => {
-        if (truncated) return;
-        const room = maxOutputBytes - stdoutBytes;
-        if (chunk.length > room) {
-          if (room > 0) stdout.push(chunk.subarray(0, room));
-          stdoutBytes = maxOutputBytes;
-          truncated = true;
-          kill();
-          return;
-        }
-        stdout.push(chunk);
-        stdoutBytes += chunk.length;
-      });
-      child.stderr.on('data', (chunk: Buffer) => {
-        const room = MAX_STDERR_BYTES - stderrBytes;
-        if (room <= 0) return;
-        stderr.push(chunk.subarray(0, room));
-        stderrBytes += Math.min(chunk.length, room);
-      });
-      child.once('error', (error: NodeJS.ErrnoException) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(
-          error.code === 'ENOENT'
-            ? new GitUnavailableError()
-            : new GitUnavailableError(`git could not be started: ${error.message}`),
-        );
-      });
-      child.once('close', (exitCode) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve({
-          stdout: decodeUtf8(Buffer.concat(stdout)),
-          stderr: redactUrlCredentials(decodeUtf8(Buffer.concat(stderr))),
-          exitCode: truncated || timedOut ? null : exitCode,
-          truncated,
-          timedOut,
-        });
-      });
+  async run(args: readonly string[], options: GitRunOptions = {}): Promise<GitRunResult> {
+    const raw = await runGitProcess(args, {
+      cwd: this.root,
+      timeoutMs: options.timeoutMs ?? this.options.timeoutMs ?? DEFAULT_GIT_TIMEOUT_MS,
+      maxOutputBytes:
+        options.maxOutputBytes ?? this.options.maxOutputBytes ?? DEFAULT_GIT_MAX_OUTPUT_BYTES,
+      ...(this.options.executable === undefined ? {} : { executable: this.options.executable }),
+      ...(this.options.env === undefined ? {} : { env: this.options.env }),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+      ...(options.onStderr === undefined
+        ? {}
+        : { onStderr: (text: string) => options.onStderr?.(redactUrlCredentials(text)) }),
     });
+    return { ...raw, stderr: redactUrlCredentials(raw.stderr) };
   }
 
   /** Like {@link run} but throws {@link GitCommandError} on failure, timeout or truncation. */
@@ -417,5 +283,32 @@ export class GitCli {
       throw new GitCommandError(['config'], result);
     }
     return parseRemoteConfig(result.stdout);
+  }
+
+  async tags(): Promise<GitTag[]> {
+    const result = await this.runChecked([
+      'for-each-ref',
+      `--format=${TAG_FORMAT}`,
+      '--sort=-creatordate',
+      'refs/tags',
+    ]);
+    return parseTags(result.stdout);
+  }
+
+  /**
+   * Whether `refs/<kind>/<name>` exists on `remote` (`ls-remote --exit-code`). Any other failure
+   * (authentication, network, unknown remote) throws {@link GitCommandError}.
+   */
+  async remoteRefExists(
+    remote: string,
+    name: string,
+    kind: 'heads' | 'tags',
+    timeoutMs: number,
+  ): Promise<boolean> {
+    const args = ['ls-remote', '--exit-code', `--${kind}`, '--', remote, `refs/${kind}/${name}`];
+    const result = await this.run(args, { timeoutMs });
+    if (result.exitCode === 0) return true;
+    if (result.exitCode === 2 && !result.timedOut) return false;
+    throw new GitCommandError(args, result);
   }
 }

@@ -56,6 +56,7 @@ import { registerActionRoutes } from './routes/actions';
 import { registerExecutionRoutes } from './routes/executions';
 import { registerEnvProfileRoutes } from './routes/env-profiles';
 import { registerGitRoutes } from './routes/git';
+import { registerRepoRoutes } from './routes/repos';
 import { registerPortRoutes } from './routes/ports';
 import { registerProcessRoutes } from './routes/processes';
 import { registerWorkflowRoutes } from './routes/workflows';
@@ -232,6 +233,7 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
     // Terminals hold shells and pseudo-terminals (and the sessions' rows stay `running`, so the
     // next backend reports them as lost): stop them before the database goes away.
     await projectsRuntime.terminals.close();
+    await projectsRuntime.repos.close();
     await projectsRuntime.workspaces.close();
     await projectsRuntime.workflows.close();
     // Stop running processes and flush logs before the database they report to goes away.
@@ -249,6 +251,7 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
   registerPortRoutes(server);
   registerEnvProfileRoutes(server);
   registerGitRoutes(server);
+  registerRepoRoutes(server);
   registerWorkspaceRoutes(server);
   registerWorkflowRoutes(server);
   registerAnalyticsRoutes(server);

@@ -1,4 +1,12 @@
-import { GitCommandError, type GitCli, type GitRunResult } from '@dwp/host';
+import {
+  classifyGitFailure,
+  GitCommandError,
+  GitInvalidUrlError,
+  parseGitRemoteUrl,
+  redactRemoteUrl,
+  type GitCli,
+  type GitRunResult,
+} from '@dwp/host';
 import type {
   GitBranchList,
   GitOperationId,
@@ -18,6 +26,11 @@ export interface PlanContext {
   status: GitStatus;
   headOid: string | null;
   networkTimeoutMs: number;
+  /**
+   * Repository-scoped calls never guess: fetch, pull, push and force-push must name the remote
+   * (and the branch for pull and push). Project-scoped calls keep the older fallbacks.
+   */
+  strict: boolean;
 }
 
 export interface OperationPlan {
@@ -37,13 +50,26 @@ const MAX_OUTPUT_CHARS = 4000;
 
 export function failure(error: unknown): never {
   if (error instanceof GitCommandError) {
-    throw new GitOperationFailedError(error.message, {
+    const classified = error.timedOut ? null : classifyGitFailure(error.stderr);
+    throw new GitOperationFailedError(authHint(error.message, classified), {
       stderr: error.stderr,
       exitCode: error.exitCode,
       timedOut: error.timedOut,
+      ...(classified === null ? {} : { code: classified }),
     });
   }
   throw error;
+}
+
+/** Short, actionable text for the two failures people can fix themselves. */
+function authHint(message: string, kind: 'AUTH_FAILED' | 'REMOTE_UNREACHABLE' | null): string {
+  if (kind === 'AUTH_FAILED') {
+    return `Authentication failed. The portal never asks for passwords: configure an ssh key (ssh-agent) or a git credential helper for this remote. ${message}`;
+  }
+  if (kind === 'REMOTE_UNREACHABLE') {
+    return `The remote could not be reached or does not exist. ${message}`;
+  }
+  return message;
 }
 
 async function guarded<T>(work: Promise<T>): Promise<T> {
@@ -195,6 +221,63 @@ async function switchArguments(
   return ['--detach', ref];
 }
 
+function requireRemoteName(ctx: PlanContext, remote: string | undefined, what: string): void {
+  if (ctx.strict && remote === undefined) {
+    throw new GitServiceError('REMOTE_REQUIRED', `${what} needs an explicit remote.`);
+  }
+}
+
+function requireBranchName(ctx: PlanContext, branch: string | undefined, what: string): void {
+  if (ctx.strict && branch === undefined) {
+    throw new GitServiceError('BRANCH_REQUIRED', `${what} needs an explicit branch.`);
+  }
+}
+
+/** Fails with `BRANCH_NOT_FOUND` unless `branch` exists on `remote` (asks the remote itself). */
+async function requireRemoteBranch(ctx: PlanContext, remote: string, branch: string) {
+  const exists = await guarded(
+    ctx.cli.remoteRefExists(remote, branch, 'heads', ctx.networkTimeoutMs),
+  );
+  if (!exists) {
+    throw new GitServiceError('BRANCH_NOT_FOUND', `Branch ${branch} does not exist on ${remote}.`);
+  }
+}
+
+function requireExistingRemote(remotes: readonly GitRemote[], name: string): GitRemote {
+  assertPlainName(name, 'remote name');
+  const remote = remotes.find((entry) => entry.name === name);
+  if (!remote) throw new GitServiceError('REMOTE_NOT_FOUND', `Remote not found: ${name}`);
+  return remote;
+}
+
+async function assertRemoteName(cli: GitCli, name: string): Promise<void> {
+  assertPlainName(name, 'remote name');
+  const result = await cli.run(['check-ref-format', `refs/remotes/${name}/x`]);
+  if (result.exitCode !== 0) invalid(`Invalid remote name: ${JSON.stringify(name)}`);
+}
+
+async function assertTagName(cli: GitCli, name: string): Promise<void> {
+  assertPlainName(name, 'tag name');
+  const result = await cli.run(['check-ref-format', `refs/tags/${name}`]);
+  if (result.exitCode !== 0) invalid(`Invalid tag name: ${JSON.stringify(name)}`);
+}
+
+/** The URL as git should store it, or `INVALID_URL`. */
+function checkRemoteUrl(url: string): string {
+  try {
+    return parseGitRemoteUrl(url).url;
+  } catch (error) {
+    if (error instanceof GitInvalidUrlError)
+      throw new GitServiceError('INVALID_URL', error.message);
+    throw error;
+  }
+}
+
+async function tagExists(cli: GitCli, name: string): Promise<boolean> {
+  const result = await cli.run(['rev-parse', '--verify', '--quiet', `refs/tags/${name}`]);
+  return result.exitCode === 0;
+}
+
 async function runOperation(
   operation: GitOperationId,
   summary: string,
@@ -248,6 +331,24 @@ export async function planOperation(
       return planAmend(ctx, request);
     case 'rebase':
       return planRebase(ctx, request);
+    case 'remoteAdd':
+      return planRemoteAdd(ctx, request);
+    case 'remoteRename':
+      return planRemoteRename(ctx, request);
+    case 'remoteSetUrl':
+      return planRemoteSetUrl(ctx, request);
+    case 'remoteRemove':
+      return planRemoteRemove(ctx, request);
+    case 'renameBranch':
+      return planRenameBranch(ctx, request);
+    case 'setUpstream':
+      return planSetUpstream(ctx, request);
+    case 'tagCreate':
+      return planTagCreate(ctx, request);
+    case 'tagDelete':
+      return planTagDelete(ctx, request);
+    case 'tagPush':
+      return planTagPush(ctx, request);
   }
 }
 
@@ -396,54 +497,104 @@ async function planCheckoutForce(
 }
 
 async function planFetch(ctx: PlanContext, request: Request<'fetch'>): Promise<OperationPlan> {
+  requireRemoteName(ctx, request.remote, 'Fetching');
   const remotes = await guarded(ctx.cli.remotes());
   const remote = pickRemote(remotes, ctx.status, request.remote);
+  const branch = request.branch;
+  if (branch !== undefined) await assertBranchName(ctx.cli, branch);
+  const tags = request.tags ?? false;
+  const what = branch === undefined ? remote : `${remote}/${branch}`;
   return {
     operation: 'fetch',
-    summary: `Fetch from ${remote}.`,
+    summary: `Fetch from ${what}.`,
     affectedFiles: [],
     consequences: ['Only remote-tracking refs change; your branches and files are untouched.'],
-    binding: { remote, prune: request.prune },
-    run: () =>
-      runOperation('fetch', `Fetched from ${remote}.`, () =>
-        ctx.cli.runChecked(['fetch', ...(request.prune ? ['--prune'] : []), remote], {
-          timeoutMs: ctx.networkTimeoutMs,
-        }),
-      ),
+    binding: { remote, branch: branch ?? null, tags, prune: request.prune },
+    run: async () => {
+      if (branch !== undefined) await requireRemoteBranch(ctx, remote, branch);
+      return runOperation('fetch', `Fetched from ${what}.`, () =>
+        ctx.cli.runChecked(
+          [
+            'fetch',
+            ...(request.prune ? ['--prune'] : []),
+            ...(tags ? ['--tags'] : []),
+            remote,
+            ...(branch === undefined
+              ? []
+              : [`+refs/heads/${branch}:refs/remotes/${remote}/${branch}`]),
+          ],
+          { timeoutMs: ctx.networkTimeoutMs },
+        ),
+      );
+    },
   };
 }
 
 async function planPull(ctx: PlanContext, request: Request<'pull'>): Promise<OperationPlan> {
   currentBranch(ctx.status, 'Pulling');
+  requireRemoteName(ctx, request.remote, 'Pulling');
+  requireBranchName(ctx, request.branch, 'Pulling');
   const remotes = await guarded(ctx.cli.remotes());
   const remote = pickRemote(remotes, ctx.status, request.remote);
+  const branch = request.branch;
+  if (branch !== undefined) await assertBranchName(ctx.cli, branch);
+  const mode = request.mode ?? 'ff-only';
+  const target = branch === undefined ? remote : `${remote}/${branch}`;
+  const modeArguments = {
+    'ff-only': ['--ff-only'],
+    merge: ['--no-rebase'],
+    rebase: ['--rebase'],
+  }[mode];
+  const consequences = {
+    'ff-only': ['Fast-forward only: git refuses if it would need a merge or overwrite changes.'],
+    merge: [
+      'May create a merge commit; conflicts leave the merge in progress (see status to resolve it).',
+    ],
+    rebase: [
+      'Local commits that are not on the remote are replayed on top of it and get new ids.',
+      'Conflicts leave the rebase in progress (see status to resolve it).',
+    ],
+  }[mode];
   return {
-    operation: 'pull',
-    summary: `Fast-forward from ${remote}.`,
+    operation: mode === 'rebase' ? 'pullRebase' : 'pull',
+    summary:
+      mode === 'ff-only'
+        ? `Fast-forward from ${target}.`
+        : mode === 'merge'
+          ? `Merge ${target} into the current branch.`
+          : `Rebase the current branch onto ${target}.`,
     affectedFiles: [],
-    consequences: ['Fast-forward only: git refuses if it would need a merge or overwrite changes.'],
-    binding: { remote },
-    run: () =>
-      runOperation('pull', `Pulled from ${remote}.`, () =>
-        ctx.cli.runChecked(['pull', '--ff-only', remote], { timeoutMs: ctx.networkTimeoutMs }),
-      ),
+    consequences,
+    binding: { remote, branch: branch ?? null, mode },
+    run: async () => {
+      if (branch !== undefined) await requireRemoteBranch(ctx, remote, branch);
+      return runOperation(mode === 'rebase' ? 'pullRebase' : 'pull', `Pulled from ${target}.`, () =>
+        ctx.cli.runChecked(['pull', ...modeArguments, remote, ...(branch ? [branch] : [])], {
+          timeoutMs: ctx.networkTimeoutMs,
+        }),
+      );
+    },
   };
 }
 
 async function planPush(ctx: PlanContext, request: Request<'push'>): Promise<OperationPlan> {
+  requireRemoteName(ctx, request.remote, 'Pushing');
+  requireBranchName(ctx, request.branch, 'Pushing');
   const { remote, branch } = await pushTarget(ctx, request.remote, request.branch);
+  const tags = request.tags ?? false;
   return {
     operation: 'push',
-    summary: `Push ${branch} to ${remote}.`,
+    summary: `Push ${branch} to ${remote}${tags ? ' with tags' : ''}.`,
     affectedFiles: [],
     consequences: ['Not forced: the remote rejects the push if it would drop commits.'],
-    binding: { remote, branch },
+    binding: { remote, branch, tags },
     run: () =>
       runOperation('push', `Pushed ${branch} to ${remote}.`, () =>
         ctx.cli.runChecked(
           [
             'push',
             ...(request.setUpstream ? ['--set-upstream'] : []),
+            ...(tags ? ['--tags'] : []),
             remote,
             `refs/heads/${branch}:refs/heads/${branch}`,
           ],
@@ -607,6 +758,8 @@ async function planForcePush(
   ctx: PlanContext,
   request: Request<'forcePush'>,
 ): Promise<OperationPlan> {
+  requireRemoteName(ctx, request.remote, 'Force-pushing');
+  requireBranchName(ctx, request.branch, 'Force-pushing');
   const { remote, branch, remoteOid } = await pushTarget(ctx, request.remote, request.branch);
   const range = remoteOid ? [`refs/heads/${branch}..refs/remotes/${remote}/${branch}`] : [];
   const [lost, count] = await Promise.all([
@@ -734,5 +887,254 @@ async function planRebase(ctx: PlanContext, request: Request<'rebase'>): Promise
         output: output(result),
       };
     },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Remotes, branch renames and tags
+// ---------------------------------------------------------------------------------------------
+
+async function planRemoteAdd(
+  ctx: PlanContext,
+  request: Request<'remoteAdd'>,
+): Promise<OperationPlan> {
+  await assertRemoteName(ctx.cli, request.name);
+  const url = checkRemoteUrl(request.url);
+  const pushUrl = request.pushUrl === undefined ? undefined : checkRemoteUrl(request.pushUrl);
+  const remotes = await guarded(ctx.cli.remotes());
+  if (remotes.some((remote) => remote.name === request.name)) {
+    throw new GitServiceError('ALREADY_EXISTS', `Remote already exists: ${request.name}`);
+  }
+  return {
+    operation: 'remoteAdd',
+    summary: `Add remote ${request.name} (${redactRemoteUrl(url)}).`,
+    affectedFiles: [],
+    consequences: ['Nothing is downloaded; run fetch to see its branches.'],
+    binding: { name: request.name, url, pushUrl: pushUrl ?? null },
+    run: () =>
+      runOperation('remoteAdd', `Added remote ${request.name}.`, async () => {
+        const added = await ctx.cli.runChecked(['remote', 'add', request.name, url]);
+        if (pushUrl === undefined) return added;
+        return ctx.cli.runChecked(['remote', 'set-url', '--push', request.name, pushUrl]);
+      }),
+  };
+}
+
+async function planRemoteRename(
+  ctx: PlanContext,
+  request: Request<'remoteRename'>,
+): Promise<OperationPlan> {
+  const remotes = await guarded(ctx.cli.remotes());
+  requireExistingRemote(remotes, request.name);
+  await assertRemoteName(ctx.cli, request.newName);
+  if (remotes.some((remote) => remote.name === request.newName)) {
+    throw new GitServiceError('ALREADY_EXISTS', `Remote already exists: ${request.newName}`);
+  }
+  return {
+    operation: 'remoteRename',
+    summary: `Rename remote ${request.name} to ${request.newName}.`,
+    affectedFiles: [],
+    consequences: ['Remote-tracking branches and upstream settings are renamed with it.'],
+    binding: { name: request.name, newName: request.newName },
+    run: () =>
+      runOperation('remoteRename', `Renamed remote ${request.name} to ${request.newName}.`, () =>
+        ctx.cli.runChecked(['remote', 'rename', request.name, request.newName]),
+      ),
+  };
+}
+
+async function planRemoteSetUrl(
+  ctx: PlanContext,
+  request: Request<'remoteSetUrl'>,
+): Promise<OperationPlan> {
+  const remotes = await guarded(ctx.cli.remotes());
+  requireExistingRemote(remotes, request.name);
+  const url = checkRemoteUrl(request.url);
+  const push = request.push ?? false;
+  return {
+    operation: 'remoteSetUrl',
+    summary: `Set the ${push ? 'push' : 'fetch'} URL of ${request.name} to ${redactRemoteUrl(url)}.`,
+    affectedFiles: [],
+    consequences: [],
+    binding: { name: request.name, url, push },
+    run: () =>
+      runOperation('remoteSetUrl', `Updated the URL of ${request.name}.`, () =>
+        ctx.cli.runChecked(['remote', 'set-url', ...(push ? ['--push'] : []), request.name, url]),
+      ),
+  };
+}
+
+async function planRemoteRemove(
+  ctx: PlanContext,
+  request: Request<'remoteRemove'>,
+): Promise<OperationPlan> {
+  const remotes = await guarded(ctx.cli.remotes());
+  const remote = requireExistingRemote(remotes, request.name);
+  const branches = await guarded(ctx.cli.branches());
+  const tracking = branches.branches
+    .filter((entry) => entry.kind === 'remote' && entry.name.startsWith(`${request.name}/`))
+    .map((entry) => entry.name);
+  return {
+    operation: 'remoteRemove',
+    summary: `Remove remote ${request.name}.`,
+    affectedFiles: [],
+    consequences: [
+      `The URL ${redactRemoteUrl(remote.fetchUrl ?? '(none)')} is forgotten.`,
+      `${plural(tracking.length, 'remote-tracking branch')} will be deleted locally; the remote itself is untouched.`,
+      ...tracking.slice(0, MAX_LISTED).map((name) => `  ${name}`),
+    ],
+    binding: { name: request.name, tracking },
+    run: () =>
+      runOperation('remoteRemove', `Removed remote ${request.name}.`, () =>
+        ctx.cli.runChecked(['remote', 'remove', request.name]),
+      ),
+  };
+}
+
+async function planRenameBranch(
+  ctx: PlanContext,
+  request: Request<'renameBranch'>,
+): Promise<OperationPlan> {
+  await assertBranchName(ctx.cli, request.branch);
+  await assertBranchName(ctx.cli, request.newName);
+  const branches = await guarded(ctx.cli.branches());
+  requireLocalBranch(branches, request.branch);
+  if (branches.branches.some((entry) => entry.kind === 'local' && entry.name === request.newName)) {
+    throw new GitServiceError('ALREADY_EXISTS', `Branch already exists: ${request.newName}`);
+  }
+  return {
+    operation: 'renameBranch',
+    summary: `Rename branch ${request.branch} to ${request.newName}.`,
+    affectedFiles: [],
+    consequences: ['The remote branch is not renamed; push the new name to publish it.'],
+    binding: { branch: request.branch, newName: request.newName },
+    run: () =>
+      runOperation('renameBranch', `Renamed branch ${request.branch} to ${request.newName}.`, () =>
+        ctx.cli.runChecked(['branch', '-m', request.branch, request.newName]),
+      ),
+  };
+}
+
+async function planSetUpstream(
+  ctx: PlanContext,
+  request: Request<'setUpstream'>,
+): Promise<OperationPlan> {
+  await assertBranchName(ctx.cli, request.branch);
+  if ((request.remote === undefined) !== (request.remoteBranch === undefined)) {
+    invalid('Give both remote and remoteBranch, or neither to unset the upstream.');
+  }
+  const branches = await guarded(ctx.cli.branches());
+  const local = requireLocalBranch(branches, request.branch);
+  if (request.remote === undefined || request.remoteBranch === undefined) {
+    if (!local.upstream) invalid(`Branch ${request.branch} has no upstream.`);
+    return {
+      operation: 'setUpstream',
+      summary: `Unset the upstream of ${request.branch}.`,
+      affectedFiles: [],
+      consequences: [],
+      binding: { branch: request.branch, upstream: null },
+      run: () =>
+        runOperation('setUpstream', `Unset the upstream of ${request.branch}.`, () =>
+          ctx.cli.runChecked(['branch', '--unset-upstream', request.branch]),
+        ),
+    };
+  }
+  const { remote, remoteBranch } = { remote: request.remote, remoteBranch: request.remoteBranch };
+  const remotes = await guarded(ctx.cli.remotes());
+  requireExistingRemote(remotes, remote);
+  assertPlainName(remoteBranch, 'branch name');
+  const tracking = `${remote}/${remoteBranch}`;
+  if (!branches.branches.some((entry) => entry.kind === 'remote' && entry.name === tracking)) {
+    throw new GitServiceError(
+      'BRANCH_NOT_FOUND',
+      `No remote-tracking branch ${tracking}: fetch ${remote} first.`,
+    );
+  }
+  return {
+    operation: 'setUpstream',
+    summary: `Track ${tracking} from ${request.branch}.`,
+    affectedFiles: [],
+    consequences: [],
+    binding: { branch: request.branch, upstream: tracking },
+    run: () =>
+      runOperation('setUpstream', `${request.branch} now tracks ${tracking}.`, () =>
+        ctx.cli.runChecked(['branch', `--set-upstream-to=${tracking}`, request.branch]),
+      ),
+  };
+}
+
+async function planTagCreate(
+  ctx: PlanContext,
+  request: Request<'tagCreate'>,
+): Promise<OperationPlan> {
+  await assertTagName(ctx.cli, request.name);
+  if (request.ref !== undefined) await resolveCommit(ctx.cli, request.ref);
+  else if (!ctx.headOid) invalid('A tag cannot be created before the first commit.');
+  if (await tagExists(ctx.cli, request.name)) {
+    throw new GitServiceError('ALREADY_EXISTS', `Tag already exists: ${request.name}`);
+  }
+  const annotated = request.message !== undefined;
+  if (annotated && request.message?.trim().length === 0) {
+    invalid('The tag message must not be blank (omit it for a lightweight tag).');
+  }
+  const target = request.ref === undefined ? [] : [request.ref];
+  return {
+    operation: 'tagCreate',
+    summary: `Create ${annotated ? 'annotated' : 'lightweight'} tag ${request.name}.`,
+    affectedFiles: [],
+    consequences: ['The tag is local until pushed.'],
+    binding: { name: request.name, ref: request.ref ?? null, annotated },
+    run: () =>
+      runOperation('tagCreate', `Created tag ${request.name}.`, () =>
+        ctx.cli.runChecked(
+          annotated
+            ? ['tag', '-a', '-m', (request.message ?? '').trim(), request.name, ...target]
+            : ['tag', request.name, ...target],
+        ),
+      ),
+  };
+}
+
+async function planTagDelete(
+  ctx: PlanContext,
+  request: Request<'tagDelete'>,
+): Promise<OperationPlan> {
+  assertPlainName(request.name, 'tag name');
+  if (!(await tagExists(ctx.cli, request.name))) {
+    throw new GitServiceError('TAG_NOT_FOUND', `Tag not found: ${request.name}`);
+  }
+  return {
+    operation: 'tagDelete',
+    summary: `Delete local tag ${request.name}.`,
+    affectedFiles: [],
+    consequences: ['Only the local tag is deleted; a tag already pushed stays on the remote.'],
+    binding: { name: request.name },
+    run: () =>
+      runOperation('tagDelete', `Deleted tag ${request.name}.`, () =>
+        ctx.cli.runChecked(['tag', '-d', request.name]),
+      ),
+  };
+}
+
+async function planTagPush(ctx: PlanContext, request: Request<'tagPush'>): Promise<OperationPlan> {
+  assertPlainName(request.name, 'tag name');
+  const remotes = await guarded(ctx.cli.remotes());
+  requireExistingRemote(remotes, request.remote);
+  if (!(await tagExists(ctx.cli, request.name))) {
+    throw new GitServiceError('TAG_NOT_FOUND', `Tag not found: ${request.name}`);
+  }
+  return {
+    operation: 'tagPush',
+    summary: `Push tag ${request.name} to ${request.remote}.`,
+    affectedFiles: [],
+    consequences: ['Not forced: the remote rejects the push if it already has a different tag.'],
+    binding: { remote: request.remote, name: request.name },
+    run: () =>
+      runOperation('tagPush', `Pushed tag ${request.name} to ${request.remote}.`, () =>
+        ctx.cli.runChecked(
+          ['push', request.remote, `refs/tags/${request.name}:refs/tags/${request.name}`],
+          { timeoutMs: ctx.networkTimeoutMs },
+        ),
+      ),
   };
 }

@@ -67,9 +67,15 @@ export class GitOperationFailedError extends GitServiceError {
 
   constructor(
     message: string,
-    details: { stderr: string; exitCode: number | null; timedOut?: boolean },
+    details: {
+      stderr: string;
+      exitCode: number | null;
+      timedOut?: boolean;
+      /** A more precise code (for example `AUTH_FAILED`) than the generic `OPERATION_FAILED`. */
+      code?: GitErrorCode;
+    },
   ) {
-    super(details.timedOut ? 'TIMEOUT' : 'OPERATION_FAILED', message);
+    super(details.timedOut ? 'TIMEOUT' : (details.code ?? 'OPERATION_FAILED'), message);
     this.name = 'GitOperationFailedError';
     this.stderr = details.stderr;
     this.exitCode = details.exitCode;

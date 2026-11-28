@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ExecutionScheduler, type ProjectDetection } from '@dwp/core';
+import type { CloneJobDto } from '@dwp/contracts';
 import {
   createPlatformTerminals,
   createPortInspector,
@@ -27,6 +28,7 @@ import {
   PortBindingsRepository,
   ProfilesRepository,
   ProjectsRepository,
+  ReposRepository,
   SecretBox,
   TerminalsRepository,
   WorkspacesRepository,
@@ -49,6 +51,7 @@ import { ExecutionService, type ExecutionEvent } from '../executions/service';
 import { ExternalEditorLauncher, type EditorCatalog } from '../files/editor';
 import { FilesService } from '../files/service';
 import { GitService, type GitServiceOptions } from '../git/service';
+import { ReposService } from '../repos/service';
 import { PortsService } from '../ports/service';
 import { MonitoringService, type MonitoringServiceDeps } from '../monitoring/service';
 import { NotificationsService, type NotificationEvent } from '../notifications/service';
@@ -263,6 +266,9 @@ export interface ProjectsRuntime {
   environmentsRepository: EnvironmentsRepository;
   environments: EnvironmentsService;
   git: GitService;
+  /** Registered Git repositories (independent of projects), `git init` and clone. */
+  repos: ReposService;
+  reposRepository: ReposRepository;
   workspacesRepository: WorkspacesRepository;
   workspaces: WorkspacesService;
   workflowsRepository: WorkflowsRepository;
@@ -313,7 +319,11 @@ export interface ProjectsRuntimeOptions {
    */
   secretKeyPath?: string;
   /** Overrides for the Git service (tests isolate git configuration or shorten timeouts). */
-  git?: Omit<GitServiceOptions, 'projects'>;
+  git?: Omit<GitServiceOptions, 'projects' | 'repos'>;
+  /** Receives every progress/state change of a repository clone job. */
+  publishClone?: (job: CloneJobDto) => void;
+  /** Upper bound for one clone (default 15 minutes); tests shorten it. */
+  cloneTimeoutMs?: number;
   publish?: (event: ExecutionEvent) => void;
   /** Receives every change of a workspace start/stop run. */
   publishWorkspace?: (event: WorkspaceEvent) => void;
@@ -410,6 +420,7 @@ export function createProjectsRuntime(
 ): ProjectsRuntime {
   const database = openDatabase(databasePath);
   const repository = new ProjectsRepository(database);
+  const reposRepository = new ReposRepository(database);
   const executionRepository = new ExecutionsRepository(database);
   const portBindings = new PortBindingsRepository(database);
   const secretBox =
@@ -572,7 +583,17 @@ export function createProjectsRuntime(
     portBindings,
     environmentsRepository,
     environments,
-    git: new GitService({ projects: repository, ...(options.git ?? {}) }),
+    git: new GitService({ projects: repository, repos: reposRepository, ...(options.git ?? {}) }),
+    repos: new ReposService({
+      repos: reposRepository,
+      projects: repository,
+      projectService: service,
+      ...(options.git?.git === undefined ? {} : { git: options.git.git }),
+      deniedPaths: [...(dataDirectory === undefined ? [] : [dataDirectory]), options.logDirectory],
+      ...(options.cloneTimeoutMs === undefined ? {} : { cloneTimeoutMs: options.cloneTimeoutMs }),
+      ...(options.publishClone === undefined ? {} : { publish: options.publishClone }),
+    }),
+    reposRepository,
     workflowsRepository,
     workflows,
     files,

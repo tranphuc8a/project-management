@@ -12,10 +12,13 @@ import {
   type GitOperationRequest,
   type GitOperationResult,
   type GitRemote,
+  type GitPullMode,
   type GitStatus,
+  type GitTag,
 } from '@dwp/contracts';
-import type { ProjectRecord } from '@dwp/storage';
+import { RepoNotFoundError, type ProjectRecord } from '@dwp/storage';
 import { ProjectNotFoundError } from '../projects/service';
+import type { GitTarget } from './target';
 import { ConfirmationTokenStore } from './confirmation';
 import {
   ConfirmationRequiredError,
@@ -30,9 +33,12 @@ export * from './confirmation';
 export * from './errors';
 export * from './operations';
 export * from './paths';
+export * from './target';
 
 export interface GitServiceOptions {
   projects: { getProject(id: string): ProjectRecord | null };
+  /** Registered repositories (`{ repoId }` targets); absent in embedders that only use projects. */
+  repos?: { getRepo(id: string): { path: string } | null };
   /** Passed to every {@link GitCli}; tests use it to isolate git configuration. */
   git?: GitCliOptions;
   now?: () => number;
@@ -63,6 +69,14 @@ async function digestEntry(root: string, path: string): Promise<string> {
   }
 }
 
+interface ResolvedTarget {
+  path: string;
+  /** Lock and confirmation-token scope: the folder, shared by a project and a repository. */
+  key: string;
+  /** Repository targets never guess a remote or branch. */
+  strict: boolean;
+}
+
 export class GitService {
   private readonly options: GitServiceOptions;
   private readonly tokens: ConfirmationTokenStore;
@@ -82,19 +96,19 @@ export class GitService {
   // Reads
   // -------------------------------------------------------------------------------------------
 
-  async status(projectId: string): Promise<GitStatus> {
-    return this.read(projectId, (cli) => cli.status());
+  async status(target: GitTarget): Promise<GitStatus> {
+    return this.read(target, (cli) => cli.status());
   }
 
   async history(
-    projectId: string,
+    target: GitTarget,
     query: { limit?: number; offset?: number } = {},
   ): Promise<GitHistory> {
-    return this.read(projectId, (cli) => cli.log(query));
+    return this.read(target, (cli) => cli.log(query));
   }
 
-  async diff(projectId: string, query: { path?: string; staged?: boolean } = {}): Promise<GitDiff> {
-    return this.read(projectId, async (cli) => {
+  async diff(target: GitTarget, query: { path?: string; staged?: boolean } = {}): Promise<GitDiff> {
+    return this.read(target, async (cli) => {
       const [spec] = query.path === undefined ? [] : await resolveRepoPaths(cli.root, [query.path]);
       return cli.diff({
         ...(spec === undefined || spec === '.' ? {} : { path: spec }),
@@ -104,48 +118,48 @@ export class GitService {
     });
   }
 
-  async branches(projectId: string): Promise<GitBranchList> {
-    return this.read(projectId, (cli) => cli.branches());
+  async branches(target: GitTarget): Promise<GitBranchList> {
+    return this.read(target, (cli) => cli.branches());
   }
 
-  async remotes(projectId: string): Promise<GitRemote[]> {
-    return this.read(projectId, (cli) => cli.remotes());
+  async remotes(target: GitTarget): Promise<GitRemote[]> {
+    return this.read(target, (cli) => cli.remotes());
   }
 
   // -------------------------------------------------------------------------------------------
   // Safe operations
   // -------------------------------------------------------------------------------------------
 
-  stage(projectId: string, paths: readonly string[]): Promise<GitOperationResult> {
-    return this.perform(projectId, { operation: 'stage', paths: [...paths] });
+  stage(target: GitTarget, paths: readonly string[]): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'stage', paths: [...paths] });
   }
 
-  unstage(projectId: string, paths: readonly string[]): Promise<GitOperationResult> {
-    return this.perform(projectId, { operation: 'unstage', paths: [...paths] });
+  unstage(target: GitTarget, paths: readonly string[]): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'unstage', paths: [...paths] });
   }
 
   /** `amend: true` rewrites history and therefore needs `confirmation`. */
   commit(
-    projectId: string,
+    target: GitTarget,
     input: { message?: string; amend?: boolean; confirmation?: GitConfirmation },
   ): Promise<GitOperationResult> {
     return input.amend
       ? this.perform(
-          projectId,
+          target,
           {
             operation: 'amend',
             ...(input.message === undefined ? {} : { message: input.message }),
           },
           input.confirmation,
         )
-      : this.perform(projectId, { operation: 'commit', message: input.message ?? '' });
+      : this.perform(target, { operation: 'commit', message: input.message ?? '' });
   }
 
   createBranch(
-    projectId: string,
+    target: GitTarget,
     input: { name: string; from?: string; checkout?: boolean },
   ): Promise<GitOperationResult> {
-    return this.perform(projectId, {
+    return this.perform(target, {
       operation: 'createBranch',
       name: input.name,
       ...(input.from === undefined ? {} : { from: input.from }),
@@ -158,56 +172,161 @@ export class GitService {
    * changes; `force: true` discards them and needs `confirmation`.
    */
   checkout(
-    projectId: string,
+    target: GitTarget,
     input: { ref: string; force?: boolean; confirmation?: GitConfirmation },
   ): Promise<GitOperationResult> {
     return input.force
-      ? this.perform(projectId, { operation: 'checkoutForce', ref: input.ref }, input.confirmation)
-      : this.perform(projectId, { operation: 'checkout', ref: input.ref });
+      ? this.perform(target, { operation: 'checkoutForce', ref: input.ref }, input.confirmation)
+      : this.perform(target, { operation: 'checkout', ref: input.ref });
   }
 
   fetch(
-    projectId: string,
-    input: { remote?: string; prune?: boolean } = {},
+    target: GitTarget,
+    input: { remote?: string; branch?: string; tags?: boolean; prune?: boolean } = {},
   ): Promise<GitOperationResult> {
-    return this.perform(projectId, {
+    return this.perform(target, {
       operation: 'fetch',
       ...(input.remote === undefined ? {} : { remote: input.remote }),
+      ...(input.branch === undefined ? {} : { branch: input.branch }),
+      ...(input.tags === undefined ? {} : { tags: input.tags }),
       prune: input.prune ?? false,
     });
   }
 
-  pull(projectId: string, input: { remote?: string } = {}): Promise<GitOperationResult> {
-    return this.perform(projectId, {
-      operation: 'pull',
-      ...(input.remote === undefined ? {} : { remote: input.remote }),
-    });
+  /**
+   * Fast-forward by default. `mode: 'rebase'` rewrites local commits and needs `confirmation`.
+   * Repository targets must name `remote` and `branch`.
+   */
+  pull(
+    target: GitTarget,
+    input: {
+      remote?: string;
+      branch?: string;
+      mode?: GitPullMode;
+      confirmation?: GitConfirmation;
+    } = {},
+  ): Promise<GitOperationResult> {
+    return this.perform(
+      target,
+      {
+        operation: 'pull',
+        ...(input.remote === undefined ? {} : { remote: input.remote }),
+        ...(input.branch === undefined ? {} : { branch: input.branch }),
+        ...(input.mode === undefined ? {} : { mode: input.mode }),
+      },
+      input.confirmation,
+    );
   }
 
   push(
-    projectId: string,
-    input: { remote?: string; branch?: string; setUpstream?: boolean } = {},
+    target: GitTarget,
+    input: { remote?: string; branch?: string; setUpstream?: boolean; tags?: boolean } = {},
   ): Promise<GitOperationResult> {
-    return this.perform(projectId, {
+    return this.perform(target, {
       operation: 'push',
       ...(input.remote === undefined ? {} : { remote: input.remote }),
       ...(input.branch === undefined ? {} : { branch: input.branch }),
       setUpstream: input.setUpstream ?? false,
+      ...(input.tags === undefined ? {} : { tags: input.tags }),
     });
+  }
+
+  // --- remotes, branch renames, tags ---------------------------------------------------------
+
+  async tags(target: GitTarget): Promise<GitTag[]> {
+    return this.read(target, (cli) => cli.tags());
+  }
+
+  addRemote(
+    target: GitTarget,
+    input: { name: string; url: string; pushUrl?: string },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, {
+      operation: 'remoteAdd',
+      name: input.name,
+      url: input.url,
+      ...(input.pushUrl === undefined ? {} : { pushUrl: input.pushUrl }),
+    });
+  }
+
+  renameRemote(target: GitTarget, input: { name: string; newName: string }) {
+    return this.perform(target, { operation: 'remoteRename', ...input });
+  }
+
+  setRemoteUrl(
+    target: GitTarget,
+    input: { name: string; url: string; push?: boolean },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, {
+      operation: 'remoteSetUrl',
+      name: input.name,
+      url: input.url,
+      ...(input.push === undefined ? {} : { push: input.push }),
+    });
+  }
+
+  /** Needs `confirmation`: the remote-tracking branches of it are deleted locally. */
+  removeRemote(
+    target: GitTarget,
+    input: { name: string; confirmation?: GitConfirmation },
+  ): Promise<GitOperationResult> {
+    return this.perform(
+      target,
+      { operation: 'remoteRemove', name: input.name },
+      input.confirmation,
+    );
+  }
+
+  renameBranch(target: GitTarget, input: { branch: string; newName: string }) {
+    return this.perform(target, { operation: 'renameBranch', ...input });
+  }
+
+  /** Omit `remote` and `remoteBranch` to unset the upstream. */
+  setUpstream(
+    target: GitTarget,
+    input: { branch: string; remote?: string; remoteBranch?: string },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, {
+      operation: 'setUpstream',
+      branch: input.branch,
+      ...(input.remote === undefined ? {} : { remote: input.remote }),
+      ...(input.remoteBranch === undefined ? {} : { remoteBranch: input.remoteBranch }),
+    });
+  }
+
+  /** A `message` makes the tag annotated. */
+  createTag(
+    target: GitTarget,
+    input: { name: string; ref?: string; message?: string },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, {
+      operation: 'tagCreate',
+      name: input.name,
+      ...(input.ref === undefined ? {} : { ref: input.ref }),
+      ...(input.message === undefined ? {} : { message: input.message }),
+    });
+  }
+
+  deleteTag(target: GitTarget, input: { name: string }): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'tagDelete', name: input.name });
+  }
+
+  pushTag(target: GitTarget, input: { remote: string; name: string }): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'tagPush', ...input });
   }
 
   /** `force: true` deletes unmerged commits too and needs `confirmation`. */
   deleteBranch(
-    projectId: string,
+    target: GitTarget,
     input: { branch: string; force?: boolean; confirmation?: GitConfirmation },
   ): Promise<GitOperationResult> {
     return input.force
       ? this.perform(
-          projectId,
+          target,
           { operation: 'deleteBranchForce', branch: input.branch },
           input.confirmation,
         )
-      : this.perform(projectId, { operation: 'deleteBranch', branch: input.branch });
+      : this.perform(target, { operation: 'deleteBranch', branch: input.branch });
   }
 
   // -------------------------------------------------------------------------------------------
@@ -215,40 +334,40 @@ export class GitService {
   // -------------------------------------------------------------------------------------------
 
   discardChanges(
-    projectId: string,
+    target: GitTarget,
     input: { paths: readonly string[]; confirmation?: GitConfirmation },
   ): Promise<GitOperationResult> {
     return this.perform(
-      projectId,
+      target,
       { operation: 'discardChanges', paths: [...input.paths] },
       input.confirmation,
     );
   }
 
   resetHard(
-    projectId: string,
+    target: GitTarget,
     input: { ref: string; confirmation?: GitConfirmation },
   ): Promise<GitOperationResult> {
-    return this.perform(projectId, { operation: 'resetHard', ref: input.ref }, input.confirmation);
+    return this.perform(target, { operation: 'resetHard', ref: input.ref }, input.confirmation);
   }
 
   cleanUntracked(
-    projectId: string,
+    target: GitTarget,
     input: { paths?: readonly string[]; confirmation?: GitConfirmation } = {},
   ): Promise<GitOperationResult> {
     return this.perform(
-      projectId,
+      target,
       { operation: 'cleanUntracked', ...(input.paths ? { paths: [...input.paths] } : {}) },
       input.confirmation,
     );
   }
 
   forcePush(
-    projectId: string,
+    target: GitTarget,
     input: { remote?: string; branch?: string; confirmation?: GitConfirmation } = {},
   ): Promise<GitOperationResult> {
     return this.perform(
-      projectId,
+      target,
       {
         operation: 'forcePush',
         ...(input.remote === undefined ? {} : { remote: input.remote }),
@@ -259,10 +378,10 @@ export class GitService {
   }
 
   rebase(
-    projectId: string,
+    target: GitTarget,
     input: { onto: string; confirmation?: GitConfirmation },
   ): Promise<GitOperationResult> {
-    return this.perform(projectId, { operation: 'rebase', onto: input.onto }, input.confirmation);
+    return this.perform(target, { operation: 'rebase', onto: input.onto }, input.confirmation);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -275,7 +394,7 @@ export class GitService {
    * right now; it expires quickly and stops working once anything relevant changes.
    */
   async describeOperation(
-    projectId: string,
+    target: GitTarget,
     request: GitOperationRequest,
   ): Promise<GitOperationDescription> {
     const parsed = GitOperationRequestSchema.safeParse(request);
@@ -285,9 +404,9 @@ export class GitService {
         parsed.error.issues[0]?.message ?? 'Invalid request.',
       );
     }
-    return this.withContext(projectId, async (ctx) => {
+    return this.withContext(target, async (ctx, key) => {
       const plan = await planOperation(ctx, parsed.data);
-      return this.describe(projectId, plan, await this.fingerprint(ctx));
+      return this.describe(key, plan, await this.fingerprint(ctx));
     });
   }
 
@@ -296,7 +415,7 @@ export class GitService {
    * (see {@link describeOperation}); otherwise `ConfirmationRequiredError` carries a fresh token.
    */
   async executeOperation(
-    projectId: string,
+    target: GitTarget,
     request: GitOperationRequest,
     confirmation?: GitConfirmation,
   ): Promise<GitOperationResult> {
@@ -307,25 +426,35 @@ export class GitService {
         parsed.error.issues[0]?.message ?? 'Invalid request.',
       );
     }
-    return this.perform(projectId, parsed.data, confirmation);
+    return this.perform(target, parsed.data, confirmation);
   }
 
   // -------------------------------------------------------------------------------------------
   // Internals
   // -------------------------------------------------------------------------------------------
 
-  private requireProject(projectId: string): ProjectRecord {
-    const project = this.options.projects.getProject(projectId);
-    if (!project) throw new ProjectNotFoundError(projectId);
-    return project;
+  /**
+   * Finds the folder a target stands for. Locks and confirmation tokens are keyed by that folder,
+   * so a project and a repository registered for the same directory share both.
+   */
+  private resolve(target: GitTarget): ResolvedTarget {
+    if (typeof target === 'string' || 'projectId' in target) {
+      const projectId = typeof target === 'string' ? target : target.projectId;
+      const project = this.options.projects.getProject(projectId);
+      if (!project) throw new ProjectNotFoundError(projectId);
+      return { path: project.path, key: project.path, strict: false };
+    }
+    const repo = this.options.repos?.getRepo(target.repoId) ?? null;
+    if (!repo) throw new RepoNotFoundError(target.repoId);
+    return { path: repo.path, key: repo.path, strict: true };
   }
 
-  private open(projectId: string): Promise<GitCli> {
-    return GitCli.open(this.requireProject(projectId).path, this.options.git);
+  private open(resolved: ResolvedTarget): Promise<GitCli> {
+    return GitCli.open(resolved.path, this.options.git);
   }
 
-  private async read<T>(projectId: string, work: (cli: GitCli) => Promise<T>): Promise<T> {
-    const cli = await this.open(projectId);
+  private async read<T>(target: GitTarget, work: (cli: GitCli) => Promise<T>): Promise<T> {
+    const cli = await this.open(this.resolve(target));
     try {
       return await work(cli);
     } catch (error) {
@@ -333,21 +462,25 @@ export class GitService {
     }
   }
 
-  /** Serialises mutating work per project so validation and execution see the same state. */
-  private async exclusive<T>(projectId: string, work: () => Promise<T>): Promise<T> {
-    const previous = this.locks.get(projectId) ?? Promise.resolve();
+  /** Serialises mutating work per folder so validation and execution see the same state. */
+  private async exclusive<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.locks.get(key) ?? Promise.resolve();
     const next = previous.catch(() => undefined).then(work);
-    this.locks.set(projectId, next);
+    this.locks.set(key, next);
     try {
       return await next;
     } finally {
-      if (this.locks.get(projectId) === next) this.locks.delete(projectId);
+      if (this.locks.get(key) === next) this.locks.delete(key);
     }
   }
 
-  private withContext<T>(projectId: string, work: (ctx: PlanContext) => Promise<T>): Promise<T> {
-    return this.exclusive(projectId, async () => {
-      const cli = await this.open(projectId);
+  private async withContext<T>(
+    target: GitTarget,
+    work: (ctx: PlanContext, key: string) => Promise<T>,
+  ): Promise<T> {
+    const resolved = this.resolve(target);
+    return this.exclusive(resolved.key, async () => {
+      const cli = await this.open(resolved);
       try {
         const statusRaw = await cli.statusRaw();
         const ctx: PlanContext = {
@@ -356,8 +489,9 @@ export class GitService {
           status: parseStatusPorcelainV2(statusRaw),
           headOid: await cli.headOid(),
           networkTimeoutMs: this.options.networkTimeoutMs ?? DEFAULT_NETWORK_TIMEOUT_MS,
+          strict: resolved.strict,
         };
-        return await work(ctx);
+        return await work(ctx, resolved.key);
       } catch (error) {
         return failure(error);
       }
@@ -385,15 +519,11 @@ export class GitService {
     return hash.digest('hex');
   }
 
-  private describe(
-    projectId: string,
-    plan: OperationPlan,
-    fingerprint: string,
-  ): GitOperationDescription {
+  private describe(key: string, plan: OperationPlan, fingerprint: string): GitOperationDescription {
     const destructive = isDestructiveOperation(plan.operation);
     const issued = destructive
       ? this.tokens.issue({
-          projectId,
+          projectId: key,
           operation: plan.operation,
           binding: plan.binding,
           fingerprint,
@@ -411,11 +541,11 @@ export class GitService {
   }
 
   private perform(
-    projectId: string,
+    target: GitTarget,
     request: GitOperationRequest,
     confirmation?: GitConfirmation,
   ): Promise<GitOperationResult> {
-    return this.withContext(projectId, async (ctx) => {
+    return this.withContext(target, async (ctx, key) => {
       const plan = await planOperation(ctx, request);
       if (!isDestructiveOperation(plan.operation)) return plan.run();
 
@@ -423,7 +553,7 @@ export class GitService {
       let reason: ConfirmationFailureReason = 'missing';
       if (confirmation?.token) {
         const verdict = this.tokens.consume(confirmation.token, {
-          projectId,
+          projectId: key,
           operation: plan.operation,
           binding: plan.binding,
           fingerprint,
@@ -432,7 +562,7 @@ export class GitService {
         reason = verdict;
       }
       // Nothing has been changed: hand back the consequences together with a fresh token.
-      throw new ConfirmationRequiredError(reason, this.describe(projectId, plan, fingerprint));
+      throw new ConfirmationRequiredError(reason, this.describe(key, plan, fingerprint));
     });
   }
 }

@@ -7,6 +7,7 @@ export * from './repositories/executions';
 export * from './repositories/managed-processes';
 export * from './repositories/port-bindings';
 export * from './repositories/projects';
+export * from './repositories/repos';
 export * from './repositories/workspaces';
 export * from './repositories/workflows';
 export * from './repositories/events';

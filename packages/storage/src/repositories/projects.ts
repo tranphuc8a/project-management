@@ -372,6 +372,14 @@ export class ProjectsRepository {
     );
   }
 
+  /** The project registered for exactly this directory (compared as given, after `resolve`). */
+  getProjectByPath(path: string): ProjectRecord | null {
+    const row = this.database
+      .prepare('SELECT * FROM projects WHERE repo_path = ?')
+      .get(resolve(path));
+    return row === undefined ? null : mapProject(row);
+  }
+
   listProjectPaths(): string[] {
     return this.database
       .prepare('SELECT repo_path FROM projects ORDER BY repo_path')

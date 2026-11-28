@@ -60,6 +60,24 @@ export const GIT_OPERATIONS: Readonly<Record<GitOperationId, GitOperationDefinit
     summary: 'Overwrite the remote branch with the local one.',
     risk: 'Commits on the remote that you do not have locally are lost for everyone.',
   },
+  remoteAdd: { kind: 'safe', summary: 'Add a remote.' },
+  remoteRename: { kind: 'safe', summary: 'Rename a remote (its remote-tracking branches follow).' },
+  remoteSetUrl: { kind: 'safe', summary: 'Change the URL of a remote.' },
+  renameBranch: { kind: 'safe', summary: 'Rename a local branch.' },
+  setUpstream: { kind: 'safe', summary: 'Set or unset the upstream of a local branch.' },
+  tagCreate: { kind: 'safe', summary: 'Create a lightweight or annotated tag.' },
+  tagDelete: { kind: 'safe', summary: 'Delete a local tag (remote tags are untouched).' },
+  tagPush: { kind: 'safe', summary: 'Publish one tag to a remote without force.' },
+  remoteRemove: {
+    kind: 'destructive',
+    summary: 'Remove a remote and its remote-tracking branches.',
+    risk: 'The remote URL and every remote-tracking branch of it are deleted locally.',
+  },
+  pullRebase: {
+    kind: 'destructive',
+    summary: 'Fetch a branch and replay local commits on top of it.',
+    risk: 'Rewrites history: every replayed local commit gets a new id.',
+  },
   deleteBranchForce: {
     kind: 'destructive',
     summary: 'Delete a branch even if it has unmerged commits.',
@@ -86,4 +104,11 @@ export const DESTRUCTIVE_GIT_OPERATIONS: readonly GitOperationId[] = (
 ).filter(isDestructiveOperation);
 
 /** Operations that only read. */
-export const GIT_READ_OPERATIONS = ['status', 'history', 'diff', 'branches', 'remotes'] as const;
+export const GIT_READ_OPERATIONS = [
+  'status',
+  'history',
+  'diff',
+  'branches',
+  'remotes',
+  'tags',
+] as const;

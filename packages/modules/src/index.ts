@@ -9,6 +9,7 @@ export * from './projects/service';
 export * from './processes/service';
 export * from './ports/service';
 export * from './git/service';
+export * from './repos/service';
 export * from './workflows/service';
 export * from './workspaces';
 export * from './backup';

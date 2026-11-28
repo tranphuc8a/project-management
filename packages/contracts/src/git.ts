@@ -23,6 +23,19 @@ export const GIT_OPERATION_IDS = [
   'deleteBranchForce',
   'amend',
   'rebase',
+  // Remote, branch and tag management (US-Git independent of projects).
+  'remoteAdd',
+  'remoteRename',
+  'remoteSetUrl',
+  'renameBranch',
+  'setUpstream',
+  'tagCreate',
+  'tagDelete',
+  'tagPush',
+  // Destructive: removes the remote and its remote-tracking branches.
+  'remoteRemove',
+  // `pull` with `mode: 'rebase'` rewrites local commits, so it is reported (and confirmed) as this.
+  'pullRebase',
 ] as const;
 
 export const GitOperationIdSchema = z.enum(GIT_OPERATION_IDS);
@@ -40,6 +53,22 @@ export const GitErrorCodeSchema = z.enum([
   'REMOTE_NOT_FOUND',
   'OPERATION_FAILED',
   'TIMEOUT',
+  /** The remote refused the credentials the machine has (ssh-agent, credential helper). */
+  'AUTH_FAILED',
+  /** DNS, connection or "not a repository" failure while talking to a remote. */
+  'REMOTE_UNREACHABLE',
+  /** Clone destination exists and is not an empty directory. */
+  'TARGET_EXISTS',
+  'ALREADY_A_REPOSITORY',
+  /** Clone / remote URL uses a scheme that is not allowed or looks dangerous. */
+  'INVALID_URL',
+  'BRANCH_NOT_FOUND',
+  'TAG_NOT_FOUND',
+  /** A remote, branch or tag with that name already exists. */
+  'ALREADY_EXISTS',
+  'REMOTE_REQUIRED',
+  'BRANCH_REQUIRED',
+  'CANCELLED',
 ]);
 export type GitErrorCode = z.infer<typeof GitErrorCodeSchema>;
 
@@ -164,6 +193,20 @@ export const GitRemoteSchema = z.object({
 });
 export type GitRemote = z.infer<typeof GitRemoteSchema>;
 
+export const GitTagSchema = z.object({
+  name: z.string(),
+  /** Annotated tags carry their own object (message, tagger); lightweight tags are plain refs. */
+  annotated: z.boolean(),
+  /** The tag object for annotated tags, the commit otherwise. */
+  sha: z.string(),
+  /** The commit the tag points at. */
+  targetSha: z.string(),
+  subject: z.string(),
+  /** ISO 8601; the tagger date for annotated tags, the commit date otherwise. */
+  taggedAt: z.string().nullable(),
+});
+export type GitTag = z.infer<typeof GitTagSchema>;
+
 // ---------------------------------------------------------------------------------------------
 // Requests
 // ---------------------------------------------------------------------------------------------
@@ -178,6 +221,11 @@ const PathSchema = z.string().min(1).max(4096);
 const RefSchema = z.string().trim().min(1).max(255);
 const PathsSchema = z.array(PathSchema).min(1).max(1000);
 const RemoteNameSchema = z.string().trim().min(1).max(255);
+const RemoteUrlSchema = z.string().trim().min(1).max(4096);
+
+/** `ff-only` refuses anything but a fast-forward; `merge` may create a merge commit; `rebase` rewrites local commits. */
+export const GitPullModeSchema = z.enum(['ff-only', 'merge', 'rebase']);
+export type GitPullMode = z.infer<typeof GitPullModeSchema>;
 
 export const GitHistoryQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -291,15 +339,56 @@ export const GitOperationRequestSchema = z.discriminatedUnion('operation', [
   z.object({
     operation: z.literal('fetch'),
     remote: RemoteNameSchema.optional(),
+    branch: RefSchema.optional(),
+    tags: z.boolean().optional(),
     prune: z.boolean().default(false),
   }),
-  z.object({ operation: z.literal('pull'), remote: RemoteNameSchema.optional() }),
+  z.object({
+    operation: z.literal('pull'),
+    remote: RemoteNameSchema.optional(),
+    branch: RefSchema.optional(),
+    mode: GitPullModeSchema.optional(),
+  }),
   z.object({
     operation: z.literal('push'),
     remote: RemoteNameSchema.optional(),
     branch: RefSchema.optional(),
     setUpstream: z.boolean().default(false),
+    tags: z.boolean().optional(),
   }),
+  z.object({
+    operation: z.literal('remoteAdd'),
+    name: RemoteNameSchema,
+    url: RemoteUrlSchema,
+    pushUrl: RemoteUrlSchema.optional(),
+  }),
+  z.object({
+    operation: z.literal('remoteRename'),
+    name: RemoteNameSchema,
+    newName: RemoteNameSchema,
+  }),
+  z.object({
+    operation: z.literal('remoteSetUrl'),
+    name: RemoteNameSchema,
+    url: RemoteUrlSchema,
+    push: z.boolean().optional(),
+  }),
+  z.object({ operation: z.literal('remoteRemove'), name: RemoteNameSchema }),
+  z.object({ operation: z.literal('renameBranch'), branch: RefSchema, newName: RefSchema }),
+  z.object({
+    operation: z.literal('setUpstream'),
+    branch: RefSchema,
+    remote: RemoteNameSchema.optional(),
+    remoteBranch: RefSchema.optional(),
+  }),
+  z.object({
+    operation: z.literal('tagCreate'),
+    name: RefSchema,
+    ref: RefSchema.optional(),
+    message: z.string().max(10_000).optional(),
+  }),
+  z.object({ operation: z.literal('tagDelete'), name: RefSchema }),
+  z.object({ operation: z.literal('tagPush'), remote: RemoteNameSchema, name: RefSchema }),
   z.object({ operation: z.literal('deleteBranch'), branch: RefSchema }),
   z.object({ operation: z.literal('checkoutForce'), ref: RefSchema }),
   z.object({ operation: z.literal('discardChanges'), paths: PathsSchema }),
@@ -337,3 +426,84 @@ export const GitOperationResultSchema = z.object({
   commit: GitCommitSummarySchema.optional(),
 });
 export type GitOperationResult = z.infer<typeof GitOperationResultSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Repository-scoped requests (`/repos/:id/git/*`): remote and branch are never guessed.
+// ---------------------------------------------------------------------------------------------
+
+export const GitFetchRepoRequestSchema = z.object({
+  remote: RemoteNameSchema,
+  branch: RefSchema.optional(),
+  tags: z.boolean().default(false),
+  prune: z.boolean().default(false),
+});
+export type GitFetchRepoRequest = z.infer<typeof GitFetchRepoRequestSchema>;
+
+export const GitPullRepoRequestSchema = z.object({
+  remote: RemoteNameSchema,
+  branch: RefSchema,
+  mode: GitPullModeSchema.default('ff-only'),
+  /** Only for `mode: 'rebase'`. */
+  confirmation: GitConfirmationSchema.optional(),
+});
+export type GitPullRepoRequest = z.infer<typeof GitPullRepoRequestSchema>;
+
+export const GitPushRepoRequestSchema = z.object({
+  remote: RemoteNameSchema,
+  branch: RefSchema,
+  setUpstream: z.boolean().default(false),
+  tags: z.boolean().default(false),
+});
+export type GitPushRepoRequest = z.infer<typeof GitPushRepoRequestSchema>;
+
+export const GitAddRemoteRequestSchema = z.object({
+  name: RemoteNameSchema,
+  url: RemoteUrlSchema,
+  pushUrl: RemoteUrlSchema.optional(),
+});
+export type GitAddRemoteRequest = z.infer<typeof GitAddRemoteRequestSchema>;
+
+export const GitRenameRemoteRequestSchema = z.object({ newName: RemoteNameSchema });
+export type GitRenameRemoteRequest = z.infer<typeof GitRenameRemoteRequestSchema>;
+
+export const GitRemoteUrlRequestSchema = z.object({
+  url: RemoteUrlSchema,
+  /** Change the push URL instead of the fetch URL. */
+  push: z.boolean().default(false),
+});
+export type GitRemoteUrlRequest = z.infer<typeof GitRemoteUrlRequestSchema>;
+
+export const GitRemoveRemoteRequestSchema = z.object({
+  confirmation: GitConfirmationSchema.optional(),
+});
+export type GitRemoveRemoteRequest = z.infer<typeof GitRemoveRemoteRequestSchema>;
+
+export const GitRenameBranchRequestSchema = z.object({ from: RefSchema, to: RefSchema });
+export type GitRenameBranchRequest = z.infer<typeof GitRenameBranchRequestSchema>;
+
+/** `remote` + `remoteBranch` set the upstream; omit both to unset it. */
+export const GitSetUpstreamRequestSchema = z
+  .object({
+    branch: RefSchema,
+    remote: RemoteNameSchema.optional(),
+    remoteBranch: RefSchema.optional(),
+  })
+  .refine((value) => (value.remote === undefined) === (value.remoteBranch === undefined), {
+    message: 'Give both remote and remoteBranch, or neither to unset the upstream.',
+    path: ['remoteBranch'],
+  });
+export type GitSetUpstreamRequest = z.infer<typeof GitSetUpstreamRequestSchema>;
+
+/** A `message` makes the tag annotated; without one it is a lightweight tag. */
+export const GitCreateTagRequestSchema = z.object({
+  name: RefSchema,
+  ref: RefSchema.optional(),
+  message: z.string().max(10_000).optional(),
+});
+export type GitCreateTagRequest = z.infer<typeof GitCreateTagRequestSchema>;
+
+export const GitDeleteTagRequestSchema = z.object({ name: RefSchema });
+export type GitDeleteTagRequest = z.infer<typeof GitDeleteTagRequestSchema>;
+
+export const GitPushTagRequestSchema = z.object({ remote: RemoteNameSchema, name: RefSchema });
+export type GitPushTagRequest = z.infer<typeof GitPushTagRequestSchema>;

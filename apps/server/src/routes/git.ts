@@ -40,7 +40,7 @@ export function registerGitRoutes(server: FastifyInstance): void {
       const data = await work(params.projectId);
       return reply.code(successCode).send({ data });
     } catch (error) {
-      if (sendGitOperationError(reply, request, error)) return reply;
+      if (sendGitOperationError(reply, request, error, { legacy: true })) return reply;
       throw error;
     }
   }
