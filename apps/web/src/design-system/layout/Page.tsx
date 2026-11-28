@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { InfoCircleOutlined, ToolOutlined } from '@ant-design/icons';
 import { Button, Tooltip } from 'antd';
+import { useT } from '../../i18n';
 import { KeyHint } from '../KeyHint';
 import { type PageKind } from './page-model';
 import { useTrayState } from './useLayoutPrefs';
@@ -42,7 +43,7 @@ export function usePageKind(kind: PageKind): void {
 export type PageBarTools = {
   open: boolean;
   onToggle: () => void;
-  /** Number of filters/options currently applied, shown as "Công cụ (n)". */
+  /** Number of filters/options currently applied, shown as "Tools (n)". */
   count?: number;
   /** id of the Tray this button controls. */
   controls?: string;
@@ -52,7 +53,7 @@ export type PageBarProps = {
   title: string;
   /** What the page is for: not a line of the page but a tooltip behind the "?" button. */
   description?: ReactNode;
-  /** Muted one-line summary next to the title ("340 project · 2 bộ lọc"). */
+  /** Muted one-line summary next to the title ("340 projects · 2 filters"). */
   summary?: ReactNode;
   /** Shown before the title (back link, breadcrumb). */
   leading?: ReactNode;
@@ -64,6 +65,7 @@ export type PageBarProps = {
 /** The single 36px bar of a page: title once, summary, tools toggle and actions. */
 export function PageBar({ title, description, summary, leading, actions, tools }: PageBarProps) {
   const descriptionId = useId();
+  const { t } = useT();
   return (
     <header className="dwp-page-bar">
       {leading ? <div className="dwp-page-bar-leading">{leading}</div> : null}
@@ -79,7 +81,7 @@ export function PageBar({ title, description, summary, leading, actions, tools }
             {description}
           </span>
           <Tooltip title={description} placement="bottomLeft">
-            <button type="button" className="dwp-page-hint" aria-label="Mô tả trang">
+            <button type="button" className="dwp-page-hint" aria-label={t('page.hint')}>
               <InfoCircleOutlined aria-hidden="true" />
             </button>
           </Tooltip>
@@ -97,7 +99,7 @@ export function PageBar({ title, description, summary, leading, actions, tools }
               {...(tools.controls ? { 'aria-controls': tools.controls } : {})}
               onClick={tools.onToggle}
             >
-              Công cụ{tools.count ? ` (${tools.count})` : ''}
+              {tools.count ? t('page.toolsCount', { n: tools.count }) : t('page.tools')}
             </Button>
           </Tooltip>
         ) : null}
@@ -143,7 +145,7 @@ export type PageProps = {
   summary?: ReactNode;
   leading?: ReactNode;
   actions?: ReactNode;
-  /** Content of the Tray. When given, the PageBar gets the "Công cụ (n)" toggle. */
+  /** Content of the Tray. When given, the PageBar gets the "Tools (n)" toggle. */
   tray?: ReactNode;
   /** Remembers the tray state per screen (`dwp.layout.v1`). */
   trayKey?: string;
@@ -174,13 +176,14 @@ export function Page({
   actions,
   tray,
   trayKey = 'default',
-  trayLabel = 'Công cụ của trang',
+  trayLabel,
   trayCount,
   bar = true,
   scrollResetKey,
   bodyId = 'main-content',
   children,
 }: PageProps) {
+  const { t } = useT();
   const [override, setOverride] = useState<PageKind | null>(null);
   const effectiveKind = override ?? kind;
   const context = useMemo<PageContextValue>(() => ({ setKind: setOverride }), []);
@@ -231,7 +234,7 @@ export function Page({
           />
         ) : null}
         {hasTray ? (
-          <Tray open={trayOpen} label={trayLabel} id={trayId}>
+          <Tray open={trayOpen} label={trayLabel ?? t('page.trayLabel')} id={trayId}>
             {tray}
           </Tray>
         ) : null}

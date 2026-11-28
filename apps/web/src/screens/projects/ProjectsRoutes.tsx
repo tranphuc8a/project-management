@@ -1,3 +1,4 @@
+import { translate } from '../../i18n';
 import { ProjectDetailScreen } from './ProjectDetailScreen';
 import { ProjectImportScreen } from './ProjectImportScreen';
 import { ProjectsScreen } from './ProjectsScreen';
@@ -7,19 +8,19 @@ export type ProjectsPage = { title: string; description: string };
 export function projectsPage(pathname: string): ProjectsPage {
   if (pathname === '/projects/import') {
     return {
-      title: 'Import project',
-      description: 'Phát hiện thư mục cục bộ, xem lại gợi ý và chỉ lưu những gì bạn chọn.',
+      title: translate('page.projects.import.title'),
+      description: translate('page.projects.import.description'),
     };
   }
   if (pathname === '/projects') {
     return {
-      title: 'Projects',
-      description: 'Tìm, nhóm và chạy project cục bộ; Build/Run/Stop ngay trong danh sách.',
+      title: translate('nav.projects'),
+      description: translate('page.projects.description'),
     };
   }
   return {
-    title: 'Chi tiết project',
-    description: 'Modules, actions và output của lần chạy gần nhất.',
+    title: translate('page.projects.detail.title'),
+    description: translate('page.projects.detail.description'),
   };
 }
 

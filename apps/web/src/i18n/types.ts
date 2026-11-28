@@ -35,6 +35,11 @@ type TextsOf<K extends string> = ViDictionary[Extract<
 /** The `{name}` placeholders of a key's Vietnamese text. */
 export type PlaceholdersOf<K extends MessageKey> = Placeholders<TextsOf<K> & string>;
 
+/** Keys without placeholders: safe to store in tables and to pass around as plain data. */
+export type PlainKey = {
+  [K in MessageKey]: [PlaceholdersOf<K>] extends [never] ? K : never;
+}[MessageKey];
+
 export type MessageParams = Record<string, string | number>;
 
 /** `t('key')` or `t('key', { n, name })`; a key with placeholders requires them (`n` picks plurals). */

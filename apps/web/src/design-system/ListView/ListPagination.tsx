@@ -1,24 +1,27 @@
 import { Button, Pagination, Select, Typography } from 'antd';
+import { useT, type TFunction } from '../../i18n';
 import { PAGE_SIZES } from './list-model';
 import './list-view.css';
 
-const paginationLocale = {
-  items_per_page: '/ trang',
-  // Reads "Đến [3] trang"; antd also uses `page` as the input's accessible name.
-  jump_to: 'Đến',
-  jump_to_confirm: 'xác nhận',
-  page: 'trang',
-  prev_page: 'Trang trước',
-  next_page: 'Trang sau',
-  prev_5: '5 trang trước',
-  next_5: '5 trang sau',
-  prev_3: '3 trang trước',
-  next_3: '3 trang sau',
-  page_size: 'Số dòng mỗi trang',
-};
+function paginationLocale(t: TFunction) {
+  return {
+    items_per_page: t('list.pager.itemsPerPage'),
+    // Reads "Đến [3] trang"; antd also uses `page` as the input's accessible name.
+    jump_to: t('list.pager.jumpTo'),
+    jump_to_confirm: t('list.pager.jumpConfirm'),
+    page: t('list.pager.page'),
+    prev_page: t('list.pager.prev'),
+    next_page: t('list.pager.next'),
+    prev_5: t('list.pager.prev5'),
+    next_5: t('list.pager.next5'),
+    prev_3: t('list.pager.prev3'),
+    next_3: t('list.pager.next3'),
+    page_size: t('list.pager.pageSize'),
+  };
+}
 
 export type ListPaginationProps = {
-  /** What is paged, e.g. "project" or "lịch sử"; names the navigation landmark. */
+  /** What is paged, e.g. "projects" or "history"; names the navigation landmark. */
   label: string;
   page: number;
   pageSize: number;
@@ -45,7 +48,8 @@ export function ListPagination({
   hasMore = false,
   pageSizes = PAGE_SIZES,
 }: ListPaginationProps) {
-  const name = `Phân trang ${label}`;
+  const { t } = useT();
+  const name = t('list.pager.aria', { label });
   if (total !== undefined) {
     const smallest = Math.min(...pageSizes);
     if (total <= smallest) return null;
@@ -59,7 +63,7 @@ export function ListPagination({
           showSizeChanger
           showQuickJumper
           pageSizeOptions={pageSizes.map(String)}
-          locale={paginationLocale}
+          locale={paginationLocale(t)}
           showTotal={(count, range) => `${range[0]}–${range[1]} / ${count}`}
           onChange={(nextPage, nextSize) => {
             if (nextSize !== pageSize) onPageSizeChange(nextSize);
@@ -73,19 +77,22 @@ export function ListPagination({
   return (
     <nav className="dwp-lv-pager dwp-lv-pager-simple" aria-label={name}>
       <Button disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
-        Trang trước
+        {t('list.pager.prev')}
       </Button>
       <Typography.Text type="secondary" role="status">
-        Trang {page}
+        {t('list.pager.pageN', { n: page })}
       </Typography.Text>
       <Button disabled={!hasMore} onClick={() => onPageChange(page + 1)}>
-        Trang sau
+        {t('list.pager.next')}
       </Button>
       <Select
         size="small"
-        aria-label="Số dòng mỗi trang"
+        aria-label={t('list.pager.pageSize')}
         value={pageSize}
-        options={pageSizes.map((value) => ({ value, label: `${value} / trang` }))}
+        options={pageSizes.map((value) => ({
+          value,
+          label: t('list.pager.sizeOption', { n: value }),
+        }))}
         onChange={onPageSizeChange}
       />
     </nav>

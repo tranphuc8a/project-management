@@ -116,7 +116,7 @@ test('shell keyboard navigation, command palette, theme, and bottom panel', asyn
   await page.getByRole('button', { name: 'Đóng bảng công cụ' }).click();
   await expect(page.getByRole('region', { name: 'Bảng công cụ dưới' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Tùy chọn giao diện và mật độ' }).click();
+  await page.getByRole('button', { name: 'Tùy chọn giao diện, mật độ và ngôn ngữ' }).click();
   await page.getByRole('menuitem', { name: /Giao diện tối/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(runtimeErrors).toEqual([]);

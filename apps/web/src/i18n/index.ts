@@ -38,5 +38,6 @@ export {
   type Locale,
   type MessageKey,
   type MessageParams,
+  type PlainKey,
   type TFunction,
 } from './types';

@@ -17,6 +17,7 @@ import { workflowsPage } from './screens/workflows/workflows-page';
 import { workspacesPage } from './screens/workspaces/workspaces-page';
 import { ExecutionRegistryProvider } from './screens/projects/executions';
 import { EmptyState, LoadingState } from './design-system/StatePanel';
+import { useT } from './i18n';
 
 const ProjectsRoutes = lazy(() =>
   import('./screens/projects/ProjectsRoutes').then((module) => ({
@@ -131,6 +132,8 @@ function isGalleryEnabled(): boolean {
 }
 
 export default function App() {
+  // Subscribes App to the language so page titles (read through `translate`) refresh.
+  const { t } = useT();
   const { pathname, search } = useLocation();
   const route = routeForPath(pathname);
   const gallery = pathname === '/_ds' && isGalleryEnabled();
@@ -175,91 +178,125 @@ export default function App() {
         <AppShell
           pathname={pathname}
           title={
-            gallery ? 'Design System' : gitHarness ? 'Git nâng cao' : (page?.title ?? route.label)
+            gallery
+              ? t('nav.designSystem')
+              : gitHarness
+                ? t('page.gitAdvanced.title')
+                : (page?.title ?? route.label)
           }
           description={
-            gallery || gitHarness
-              ? undefined
-              : (page?.description ?? 'Developer Workspace Portal · nền tảng giao diện')
+            gallery || gitHarness ? undefined : (page?.description ?? t('page.default.description'))
           }
           kind={route.kind}
           showPageBar={!gallery && !gitHarness}
         >
           {gallery ? (
-            <Suspense fallback={<LoadingState label="Đang tải design system" />}>
+            <Suspense fallback={<LoadingState label={t('app.loading.designSystem')} />}>
               <DesignSystemGallery />
             </Suspense>
           ) : gitHarness ? (
-            <Suspense fallback={<LoadingState label="Đang tải Git nâng cao" />}>
+            <Suspense fallback={<LoadingState label={t('app.loading.gitAdvanced')} />}>
               <AdvancedHarness search={search} />
             </Suspense>
           ) : notFound ? (
             <Result
               status="404"
-              title="Không tìm thấy trang"
-              subTitle="Đường dẫn này không thuộc shell nền tảng."
+              title={t('app.notFound.title')}
+              subTitle={t('app.notFound.description')}
               role="alert"
             />
           ) : projects ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Projects" />}>
+            <Suspense
+              fallback={
+                <LoadingState label={t('app.loading.screen', { name: t('nav.projects') })} />
+              }
+            >
               <ProjectsRoutes pathname={pathname} search={search} />
             </Suspense>
           ) : executions ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Executions" />}>
+            <Suspense
+              fallback={
+                <LoadingState label={t('app.loading.screen', { name: t('nav.executions') })} />
+              }
+            >
               <ExecutionsRoutes pathname={pathname} search={search} />
             </Suspense>
           ) : terminals ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Terminals" />}>
+            <Suspense
+              fallback={
+                <LoadingState label={t('app.loading.screen', { name: t('nav.terminals') })} />
+              }
+            >
               <TerminalsRoutes pathname={pathname} />
             </Suspense>
           ) : processes ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Processes" />}>
+            <Suspense
+              fallback={
+                <LoadingState label={t('app.loading.screen', { name: t('nav.processes') })} />
+              }
+            >
               <ProcessesRoutes search={search} />
             </Suspense>
           ) : ports ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Ports" />}>
+            <Suspense
+              fallback={<LoadingState label={t('app.loading.screen', { name: t('nav.ports') })} />}
+            >
               <PortsRoutes />
             </Suspense>
           ) : environments ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Environments" />}>
+            <Suspense
+              fallback={
+                <LoadingState label={t('app.loading.screen', { name: t('nav.environments') })} />
+              }
+            >
               <EnvironmentsRoutes />
             </Suspense>
           ) : repositories ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Repositories" />}>
+            <Suspense
+              fallback={
+                <LoadingState label={t('app.loading.screen', { name: t('nav.repositories') })} />
+              }
+            >
               <RepositoriesRoutes pathname={pathname} search={search} />
             </Suspense>
           ) : workspaces ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Workspaces" />}>
+            <Suspense
+              fallback={
+                <LoadingState label={t('app.loading.screen', { name: t('nav.workspaces') })} />
+              }
+            >
               <WorkspacesRoutes pathname={pathname} />
             </Suspense>
           ) : workflows ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Workflows" />}>
+            <Suspense
+              fallback={
+                <LoadingState label={t('app.loading.screen', { name: t('nav.workflows') })} />
+              }
+            >
               <WorkflowsRoutes pathname={pathname} />
             </Suspense>
           ) : overview ? (
-            <Suspense fallback={<LoadingState label="Đang tải Tổng quan" />}>
+            <Suspense fallback={<LoadingState label={t('app.loading.overview')} />}>
               <OverviewScreen />
             </Suspense>
           ) : notifications ? (
-            <Suspense fallback={<LoadingState label="Đang tải Thông báo" />}>
+            <Suspense fallback={<LoadingState label={t('app.loading.notifications')} />}>
               <NotificationsScreen />
             </Suspense>
           ) : files ? (
-            <Suspense fallback={<LoadingState label="Đang tải màn hình Files" />}>
+            <Suspense
+              fallback={<LoadingState label={t('app.loading.screen', { name: t('nav.files') })} />}
+            >
               <FilesRoutes search={search} />
             </Suspense>
           ) : settings ? (
-            <Suspense fallback={<LoadingState label="Đang tải Cài đặt" />}>
+            <Suspense fallback={<LoadingState label={t('app.loading.settings')} />}>
               <SettingsRoutes pathname={pathname} />
             </Suspense>
           ) : (
             <EmptyState
-              title={
-                pathname === '/'
-                  ? 'Nền tảng giao diện đã sẵn sàng'
-                  : 'Màn hình chưa được triển khai'
-              }
-              description="T013 chỉ cung cấp shell điều hướng và design system. Màn hình tính năng sẽ được thêm trong các task tiếp theo."
+              title={pathname === '/' ? t('app.placeholder.ready') : t('app.placeholder.missing')}
+              description={t('app.placeholder.description')}
             />
           )}
         </AppShell>

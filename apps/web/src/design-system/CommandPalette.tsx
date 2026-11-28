@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Empty, Input, Modal, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
+import { useT } from '../i18n';
 import { KeyHint } from './KeyHint';
 
 export type PaletteCommand = {
@@ -28,6 +29,7 @@ function matches(command: PaletteCommand, query: string): boolean {
 }
 
 export function CommandPalette({ open, commands, onClose }: CommandPaletteProps) {
+  const { t } = useT();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const results = useMemo(
@@ -56,7 +58,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   return (
     <Modal
       className="dwp-command-modal"
-      title={<span id="dwp-command-title">Điều hướng và lệnh</span>}
+      title={<span id="dwp-command-title">{t('palette.title')}</span>}
       open={open}
       onCancel={onClose}
       footer={null}
@@ -69,7 +71,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
           autoFocus
           size="large"
           prefix={<SearchOutlined aria-hidden="true" />}
-          placeholder="Tìm màn hình hoặc lệnh…"
+          placeholder={t('palette.placeholder')}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -88,7 +90,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
             }
           }}
           role="combobox"
-          aria-label="Tìm màn hình hoặc lệnh"
+          aria-label={t('palette.search')}
           aria-expanded={open}
           aria-controls="dwp-command-results"
           aria-activedescendant={
@@ -96,14 +98,14 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
           }
         />
         <div className="dwp-command-result-count" aria-live="polite">
-          {results.length} kết quả
+          {t('palette.count', { n: results.length })}
         </div>
         {results.length ? (
           <div
             id="dwp-command-results"
             className="dwp-command-list"
             role="listbox"
-            aria-label="Kết quả lệnh"
+            aria-label={t('palette.results')}
           >
             {results.map((command, index) => (
               <button
@@ -133,18 +135,18 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
           <Empty
             className="dwp-command-empty"
             image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={`Không có kết quả cho “${query}”`}
+            description={t('palette.empty', { query })}
           />
         )}
         <div className="dwp-command-footer">
           <span>
-            <KeyHint keys={['↑', '↓']} /> chọn
+            <KeyHint keys={['↑', '↓']} /> {t('palette.hint.select')}
           </span>
           <span>
-            <KeyHint keys={['Enter']} /> mở
+            <KeyHint keys={['Enter']} /> {t('palette.hint.open')}
           </span>
           <span>
-            <KeyHint keys={['Esc']} /> đóng
+            <KeyHint keys={['Esc']} /> {t('palette.hint.close')}
           </span>
         </div>
       </div>

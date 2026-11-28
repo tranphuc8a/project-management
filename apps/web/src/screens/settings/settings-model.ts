@@ -10,6 +10,7 @@ import type {
   ValidationReportDto,
 } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
+import { translate } from '../../i18n';
 import { describeEditorReason } from '../files/files-model';
 
 // Pure logic of the Settings screens (docs/18): tabs, application profiles, external editors and
@@ -18,21 +19,41 @@ import { describeEditorReason } from '../files/files-model';
 // --- Tabs -----------------------------------------------------------------------------------
 
 export const SETTINGS_TABS = [
-  { key: 'appearance', label: 'Giao diện', description: 'Chủ đề, mật độ và chuyển động.' },
+  {
+    key: 'appearance',
+    get label() {
+      return translate('settings.tab.appearance');
+    },
+    get description() {
+      return translate('settings.tab.appearance.description');
+    },
+  },
   {
     key: 'profiles',
-    label: 'Profile ứng dụng',
-    description: 'Bộ thiết lập đặt tên; chuyển nhanh giữa các bộ.',
+    get label() {
+      return translate('settings.tab.profiles');
+    },
+    get description() {
+      return translate('settings.tab.profiles.description');
+    },
   },
   {
     key: 'editors',
-    label: 'Editor ngoài',
-    description: 'Chương trình dùng để mở file từ portal.',
+    get label() {
+      return translate('settings.tab.editors');
+    },
+    get description() {
+      return translate('settings.tab.editors.description');
+    },
   },
   {
     key: 'backup',
-    label: 'Sao lưu & khôi phục',
-    description: 'Xuất, kiểm tra và khôi phục cấu hình của portal.',
+    get label() {
+      return translate('settings.tab.backup');
+    },
+    get description() {
+      return translate('settings.tab.backup.description');
+    },
   },
 ] as const;
 

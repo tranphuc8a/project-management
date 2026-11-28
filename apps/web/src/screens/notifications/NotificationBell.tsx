@@ -1,29 +1,31 @@
 import { BellOutlined } from '@ant-design/icons';
 import { Badge, Button, Tooltip } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { useNotificationsLive } from './useNotificationsLive';
 
 /** Header bell: unread count (live), opens the notification centre. */
 export function NotificationBell() {
   const { unread, failed } = useNotificationsLive();
+  const { t } = useT();
   const [announcement, setAnnouncement] = useState('');
   const previous = useRef<number | null>(null);
 
   useEffect(() => {
     if (unread === null) return;
     if (previous.current !== null && unread > previous.current) {
-      setAnnouncement(`Có ${unread - previous.current} thông báo mới, ${unread} chưa đọc.`);
+      setAnnouncement(t('bell.new', { n: unread - previous.current, unread }));
     }
     previous.current = unread;
-  }, [unread]);
+  }, [unread, t]);
 
   const label =
     unread === null
       ? failed
-        ? 'Thông báo (không tải được số chưa đọc)'
-        : 'Thông báo'
-      : `Thông báo, ${unread} chưa đọc`;
+        ? t('bell.unreadUnavailable')
+        : t('nav.notifications')
+      : t('bell.unread', { n: unread });
 
   return (
     <>

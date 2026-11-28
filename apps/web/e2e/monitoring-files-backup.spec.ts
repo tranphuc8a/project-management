@@ -979,7 +979,7 @@ test.describe('settings', () => {
         .getByRole('navigation', { name: 'Mục cài đặt' })
         .getByRole('link', { name: 'Sao lưu & khôi phục' }),
     ).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('menuitem', { name: 'Settings' })).toHaveClass(/selected/);
+    await expect(page.getByRole('menuitem', { name: 'Cài đặt' })).toHaveClass(/selected/);
   });
 
   test('profiles: create, duplicate name, activate with an unavailable editor, delete with consequences', async ({

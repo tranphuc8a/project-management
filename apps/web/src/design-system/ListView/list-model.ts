@@ -1,6 +1,8 @@
 // Pure logic of the shared list frame (view mode, density, pagination, URL and persistence).
 // No React here so it can be unit-tested without a DOM.
 
+import { labelTable } from '../../i18n/labels';
+
 export const VIEW_MODES = ['grid', 'list', 'detail'] as const;
 export type ViewMode = (typeof VIEW_MODES)[number];
 
@@ -13,18 +15,19 @@ export const DEFAULT_PAGE_SIZE = 25;
 /** At or below this width a wide table does not fit: the detail view falls back to rows. */
 export const NARROW_MAX_WIDTH = 768;
 
-export const viewModeLabels: Record<ViewMode, string> = {
-  grid: 'Lưới',
-  list: 'Danh sách',
-  detail: 'Chi tiết',
-};
+/** Translated when read, so `viewModeLabels[mode]` follows the language in effect. */
+export const viewModeLabels: Record<ViewMode, string> = labelTable({
+  grid: 'list.mode.grid',
+  list: 'list.mode.list',
+  detail: 'list.mode.detail',
+});
 
-export const listSizeLabels: Record<ListSize, string> = {
-  small: 'Nhỏ',
-  normal: 'Vừa',
-  large: 'Lớn',
-  huge: 'Rất lớn',
-};
+export const listSizeLabels: Record<ListSize, string> = labelTable({
+  small: 'list.size.small',
+  normal: 'list.size.normal',
+  large: 'list.size.large',
+  huge: 'list.size.huge',
+});
 
 export type ListFilters = Readonly<Record<string, string>>;
 

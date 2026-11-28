@@ -7,6 +7,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { ConfigProvider } from 'antd';
+import { antdLocales, useLocale } from '../i18n';
 import {
   buildTheme,
   dwpCssVars,
@@ -68,6 +69,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
       typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches,
   );
   const mode = resolvedMode(preference, systemDark);
+  const locale = useLocale();
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -102,12 +104,12 @@ export function ThemeProvider({ children }: PropsWithChildren) {
     document.documentElement.dataset.density = density;
     document.documentElement.dataset.motion = reducedMotion ? 'reduced' : 'full';
     document.documentElement.style.colorScheme = mode;
-    document.documentElement.lang = 'vi';
+    document.documentElement.lang = locale;
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (themeColor) {
       themeColor.content = dwpCssVars(mode, density)['--dwp-meta-theme-color'] ?? '';
     }
-  }, [density, mode, preference, reducedMotion]);
+  }, [density, locale, mode, preference, reducedMotion]);
 
   const variables = useMemo(() => dwpCssVars(mode, density), [density, mode]);
   useEffect(() => {
@@ -142,7 +144,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
 
   return (
     <ThemeContext.Provider value={value}>
-      <ConfigProvider theme={config}>
+      <ConfigProvider theme={config} locale={antdLocales[locale]}>
         <div className="dwp-root" style={variables}>
           {children}
         </div>

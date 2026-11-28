@@ -17,6 +17,7 @@ import type { Terminal as XTerm } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import type { SearchAddon } from '@xterm/addon-search';
 import { useTerminalSession, type TerminalSessionView, type TerminalSink } from '../api/terminals';
+import { translate, useFormat, useT, type PlainKey } from '../i18n';
 import type { TerminalConnection } from '../api/terminal-stream';
 import { StatusTag } from './StatusTag';
 import { useDwpTheme } from './ThemeProvider';
@@ -73,13 +74,18 @@ const RESIZE_DEBOUNCE_MS = 120;
 const DOUBLE_ESCAPE_MS = 600;
 
 /** Keys a phone keyboard lacks (or that a screen reader user cannot type into xterm). */
-const SPECIAL_KEYS: Array<{ key: string; label: string; data: string }> = [
+const SPECIAL_KEYS: Array<{
+  key: string;
+  label: string | PlainKey;
+  data: string;
+  translated?: true;
+}> = [
   { key: 'esc', label: 'Esc', data: '\u001b' },
   { key: 'tab', label: 'Tab', data: '\t' },
-  { key: 'ctrl-c', label: 'Ctrl+C (ngắt lệnh)', data: '\u0003' },
-  { key: 'ctrl-d', label: 'Ctrl+D (kết thúc nhập)', data: '\u0004' },
-  { key: 'up', label: 'Mũi tên lên', data: '\u001b[A' },
-  { key: 'down', label: 'Mũi tên xuống', data: '\u001b[B' },
+  { key: 'ctrl-c', label: 'terminal.key.ctrlC', data: '\u0003', translated: true },
+  { key: 'ctrl-d', label: 'terminal.key.ctrlD', data: '\u0004', translated: true },
+  { key: 'up', label: 'terminal.key.up', data: '\u001b[A', translated: true },
+  { key: 'down', label: 'terminal.key.down', data: '\u001b[B', translated: true },
 ];
 
 async function copyText(text: string): Promise<boolean> {
@@ -119,6 +125,8 @@ export function TerminalPane({
   exitedActions,
 }: TerminalPaneProps) {
   const { mode, reducedMotion } = useDwpTheme();
+  const { t } = useT();
+  const format = useFormat();
   const hintId = useId();
   const sectionRef = useRef<HTMLElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -206,21 +214,21 @@ export function TerminalPane({
   const doCopy = useCallback(async () => {
     const text = term?.getSelection() ?? '';
     if (text.length === 0) {
-      announce('Chưa chọn văn bản để sao chép.');
+      announce(t('terminal.copy.empty'));
       return;
     }
-    announce((await copyText(text)) ? 'Đã sao chép vùng chọn.' : 'Trình duyệt chặn sao chép.');
-  }, [term, announce]);
+    announce(t((await copyText(text)) ? 'terminal.copy.done' : 'terminal.copy.blocked'));
+  }, [term, announce, t]);
 
   const doPaste = useCallback(async () => {
     try {
       const text = await navigator.clipboard.readText();
       if (text.length > 0) term?.paste(text);
     } catch {
-      announce('Trình duyệt chặn đọc clipboard. Hãy dán bằng phím tắt của trình duyệt.');
+      announce(t('terminal.paste.blocked'));
     }
     term?.focus();
-  }, [term, announce]);
+  }, [term, announce, t]);
 
   // --- load xterm and mount it -----------------------------------------------------------------
   useEffect(() => {
@@ -242,8 +250,8 @@ export function TerminalPane({
           SearchAddon: searchModule.SearchAddon,
         };
         const current = latest.current;
-        modules.Terminal.strings.promptLabel = 'Nhập lệnh cho terminal';
-        modules.Terminal.strings.tooMuchOutput = 'Quá nhiều output nên đọc từng dòng bị tạm dừng.';
+        modules.Terminal.strings.promptLabel = translate('terminal.xterm.prompt');
+        modules.Terminal.strings.tooMuchOutput = translate('terminal.xterm.tooMuchOutput');
         const fontFamily =
           getComputedStyle(host).getPropertyValue('--dwp-font-family-code').trim() || 'monospace';
         const blink =
@@ -465,8 +473,8 @@ export function TerminalPane({
 
   const downloadMenu: MenuProps = {
     items: [
-      { key: 'text', label: 'Tải log văn bản (bỏ màu và escape)' },
-      { key: 'raw', label: 'Tải log gốc (giữ escape ANSI)' },
+      { key: 'text', label: t('terminal.download.text') },
+      { key: 'raw', label: t('terminal.download.raw') },
     ],
     onClick: ({ key }) => {
       void onDownloadLog?.(key === 'raw');
@@ -474,7 +482,10 @@ export function TerminalPane({
   };
 
   const keysMenu: MenuProps = {
-    items: SPECIAL_KEYS.map((entry) => ({ key: entry.key, label: entry.label })),
+    items: SPECIAL_KEYS.map((entry) => ({
+      key: entry.key,
+      label: entry.translated ? t(entry.label as PlainKey) : entry.label,
+    })),
     onClick: ({ key }) => {
       const entry = SPECIAL_KEYS.find((item) => item.key === key);
       if (entry) view.sendInput(entry.data);
@@ -487,23 +498,27 @@ export function TerminalPane({
   const connectionTag = (() => {
     switch (connection) {
       case 'live':
-        return <StatusTag kind="process" state="Running" label="Đang chạy" />;
+        return <StatusTag kind="process" state="Running" label={t('terminal.connection.live')} />;
       case 'connecting':
-        return <StatusTag kind="process" state="Starting" label="Đang kết nối" />;
+        return (
+          <StatusTag kind="process" state="Starting" label={t('terminal.connection.connecting')} />
+        );
       case 'reconnecting':
-        return <StatusTag kind="process" state="Orphan" label="Mất kết nối" />;
+        return (
+          <StatusTag kind="process" state="Orphan" label={t('terminal.connection.reconnecting')} />
+        );
       case 'exited':
-        return <StatusTag kind="process" state="Exited" label="Shell đã thoát" />;
+        return <StatusTag kind="process" state="Exited" label={t('terminal.connection.exited')} />;
       case 'closed':
-        return <StatusTag kind="process" state="Stopped" label="Đã đóng" />;
+        return <StatusTag kind="process" state="Stopped" label={t('terminal.connection.closed')} />;
       case 'lost':
-        return <StatusTag kind="process" state="Orphan" label="Không khôi phục được" />;
+        return <StatusTag kind="process" state="Orphan" label={t('terminal.connection.lost')} />;
     }
   })();
 
   const resultText = results
     ? results.count === 0 || results.index < 0
-      ? 'Không có kết quả'
+      ? t('terminal.search.none')
       : `${results.index + 1}/${results.count}`
     : '';
 
@@ -512,44 +527,42 @@ export function TerminalPane({
       ref={sectionRef}
       className={focused ? 'dwp-terminal-pane is-focused' : 'dwp-terminal-pane'}
       role="region"
-      aria-label={`Terminal ${title}`}
+      aria-label={t('terminal.region', { title })}
       aria-describedby={hintId}
     >
-      <div className="dwp-terminal-toolbar" role="toolbar" aria-label={`Công cụ terminal ${title}`}>
+      <div
+        className="dwp-terminal-toolbar"
+        role="toolbar"
+        aria-label={t('terminal.toolbar', { title })}
+      >
         {connectionTag}
-        <Tooltip title="Tìm trong output (Ctrl+Shift+F)">
+        <Tooltip title={t('terminal.find.tooltip')}>
           <Button
             size="small"
             icon={<SearchOutlined aria-hidden="true" />}
-            aria-label="Tìm trong output"
+            aria-label={t('terminal.find')}
             aria-pressed={searchOpen}
             onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
           />
         </Tooltip>
-        <Tooltip title="Sao chép vùng chọn (Ctrl+Shift+C)">
+        <Tooltip title={t('terminal.copy.tooltip')}>
           <Button
             size="small"
             icon={<CopyOutlined aria-hidden="true" />}
-            aria-label="Sao chép vùng chọn"
+            aria-label={t('terminal.copy')}
             onClick={() => void doCopy()}
           />
         </Tooltip>
-        <Tooltip title="Dán từ clipboard (Ctrl+Shift+V)">
+        <Tooltip title={t('terminal.paste.tooltip')}>
           <Button
             size="small"
             icon={<SnippetsOutlined aria-hidden="true" />}
-            aria-label="Dán từ clipboard"
+            aria-label={t('terminal.paste')}
             disabled={!running || connection !== 'live'}
             onClick={() => void doPaste()}
           />
         </Tooltip>
-        <Tooltip
-          title={
-            view.paused
-              ? 'Tiếp tục: hiện phần output đã bỏ lỡ'
-              : 'Tạm dừng: đóng băng màn hình để đọc (output vẫn được lưu trên máy chủ)'
-          }
-        >
+        <Tooltip title={view.paused ? t('terminal.pause.resumeTip') : t('terminal.pause.pauseTip')}>
           <Button
             size="small"
             icon={
@@ -559,26 +572,31 @@ export function TerminalPane({
                 <PauseOutlined aria-hidden="true" />
               )
             }
-            aria-label={view.paused ? 'Tiếp tục cập nhật màn hình' : 'Tạm dừng cập nhật màn hình'}
+            aria-label={
+              view.paused ? t('terminal.pause.resumeLabel') : t('terminal.pause.pauseLabel')
+            }
             aria-pressed={view.paused}
             onClick={() => {
               view.setPaused(!view.paused);
-              announce(
-                view.paused ? 'Đã tiếp tục cập nhật output.' : 'Đã tạm dừng cập nhật output.',
-              );
+              announce(view.paused ? t('terminal.pause.resumed') : t('terminal.pause.paused'));
             }}
           />
         </Tooltip>
-        <Tooltip title="Rời khỏi terminal (Ctrl+Shift+M hoặc Esc hai lần)">
-          <Button size="small" aria-label="Rời terminal" disabled={!term} onClick={leaveTerminal}>
-            Rời terminal
+        <Tooltip title={t('terminal.leave.tooltip')}>
+          <Button
+            size="small"
+            aria-label={t('terminal.leave')}
+            disabled={!term}
+            onClick={leaveTerminal}
+          >
+            {t('terminal.leave')}
           </Button>
         </Tooltip>
-        <Tooltip title="Cuộn xuống cuối">
+        <Tooltip title={t('terminal.scrollEnd')}>
           <Button
             size="small"
             icon={<ArrowDownOutlined aria-hidden="true" />}
-            aria-label="Cuộn xuống cuối"
+            aria-label={t('terminal.scrollEnd')}
             onClick={scrollToEnd}
           />
         </Tooltip>
@@ -587,16 +605,20 @@ export function TerminalPane({
             <Button
               size="small"
               icon={<DownloadOutlined aria-hidden="true" />}
-              aria-label="Tải output"
+              aria-label={t('terminal.download')}
             >
-              Tải output
+              {t('terminal.download')}
             </Button>
           </Dropdown>
         ) : null}
         {running ? (
           <Dropdown menu={keysMenu} trigger={['click']} disabled={connection !== 'live'}>
-            <Button size="small" aria-label="Gửi phím đặc biệt" disabled={connection !== 'live'}>
-              Phím đặc biệt
+            <Button
+              size="small"
+              aria-label={t('terminal.keys.label')}
+              disabled={connection !== 'live'}
+            >
+              {t('terminal.keys')}
             </Button>
           </Dropdown>
         ) : null}
@@ -609,8 +631,8 @@ export function TerminalPane({
           type="warning"
           showIcon
           role="status"
-          title="Mất kết nối, đang thử lại…"
-          description="Nội dung đã có vẫn giữ nguyên; phím gõ lúc này chưa được gửi. Khi nối lại, output bị lỡ sẽ được tải bổ sung."
+          title={t('terminal.reconnecting.title')}
+          description={t('terminal.reconnecting.description')}
         />
       ) : null}
       {view.paused ? (
@@ -619,16 +641,13 @@ export function TerminalPane({
           type="info"
           showIcon
           role="status"
-          title="Đã tạm dừng cập nhật màn hình"
+          title={t('terminal.paused.title')}
           description={
             <div className="dwp-terminal-alert-body">
-              <span>
-                Output vẫn được lưu trên máy chủ; bấm Tiếp tục để hiện phần còn thiếu. Phím bạn gõ
-                vẫn được gửi tới shell nhưng chưa hiện ra trên màn hình lúc này.
-              </span>
+              <span>{t('terminal.paused.description')}</span>
               <div>
                 <Button size="small" onClick={() => view.setPaused(false)}>
-                  Tiếp tục
+                  {t('terminal.paused.resume')}
                 </Button>
               </div>
             </div>
@@ -640,11 +659,18 @@ export function TerminalPane({
           className="dwp-terminal-banner"
           type="info"
           showIcon
-          closable={{ onClose: view.dismissTruncated, 'aria-label': 'Ẩn ghi chú cắt output' }}
-          title="Một phần output cũ đã bị cắt"
-          description={`Scrollback của máy chủ có giới hạn nên đoạn đầu đã bị bỏ${
-            view.droppedBytes > 0 ? ` (${view.droppedBytes.toLocaleString('vi-VN')} byte)` : ''
-          }.`}
+          closable={{
+            onClose: view.dismissTruncated,
+            'aria-label': t('terminal.truncated.dismiss'),
+          }}
+          title={t('terminal.truncated.title')}
+          description={
+            view.droppedBytes > 0
+              ? t('terminal.truncated.descriptionBytes', {
+                  bytes: format.number(view.droppedBytes),
+                })
+              : t('terminal.truncated.description')
+          }
         />
       ) : null}
       {connection === 'exited' ? (
@@ -653,19 +679,16 @@ export function TerminalPane({
           type="info"
           showIcon
           role="status"
-          title={`Shell đã thoát${
+          title={
             session?.exitCode !== null && session?.exitCode !== undefined
-              ? ` (mã ${session.exitCode})`
+              ? t('terminal.exited.titleCode', { code: session.exitCode })
               : session?.exitSignal
-                ? ` (tín hiệu ${session.exitSignal})`
-                : ''
-          }`}
+                ? t('terminal.exited.titleSignal', { signal: session.exitSignal })
+                : t('terminal.exited.title')
+          }
           description={
             <div className="dwp-terminal-alert-body">
-              <span>
-                Bạn vẫn xem, tìm và tải được output đã lưu, nhưng không nhập thêm được. Xóa phiên sẽ
-                xóa luôn output này: hãy &quot;Tải output&quot; trước nếu cần.
-              </span>
+              <span>{t('terminal.exited.description')}</span>
               {exitedActions}
             </div>
           }
@@ -677,7 +700,7 @@ export function TerminalPane({
           className="dwp-terminal-banner"
           type={view.notice.kind === 'error' ? 'warning' : 'info'}
           showIcon
-          closable={{ onClose: view.dismissNotice, 'aria-label': 'Ẩn thông báo' }}
+          closable={{ onClose: view.dismissNotice, 'aria-label': t('terminal.notice.dismiss') }}
           title={view.notice.message}
         />
       ) : null}
@@ -687,21 +710,25 @@ export function TerminalPane({
           type="error"
           showIcon
           role="alert"
-          title="Không tải được thành phần terminal"
-          description="Tải lại trang để thử lại."
+          title={t('terminal.loadFailed.title')}
+          description={t('terminal.loadFailed.description')}
         />
       ) : null}
 
       {searchOpen ? (
-        <div className="dwp-terminal-search" role="search" aria-label="Tìm trong output terminal">
+        <div
+          className="dwp-terminal-search"
+          role="search"
+          aria-label={t('terminal.searchBar.region')}
+        >
           <Input
             ref={(node) => {
               searchInputRef.current = node?.input ?? null;
             }}
             size="small"
             value={query}
-            placeholder="Tìm trong output"
-            aria-label="Từ khóa tìm trong output"
+            placeholder={t('terminal.searchBar.placeholder')}
+            aria-label={t('terminal.searchBar.keyword')}
             onChange={(event) => setQuery(event.target.value)}
             onPressEnter={(event) => runSearch(event.shiftKey ? 'previous' : 'next')}
             onKeyDown={(event) => {
@@ -714,19 +741,19 @@ export function TerminalPane({
           <Button
             size="small"
             icon={<UpOutlined aria-hidden="true" />}
-            aria-label="Kết quả trước"
+            aria-label={t('terminal.searchBar.previous')}
             onClick={() => runSearch('previous')}
           />
           <Button
             size="small"
             icon={<DownOutlined aria-hidden="true" />}
-            aria-label="Kết quả sau"
+            aria-label={t('terminal.searchBar.next')}
             onClick={() => runSearch('next')}
           />
           <Button
             size="small"
             aria-pressed={caseSensitive}
-            aria-label="Phân biệt chữ hoa thường"
+            aria-label={t('terminal.searchBar.caseSensitive')}
             type={caseSensitive ? 'primary' : 'default'}
             onClick={() => setCaseSensitive((value) => !value)}
           >
@@ -738,7 +765,7 @@ export function TerminalPane({
           <Button
             size="small"
             icon={<CloseOutlined aria-hidden="true" />}
-            aria-label="Đóng tìm kiếm"
+            aria-label={t('terminal.searchBar.close')}
             onClick={closeSearch}
           />
         </div>
@@ -751,9 +778,7 @@ export function TerminalPane({
       />
 
       <p className="dwp-terminal-hint" id={hintId}>
-        <EnterOutlined aria-hidden="true" /> Tab và Esc được gửi tới shell. Rời khỏi terminal:
-        Ctrl+Shift+M hoặc Esc hai lần liên tiếp (Esc đầu vẫn gửi tới shell). Tìm: Ctrl+Shift+F · Sao
-        chép/Dán: Ctrl+Shift+C / V · Đổi pane: Ctrl+Shift+← / →.
+        <EnterOutlined aria-hidden="true" /> {t('terminal.hint')}
       </p>
       <div className="dwp-visually-hidden" role="status" aria-live="polite" aria-atomic="true">
         {status}

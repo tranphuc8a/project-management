@@ -14,12 +14,16 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
+import { translate, type PlainKey } from '../i18n';
 import type { PageKind } from '../design-system/layout/page-model';
 
 export type NavigationRoute = {
   key: string;
   path: string;
-  label: string;
+  /** Dictionary key of the label (`nav.*`); the menu, palette and page title share it. */
+  labelKey: PlainKey;
+  /** The label in the language in effect when it is read. */
+  readonly label: string;
   icon: ReactNode;
   shortcut?: string;
   /**
@@ -30,113 +34,129 @@ export type NavigationRoute = {
   kind: PageKind;
 };
 
+type RouteSpec = Omit<NavigationRoute, 'label'>;
+
+/** Adds the translated `label` (a getter, so it follows the language at read time). */
+function navRoute(spec: RouteSpec): NavigationRoute {
+  return Object.defineProperty({ ...spec }, 'label', {
+    enumerable: true,
+    get: () => translate(spec.labelKey),
+  }) as NavigationRoute;
+}
+
 export const navigationRoutes: NavigationRoute[] = [
-  {
+  navRoute({
     key: 'overview',
     kind: 'flow',
     path: '/',
-    label: 'Tổng quan',
+    labelKey: 'nav.overview',
     icon: <DashboardOutlined />,
     shortcut: 'o',
-  },
-  {
+  }),
+  navRoute({
     key: 'projects',
     kind: 'flow',
     path: '/projects',
-    label: 'Projects',
+    labelKey: 'nav.projects',
     icon: <ProjectOutlined />,
     shortcut: 'p',
-  },
-  {
+  }),
+  navRoute({
     key: 'workspaces',
     kind: 'flow',
     path: '/workspaces',
-    label: 'Workspaces',
+    labelKey: 'nav.workspaces',
     icon: <ApartmentOutlined />,
     shortcut: 'w',
-  },
-  {
+  }),
+  navRoute({
     key: 'executions',
     kind: 'flow',
     path: '/executions',
-    label: 'Executions',
+    labelKey: 'nav.executions',
     icon: <ThunderboltOutlined />,
     shortcut: 'e',
-  },
-  {
+  }),
+  navRoute({
     key: 'terminals',
     kind: 'flow',
     path: '/terminals',
-    label: 'Terminals',
+    labelKey: 'nav.terminals',
     icon: <DesktopOutlined />,
     shortcut: 't',
-  },
-  {
+  }),
+  navRoute({
     key: 'processes',
     kind: 'flow',
     path: '/processes',
-    label: 'Processes',
+    labelKey: 'nav.processes',
     icon: <ControlOutlined />,
-  },
-  { key: 'ports', kind: 'flow', path: '/ports', label: 'Ports', icon: <ApiOutlined /> },
-  {
+  }),
+  navRoute({
+    key: 'ports',
+    kind: 'flow',
+    path: '/ports',
+    labelKey: 'nav.ports',
+    icon: <ApiOutlined />,
+  }),
+  navRoute({
     key: 'repositories',
     kind: 'flow',
     path: '/repositories',
-    label: 'Repositories',
+    labelKey: 'nav.repositories',
     icon: <BranchesOutlined />,
     shortcut: 'r',
-  },
-  {
+  }),
+  navRoute({
     key: 'environments',
     kind: 'flow',
     path: '/environments',
-    label: 'Environments',
+    labelKey: 'nav.environments',
     icon: <EnvironmentOutlined />,
     shortcut: 'n',
-  },
-  {
+  }),
+  navRoute({
     key: 'workflows',
     kind: 'flow',
     path: '/workflows',
-    label: 'Workflows',
+    labelKey: 'nav.workflows',
     icon: <CodeOutlined />,
-  },
-  {
+  }),
+  navRoute({
     key: 'files',
     kind: 'flow',
     path: '/files',
-    label: 'Files',
+    labelKey: 'nav.files',
     icon: <FileTextOutlined />,
     shortcut: 'f',
-  },
-  {
+  }),
+  navRoute({
     key: 'notifications',
     kind: 'flow',
     path: '/notifications',
-    label: 'Thông báo',
+    labelKey: 'nav.notifications',
     icon: <BellOutlined />,
     shortcut: 'i',
-  },
-  {
+  }),
+  navRoute({
     key: 'settings',
     kind: 'flow',
     path: '/settings/appearance',
-    label: 'Settings',
+    labelKey: 'nav.settings',
     icon: <SettingOutlined />,
     shortcut: 's',
-  },
+  }),
 ];
 
 export function routeForPath(pathname: string): NavigationRoute {
   if (pathname === '/_ds') {
-    return {
+    return navRoute({
       key: 'design-system',
       path: '/_ds',
-      label: 'Design System',
+      labelKey: 'nav.designSystem',
       icon: <ControlOutlined />,
       kind: 'flow',
-    };
+    });
   }
   // Every settings tab (/settings/profiles…) belongs to the Settings entry.
   if (pathname === '/settings' || pathname.startsWith('/settings/')) {
@@ -154,13 +174,14 @@ export function routeForPath(pathname: string): NavigationRoute {
         : pathname === item.path || pathname.startsWith(`${item.path}/`),
     );
   return (
-    route ?? {
+    route ??
+    navRoute({
       key: 'not-found',
       path: pathname,
-      label: 'Không tìm thấy',
+      labelKey: 'nav.notFound',
       icon: <ControlOutlined />,
       kind: 'flow',
-    }
+    })
   );
 }
 

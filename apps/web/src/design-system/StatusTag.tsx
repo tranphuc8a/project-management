@@ -14,6 +14,7 @@ import {
 } from '@ant-design/icons';
 import { Tag, Tooltip } from 'antd';
 import type { CSSProperties, ReactNode } from 'react';
+import { useT, type PlainKey } from '../i18n';
 import { statusTint, statusTokens, type StatusKind, type StatusState } from './theme';
 import { useDwpTheme } from './ThemeProvider';
 
@@ -52,11 +53,12 @@ export function StatusTag<K extends StatusKind>({
   pulse,
 }: StatusTagProps<K>) {
   const { mode, reducedMotion } = useDwpTheme();
+  const { t } = useT();
   const collection = statusTokens[mode][kind] as Record<
     string,
     {
       color: string;
-      label: string;
+      labelKey: string;
       icon?: keyof typeof icons;
       spin?: boolean;
       pulse?: boolean;
@@ -64,7 +66,7 @@ export function StatusTag<K extends StatusKind>({
     }
   >;
   const config = (collection[state] ?? collection.Unknown)!;
-  const resolvedLabel = label ?? config.label;
+  const resolvedLabel = label ?? t(config.labelKey as PlainKey);
   const Icon = config.icon ? icons[config.icon] : null;
   const shouldPulse = (pulse ?? config.pulse) && !reducedMotion;
   const style = {
@@ -72,7 +74,9 @@ export function StatusTag<K extends StatusKind>({
     '--dwp-status-tint': statusTint(mode, config.color),
   } as CSSProperties;
   const labelText =
-    typeof resolvedLabel === 'string' ? resolvedLabel : `Trạng thái ${String(state)}`;
+    typeof resolvedLabel === 'string'
+      ? resolvedLabel
+      : t('status.unnamed', { state: String(state) });
 
   if (variant === 'icon') {
     return (
@@ -81,7 +85,7 @@ export function StatusTag<K extends StatusKind>({
           className={`dwp-status-icon${shouldPulse ? ' is-pulsing' : ''}`}
           style={style}
           role="img"
-          aria-label={`Trạng thái: ${labelText}`}
+          aria-label={t('status.aria', { label: labelText })}
         >
           {Icon ? (
             <Icon spin={Boolean(config.spin && !reducedMotion)} aria-hidden="true" />
@@ -98,7 +102,7 @@ export function StatusTag<K extends StatusKind>({
       <span
         className={`dwp-status dwp-status-dot-variant${shouldPulse ? ' is-pulsing' : ''}`}
         style={style}
-        aria-label={`Trạng thái: ${labelText}${detail ? `, ${detail}` : ''}`}
+        aria-label={t('status.aria', { label: `${labelText}${detail ? `, ${detail}` : ''}` })}
       >
         <span className="dwp-status-dot" aria-hidden="true" />
         <span>{resolvedLabel}</span>
@@ -118,7 +122,7 @@ export function StatusTag<K extends StatusKind>({
           <span className="dwp-status-dot" aria-hidden="true" />
         )
       }
-      aria-label={`Trạng thái: ${labelText}${detail ? `, ${detail}` : ''}`}
+      aria-label={t('status.aria', { label: `${labelText}${detail ? `, ${detail}` : ''}` })}
     >
       <span>{resolvedLabel}</span>
       {detail ? <span className="dwp-status-detail">{detail}</span> : null}

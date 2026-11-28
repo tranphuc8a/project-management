@@ -1,5 +1,6 @@
 import { common } from './common';
 import { ds } from './ds';
+import { settings } from './settings';
 import { shell } from './shell';
 
 /**
@@ -7,4 +8,4 @@ import { shell } from './shell';
  * what `t()` accepts. One file per area keeps parallel work conflict-free; add new areas here.
  * Plural keys need both `key_one` and `key_other` in every language.
  */
-export const vi = { ...common, ...shell, ...ds } as const;
+export const vi = { ...common, ...shell, ...ds, ...settings } as const;

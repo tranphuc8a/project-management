@@ -1,5 +1,6 @@
 import { Alert, Empty, Result, Skeleton, Typography } from 'antd';
 import type { ReactNode } from 'react';
+import { useT } from '../i18n';
 
 export type EmptyStateProps = {
   title: string;
@@ -38,13 +39,8 @@ export type ErrorStateProps = {
   retryLabel?: string;
 };
 
-export function ErrorState({
-  title,
-  description,
-  code,
-  onRetry,
-  retryLabel = 'Thử lại',
-}: ErrorStateProps) {
+export function ErrorState({ title, description, code, onRetry, retryLabel }: ErrorStateProps) {
+  const { t } = useT();
   return (
     <Result
       className="dwp-error-state"
@@ -59,7 +55,7 @@ export function ErrorState({
       extra={
         onRetry ? (
           <button className="dwp-text-action" type="button" onClick={onRetry}>
-            {retryLabel}
+            {retryLabel ?? t('common.retry')}
           </button>
         ) : undefined
       }
@@ -68,10 +64,11 @@ export function ErrorState({
   );
 }
 
-export function LoadingState({ label = 'Đang tải…' }: { label?: string }) {
+export function LoadingState({ label }: { label?: string }) {
+  const { t } = useT();
   return (
     <div className="dwp-loading-state" aria-busy="true" aria-live="polite">
-      <span className="dwp-visually-hidden">{label}</span>
+      <span className="dwp-visually-hidden">{label ?? t('common.loading')}</span>
       <Skeleton active title={{ width: '28%' }} paragraph={{ rows: 2, width: ['75%', '52%'] }} />
     </div>
   );
@@ -86,6 +83,7 @@ export function InlineError({
   description: string;
   onRetry?: () => void;
 }) {
+  const { t } = useT();
   return (
     <Alert
       type="error"
@@ -95,7 +93,7 @@ export function InlineError({
       action={
         onRetry ? (
           <button className="dwp-text-action" type="button" onClick={onRetry}>
-            Thử lại
+            {t('common.retry')}
           </button>
         ) : undefined
       }

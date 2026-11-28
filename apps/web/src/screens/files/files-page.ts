@@ -1,10 +1,12 @@
+import { translate } from '../../i18n';
+
 // Kept apart from the screens so App can read titles without pulling them into its chunk.
 export type FilesPage = { title: string; description: string };
 
 export function filesPage(): FilesPage {
   return {
-    title: 'Files',
-    description: 'Duyệt, tìm và sửa file văn bản trong project; mở bằng editor ngoài.',
+    title: translate('nav.files'),
+    description: translate('page.files.description'),
   };
 }
 

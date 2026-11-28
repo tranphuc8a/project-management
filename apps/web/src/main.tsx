@@ -9,6 +9,7 @@ import {
   type Density,
   type ThemePreference,
 } from './design-system/theme';
+import { initI18n } from './i18n';
 import './design-system/global.css';
 import App from './App';
 
@@ -24,7 +25,6 @@ function prepareThemeBeforeFirstPaint(): void {
     // Continue with operating-system appearance and compact density.
   }
   const mode = resolvedMode(preference, window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.lang = 'vi';
   document.documentElement.dataset.theme = mode;
   document.documentElement.dataset.density = density;
   for (const [name, value] of Object.entries(dwpCssVars(mode, density))) {
@@ -35,6 +35,8 @@ function prepareThemeBeforeFirstPaint(): void {
     themeColor.content = document.documentElement.style.getPropertyValue('--dwp-meta-theme-color');
 }
 
+// Language first (it also sets <html lang>), then colours: both before React renders.
+initI18n();
 prepareThemeBeforeFirstPaint();
 
 // Retries stay off so API failures remain visible to the user instead of being masked.

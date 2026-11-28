@@ -1,10 +1,12 @@
+import { translate } from '../../i18n';
+
 // Kept apart from the screens so App can read titles without pulling them into its chunk.
 export type ProcessesPage = { title: string; description: string };
 
 export function processesPage(): ProcessesPage {
   return {
-    title: 'Processes',
-    description: 'Process do portal quản lý và (khi cần) mọi process của máy; dừng an toàn.',
+    title: translate('nav.processes'),
+    description: translate('page.processes.description'),
   };
 }
 

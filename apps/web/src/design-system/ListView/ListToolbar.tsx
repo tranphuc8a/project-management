@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { AppstoreOutlined, BarsOutlined, ClearOutlined, TableOutlined } from '@ant-design/icons';
 import { Button, Input } from 'antd';
+import { useT } from '../../i18n';
 import {
   LIST_SIZES,
   NARROW_MAX_WIDTH,
@@ -24,7 +25,7 @@ export type ListToolbarProps = {
   search?: {
     value: string;
     onChange: (value: string) => void;
-    /** Accessible name of the input, e.g. "Tìm project". */
+    /** Accessible name of the input, e.g. "Search projects". */
     label: string;
     placeholder?: string;
   };
@@ -59,17 +60,22 @@ export function ListToolbar({
   size,
   onSizeChange,
 }: ListToolbarProps) {
+  const { t } = useT();
   const narrowFallback = mode !== shown;
   const noteId = useId();
   return (
-    <div className="dwp-lv-toolbar" role="toolbar" aria-label={`Công cụ danh sách ${label}`}>
+    <div className="dwp-lv-toolbar" role="toolbar" aria-label={t('list.toolbar.aria', { label })}>
       {search || filters || onReset ? (
-        <div className="dwp-lv-filters" role="search" aria-label={`Tìm và lọc ${label}`}>
+        <div
+          className="dwp-lv-filters"
+          role="search"
+          aria-label={t('list.toolbar.filters', { label })}
+        >
           {search ? (
             <Input.Search
               allowClear
               className="dwp-lv-search"
-              placeholder={search.placeholder ?? `Tìm ${label}…`}
+              placeholder={search.placeholder ?? t('list.toolbar.search', { label })}
               aria-label={search.label}
               value={search.value}
               onChange={(event) => search.onChange(event.target.value)}
@@ -78,7 +84,7 @@ export function ListToolbar({
           {filters}
           {onReset && activeFilters > 0 ? (
             <Button icon={<ClearOutlined aria-hidden="true" />} onClick={onReset}>
-              Bỏ lọc ({activeFilters})
+              {t('list.toolbar.reset', { n: activeFilters })}
             </Button>
           ) : null}
         </div>
@@ -89,7 +95,7 @@ export function ListToolbar({
         <div
           className="dwp-lv-group"
           role="group"
-          aria-label="Chế độ xem"
+          aria-label={t('list.toolbar.modeGroup')}
           aria-describedby={narrowFallback ? noteId : undefined}
         >
           {modes.map((item) => {
@@ -113,10 +119,13 @@ export function ListToolbar({
         </div>
         {narrowFallback ? (
           <span id={noteId} className="dwp-lv-note">
-            Chi tiết chỉ khả dụng từ {NARROW_MAX_WIDTH + 1}px; đang hiện {viewModeLabels[shown]}.
+            {t('list.toolbar.narrowNote', {
+              px: NARROW_MAX_WIDTH + 1,
+              mode: viewModeLabels[shown],
+            })}
           </span>
         ) : null}
-        <div className="dwp-lv-group" role="group" aria-label="Cỡ hiển thị">
+        <div className="dwp-lv-group" role="group" aria-label={t('list.toolbar.sizeGroup')}>
           {LIST_SIZES.map((item) => (
             <Button
               key={item}

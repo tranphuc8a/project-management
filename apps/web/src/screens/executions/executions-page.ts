@@ -1,15 +1,17 @@
+import { translate } from '../../i18n';
+
 // Kept apart from the screens so App can read titles without pulling them into its chunk.
 export type ExecutionsPage = { title: string; description: string };
 
 export function executionsPage(pathname: string): ExecutionsPage {
   if (pathname === '/executions') {
     return {
-      title: 'Executions',
-      description: 'Hàng đợi, lịch sử và output của các lần chạy action.',
+      title: translate('nav.executions'),
+      description: translate('page.executions.description'),
     };
   }
   return {
-    title: 'Chi tiết execution',
-    description: 'Trạng thái, các lần thử, lệnh đã chạy và output.',
+    title: translate('page.executions.detail.title'),
+    description: translate('page.executions.detail.description'),
   };
 }
