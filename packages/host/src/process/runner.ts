@@ -7,6 +7,7 @@ import type {
   ProcessExitResult,
   ProcessOutputHandler,
 } from '../host';
+import { readProcessStartTicks } from './inspector';
 
 interface TrackedProcess {
   child: ChildProcess;
@@ -82,6 +83,7 @@ export class NodeProcessDriver implements ProcessDriver {
       throw new Error('The operating system did not assign a process ID.');
     }
 
+    const startTicks = process.platform === 'linux' ? readProcessStartTicks(child.pid) : undefined;
     const identity: ManagedProcessIdentity = {
       id: randomUUID(),
       pid: child.pid,
@@ -91,6 +93,7 @@ export class NodeProcessDriver implements ProcessDriver {
           JSON.stringify({ executable: command.executable, args: command.args, cwd: command.cwd }),
         )
         .digest('hex'),
+      ...(startTicks === undefined ? {} : { startTicks }),
     };
     this.processes.set(identity.id, { child, identity, completion, hasExited });
     return identity;

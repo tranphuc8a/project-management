@@ -13,6 +13,11 @@ export interface ManagedProcessIdentity {
   pid: number;
   startedAt: number;
   commandHash: string;
+  /**
+   * Kernel start time (clock ticks since boot) captured right after spawn; the exact component
+   * used to recognise the process again after a backend restart. Absent when it could not be read.
+   */
+  startTicks?: number;
 }
 
 export interface ProcessExitResult {
