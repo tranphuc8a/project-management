@@ -249,13 +249,11 @@ function ProjectCard({
           <span>Cập nhật {formatUpdated(project.updatedAt)}</span>
         </div>
       ) : null}
-      {compact ? null : (
-        <ProjectQuickActions
-          projectId={project.id}
-          projectName={project.name}
-          actions={project.actions}
-        />
-      )}
+      <ProjectQuickActions
+        projectId={project.id}
+        projectName={project.name}
+        actions={project.actions}
+      />
     </>
   );
 }
