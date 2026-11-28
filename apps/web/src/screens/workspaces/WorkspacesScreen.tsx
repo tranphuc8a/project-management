@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
-import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Typography, type TableColumnsType } from 'antd';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Button, Select } from 'antd';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { WORKSPACES_TOPIC } from '@dwp/contracts';
 import type { WorkspaceDto, WorkspaceStatusDto } from '@dwp/contracts';
@@ -10,49 +10,43 @@ import {
   EmptyState,
   ErrorState,
   ListPagination,
-  ListToolbar,
+  ListRegion,
+  ListTools,
   ListView,
   LoadingState,
+  PageActions,
+  PageSummary,
+  PageTray,
+  useListColumns,
   useListView,
+  usePageKind,
   usePagedItems,
+  type FilterChip,
 } from '../../design-system';
+import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { DeleteWorkspaceModal } from './DeleteWorkspaceModal';
-import { StateBadge } from './StateBadge';
 import { WorkspaceFormModal } from './WorkspaceFormModal';
+import { isWorkspaceSortKey, matchesWorkspaceQuery, sortWorkspaces } from './workspace-list-model';
+import { useWorkspaceFields, type WorkspaceStatusView } from './workspace-fields';
 import { summarizeWorkspace, workspacePath } from './workspace-model';
 import { pollInterval } from './useWorkspaceLive';
 import '../executions/executions.css';
-import '../projects/projects.css';
 import './workspaces.css';
 
-type StatusView = WorkspaceStatusDto | undefined;
-
-function WorkspaceMeta({ status, failed }: { status: StatusView; failed: boolean }) {
-  const summary = summarizeWorkspace(status);
-  return (
-    <div className="dwp-exec-row-meta">
-      <span>
-        {summary ? `${summary.total} member` : 'Đang đọc member…'}
-        {summary && summary.total > 0 && summary.key !== 'unconfigured'
-          ? ` · ${summary.running} đang chạy`
-          : ''}
-      </span>
-      {summary ? (
-        <StateBadge display={summary} />
-      ) : failed ? (
-        <span>Không đọc được trạng thái</span>
-      ) : null}
-    </div>
-  );
-}
+type StatusRow = { id: string; data: WorkspaceStatusDto | undefined; failed: boolean };
 
 /** `/workspaces`: every workspace with its member count and overall state (from /status). */
 export function WorkspacesScreen() {
+  usePageKind('workbench');
+  const { t } = useT();
   const queryClient = useQueryClient();
   const connected = useRealtimeStatus() === 'connected';
   const pollMs = pollInterval(connected, false);
-  const list = useListView('workspaces', { mode: 'list' });
+  const list = useListView('workspaces', {
+    mode: 'detail',
+    filters: { sortKey: '', sortDirection: 'asc' },
+  });
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<WorkspaceDto | null>(null);
   const [deleting, setDeleting] = useState<WorkspaceDto | null>(null);
@@ -66,13 +60,18 @@ export function WorkspacesScreen() {
     refetchInterval: pollMs,
   });
   const all = useMemo(() => query.data ?? [], [query.data]);
-  const needle = list.state.search.trim().toLowerCase();
+  const search = list.state.search;
+  const sortValue = list.filter('sortKey');
+  const sortKey = isWorkspaceSortKey(sortValue) ? sortValue : null;
+  const sortDirection = list.filter('sortDirection') === 'desc' ? 'desc' : 'asc';
   const workspaces = useMemo(
     () =>
-      needle === ''
-        ? all
-        : all.filter((item) => `${item.name} ${item.description}`.toLowerCase().includes(needle)),
-    [all, needle],
+      sortWorkspaces(
+        all.filter((item) => matchesWorkspaceQuery(item, search)),
+        sortKey,
+        sortDirection,
+      ),
+    [all, search, sortKey, sortDirection],
   );
   const paged = usePagedItems(workspaces, list, query.isSuccess);
   // Status (member count, overall state) is read only for the workspaces on screen.
@@ -82,179 +81,206 @@ export function WorkspacesScreen() {
       queryFn: () => getWorkspaceStatus(workspace.id),
       refetchInterval: pollMs,
     })),
+    combine: (results) =>
+      results.map((result): Omit<StatusRow, 'id'> => ({
+        data: result.data,
+        failed: result.isError,
+      })),
   });
-  const statusOf = (id: string) => {
-    const index = paged.items.findIndex((item) => item.id === id);
-    return { data: statuses[index]?.data, failed: statuses[index]?.isError ?? false };
-  };
+  const statusById = useMemo(() => {
+    const map = new Map<string, WorkspaceStatusView>();
+    paged.items.forEach((item, index) => {
+      map.set(item.id, statuses[index] ?? { data: undefined, failed: false });
+    });
+    return map;
+  }, [paged.items, statuses]);
+  const statusOf = useCallback(
+    (id: string): WorkspaceStatusView => statusById.get(id) ?? { data: undefined, failed: false },
+    [statusById],
+  );
 
-  const actionsOf = (workspace: WorkspaceDto) => (
-    <div className="dwp-ws-actions">
-      <Button onClick={() => navigateTo(workspacePath(workspace.id))}>
-        Mở<span className="dwp-visually-hidden"> workspace {workspace.name}</span>
-      </Button>
-      <Button
-        icon={<EditOutlined aria-hidden="true" />}
-        aria-label={`Sửa workspace ${workspace.name}`}
-        onClick={() => setEditing(workspace)}
-      />
-      <Button
-        danger
-        icon={<DeleteOutlined aria-hidden="true" />}
-        aria-label={`Xóa workspace ${workspace.name}`}
-        onClick={() => setDeleting(workspace)}
-      />
+  const fields = useWorkspaceFields({ statusOf, onEdit: setEditing, onDelete: setDeleting });
+  const columns = useListColumns('workspaces', fields, list.state.size);
+
+  const sortLabels = {
+    name: t('workspaces.sort.name'),
+    updatedAt: t('workspaces.sort.updatedAt'),
+  };
+  const filterCount = sortKey === null ? 0 : 1;
+  const activeFilters = filterCount + (search.trim() === '' ? 0 : 1);
+  const chips: FilterChip[] =
+    sortKey === null
+      ? []
+      : [
+          {
+            id: 'sort',
+            label: t('workspaces.chip.sort', { value: sortLabels[sortKey] }),
+            onRemove: () => list.setFilters({ sortKey: null, sortDirection: null }),
+          },
+        ];
+  const clearFilters = () => {
+    list.setSearch('');
+    list.setFilters({ sortKey: null, sortDirection: null });
+  };
+  const field = (label: string, control: ReactNode) => (
+    <div className="dwp-lv-filter-field">
+      <span className="dwp-lv-filter-label">{label}</span>
+      {control}
     </div>
   );
-  const columns: TableColumnsType<WorkspaceDto> = [
-    {
-      title: 'Workspace',
-      key: 'name',
-      render: (_value, workspace) => (
-        <div className="dwp-exec-row-main">
-          <Button
-            type="link"
-            className="dwp-exec-link"
-            onClick={() => navigateTo(workspacePath(workspace.id))}
-          >
-            {workspace.name}
-          </Button>
-          {workspace.description ? (
-            <Typography.Text type="secondary" className="dwp-ws-description">
-              {workspace.description}
-            </Typography.Text>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      title: 'Member và trạng thái',
-      key: 'status',
-      width: 260,
-      render: (_value, workspace) => {
-        const { data, failed } = statusOf(workspace.id);
-        return <WorkspaceMeta status={data} failed={failed} />;
-      },
-    },
-    {
-      title: 'Thao tác',
-      key: 'actions',
-      width: 200,
-      render: (_value, workspace) => actionsOf(workspace),
-    },
-  ];
 
-  return (
-    <div className="dwp-projects-screen">
-      <ListToolbar
-        label="workspace"
-        search={{
-          value: list.state.search,
-          onChange: list.setSearch,
-          label: 'Tìm workspace',
-          placeholder: 'Tìm theo tên hoặc mô tả…',
-        }}
-        onReset={list.reset}
-        activeFilters={list.activeFilters}
-        mode={list.state.mode}
-        effectiveMode={list.mode}
-        onModeChange={list.setMode}
-        size={list.state.size}
-        onSizeChange={list.setSize}
-        actions={
-          <>
-            <Button
-              type="primary"
-              icon={<PlusOutlined aria-hidden="true" />}
-              onClick={() => setCreating(true)}
-            >
-              Tạo workspace
-            </Button>
-            <Button
-              icon={<ReloadOutlined aria-hidden="true" />}
-              loading={query.isFetching && !query.isPending}
-              onClick={refresh}
-            >
-              Làm mới
-            </Button>
-          </>
+  let body: ReactNode;
+  if (query.isPending) {
+    body = <LoadingState label={t('workspaces.loading')} />;
+  } else if (query.isError) {
+    body = (
+      <ErrorState
+        title={t('workspaces.error')}
+        description={query.error.message}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  } else if (all.length === 0) {
+    body = (
+      <EmptyState
+        compact
+        title={t('workspaces.none')}
+        description={t('workspaces.noneHint')}
+        action={
+          <Button type="primary" onClick={() => setCreating(true)}>
+            {t('workspaces.createFirst')}
+          </Button>
         }
       />
+    );
+  } else if (workspaces.length === 0) {
+    body = (
+      <EmptyState
+        compact
+        title={t('workspaces.noMatch')}
+        action={<Button onClick={() => list.setSearch('')}>{t('workspaces.clearSearch')}</Button>}
+      />
+    );
+  } else {
+    body = (
+      <ListView
+        items={paged.items}
+        getKey={(workspace) => workspace.id}
+        mode={list.mode}
+        size={list.state.size}
+        label={t('workspaces.title')}
+        fields={columns}
+        virtualize={false}
+        sort={{
+          key: sortKey,
+          direction: sortDirection,
+          onChange: (key, direction) => list.setFilters({ sortKey: key, sortDirection: direction }),
+        }}
+      />
+    );
+  }
 
-      <section className="dwp-exec-panel" aria-labelledby="workspaces-heading">
-        <Typography.Title level={2} id="workspaces-heading" className="dwp-exec-heading">
-          Danh sách workspace
-        </Typography.Title>
-        {query.isPending ? (
-          <LoadingState label="Đang tải workspace" />
-        ) : query.isError ? (
-          <ErrorState
-            title="Không tải được danh sách workspace"
-            description={query.error.message}
-            onRetry={() => void query.refetch()}
+  const showTools = query.isSuccess && all.length > 0;
+  return (
+    <>
+      <PageActions>
+        <Button
+          type="primary"
+          icon={<PlusOutlined aria-hidden="true" />}
+          onClick={() => setCreating(true)}
+        >
+          {t('workspaces.create')}
+        </Button>
+        <Button
+          icon={<ReloadOutlined aria-hidden="true" />}
+          loading={query.isFetching && !query.isPending}
+          onClick={refresh}
+        >
+          {t('workspaces.refresh')}
+        </Button>
+      </PageActions>
+      {showTools ? (
+        <PageSummary>
+          <span role="status">
+            {search.trim() !== ''
+              ? t('workspaces.summary.filtered', { shown: workspaces.length, total: all.length })
+              : t('workspaces.summary.count', { n: all.length })}
+          </span>
+        </PageSummary>
+      ) : null}
+      {showTools ? (
+        <PageTray label={t('workspaces.tray.label')} count={activeFilters} stateKey="workspaces">
+          <ListTools
+            label={t('workspaces.toolsLabel')}
+            search={{
+              value: search,
+              onChange: list.setSearch,
+              label: t('workspaces.search.label'),
+              placeholder: t('workspaces.search.placeholder'),
+            }}
+            onReset={clearFilters}
+            activeFilters={activeFilters}
+            filterCount={filterCount}
+            chips={chips}
+            mode={list.state.mode}
+            effectiveMode={list.mode}
+            onModeChange={list.setMode}
+            size={list.state.size}
+            onSizeChange={list.setSize}
+            columns={columns}
+            onResetDisplay={() => {
+              list.setSize(list.defaults.size);
+              columns.reset();
+            }}
+            filters={field(
+              t('workspaces.filter.sort'),
+              <div className="dwp-lv-filter-row">
+                <Select<string>
+                  aria-label={t('workspaces.filter.sortAria')}
+                  value={sortKey ?? ''}
+                  options={[
+                    { value: '', label: t('workspaces.sort.default') },
+                    { value: 'name', label: sortLabels.name },
+                    { value: 'updatedAt', label: sortLabels.updatedAt },
+                  ]}
+                  onChange={(value) =>
+                    list.setFilters({
+                      sortKey: value === '' ? null : value,
+                      sortDirection: value === 'updatedAt' ? 'desc' : null,
+                    })
+                  }
+                />
+                <Select<'asc' | 'desc'>
+                  aria-label={t('workspaces.filter.directionAria')}
+                  value={sortDirection}
+                  disabled={sortKey === null}
+                  options={[
+                    { value: 'asc', label: t('workspaces.sort.asc') },
+                    { value: 'desc', label: t('workspaces.sort.desc') },
+                  ]}
+                  onChange={(value) => list.setFilter('sortDirection', value)}
+                />
+              </div>,
+            )}
           />
-        ) : all.length === 0 ? (
-          <EmptyState
-            compact
-            title="Chưa có workspace nào"
-            description="Workspace gom nhiều project để khởi động bằng một thao tác, dependency chạy trước."
-            action={
-              <Button type="primary" onClick={() => setCreating(true)}>
-                Tạo workspace đầu tiên
-              </Button>
-            }
-          />
-        ) : workspaces.length === 0 ? (
-          <EmptyState
-            compact
-            title="Không có workspace khớp từ khóa"
-            action={<Button onClick={() => list.setSearch('')}>Xóa tìm kiếm</Button>}
-          />
-        ) : (
-          <>
-            <ListView
-              items={paged.items}
-              getKey={(workspace) => workspace.id}
-              mode={list.mode}
-              size={list.state.size}
-              label="Danh sách workspace"
-              rowClassName="dwp-exec-row"
-              columns={columns}
-              renderRow={(workspace) => {
-                const { data, failed } = statusOf(workspace.id);
-                return (
-                  <>
-                    <div className="dwp-exec-row-main">
-                      <Button
-                        type="link"
-                        className="dwp-exec-link"
-                        onClick={() => navigateTo(workspacePath(workspace.id))}
-                      >
-                        {workspace.name}
-                      </Button>
-                      {workspace.description ? (
-                        <Typography.Text type="secondary" className="dwp-ws-description">
-                          {workspace.description}
-                        </Typography.Text>
-                      ) : null}
-                      <WorkspaceMeta status={data} failed={failed} />
-                    </div>
-                    {actionsOf(workspace)}
-                  </>
-                );
-              }}
-            />
+        </PageTray>
+      ) : null}
+      <ListRegion
+        footer={
+          showTools && workspaces.length > 0 ? (
             <ListPagination
-              label="workspace"
+              label={t('workspaces.pager')}
               total={workspaces.length}
               page={paged.page}
               pageSize={list.state.pageSize}
               onPageChange={list.setPage}
               onPageSizeChange={list.setPageSize}
             />
-          </>
-        )}
-      </section>
+          ) : null
+        }
+      >
+        <div className="dwp-region-pad">{body}</div>
+      </ListRegion>
 
       {creating ? (
         <WorkspaceFormModal
@@ -271,6 +297,6 @@ export function WorkspacesScreen() {
           onDeleted={() => setDeleting(null)}
         />
       ) : null}
-    </div>
+    </>
   );
 }

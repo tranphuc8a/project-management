@@ -8,6 +8,13 @@ import {
   viewports,
 } from './support';
 import {
+  fieldIdsOf,
+  openDisplay,
+  openFilters,
+  tableHeaders,
+  type ListSizeName,
+} from './list-support';
+import {
   files,
   installMonitoringMock,
   makeNotification,
@@ -40,6 +47,13 @@ async function pick(page: Page, combobox: Locator, optionText: string | RegExp) 
 }
 
 const popconfirm = (page: Page) => page.locator('.ant-popconfirm');
+// The notification list is a table (rows on a narrow viewport): one locator for both.
+const notificationList = (page: Page) =>
+  page
+    .getByRole('table', { name: 'Danh sách thông báo' })
+    .or(page.getByRole('list', { name: 'Danh sách thông báo' }));
+const notificationRows = (page: Page) =>
+  notificationList(page).locator('tbody tr.ant-table-row, :scope > li');
 /** Antd button-style radios hide the input; the visible label is what a user clicks. */
 const radio = (page: Page, name: string | RegExp) =>
   page.locator('label.ant-radio-button-wrapper').filter({ hasText: name });
@@ -307,6 +321,134 @@ function seedNotifications(api: MonitoringFilesBackupApi) {
   ];
 }
 
+// LR-4d: the notification list on the list frame v2.
+test.describe('notifications list on the list frame v2', () => {
+  const expected: Record<ListSizeName, string[]> = {
+    small: ['title', 'severity', 'actions'],
+    normal: ['title', 'severity', 'project', 'delivery', 'actions'],
+    large: ['title', 'severity', 'project', 'delivery', 'body', 'time', 'actions'],
+    huge: ['title', 'severity', 'project', 'delivery', 'body', 'time', 'details', 'actions'],
+  };
+
+  test('AC-4: a row shows only the fields of the density (small has at most four); actions stay', async ({
+    page,
+  }) => {
+    const api = new MonitoringFilesBackupApi();
+    seedNotifications(api);
+    await installMonitoringMock(page, api);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const counts: number[] = [];
+    for (const size of ['small', 'normal', 'large', 'huge'] as const) {
+      await page.goto(`/notifications?view=list&size=${size}`);
+      await expect(page.locator('[data-notification-id="n-fail"]')).toBeVisible();
+      const ids = await fieldIdsOf(page, '[data-notification-id="n-fail"]');
+      expect(ids.slice().sort(), size).toEqual(expected[size].slice().sort());
+      counts.push(ids.length);
+      if (size === 'small') expect(ids.length).toBeLessThanOrEqual(4);
+      // Open and mark-read keep their accessible names at every density.
+      await expect(
+        page.getByRole('link', { name: /^Mở dòng lỗi đầu tiên.*Run của alpha-web thất bại$/ }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Đánh dấu đã đọc: Run của alpha-web thất bại' }),
+      ).toBeVisible();
+    }
+    expect(counts).toEqual([...counts].sort((left, right) => left - right));
+  });
+
+  test('AC-5: hide and reorder columns with the keyboard, keep them after a reload, reset', async ({
+    page,
+  }) => {
+    const api = new MonitoringFilesBackupApi();
+    seedNotifications(api);
+    await installMonitoringMock(page, api);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/notifications?view=detail&size=normal');
+    await expect(notificationRows(page).first()).toBeVisible();
+    expect(await tableHeaders(page)).toEqual([
+      'Thông báo',
+      'Mức',
+      'Project',
+      'Gửi qua',
+      'Thao tác',
+    ]);
+    const dialog = await openDisplay(page);
+    const columns = dialog.getByRole('region', { name: 'Chọn và sắp xếp cột' });
+    await expect(columns.getByRole('checkbox', { name: /Thông báo/ })).toBeDisabled();
+    await expect(columns.getByRole('checkbox', { name: /Thao tác/ })).toBeDisabled();
+    const delivery = columns.getByRole('checkbox', { name: 'Gửi qua' });
+    await delivery.focus();
+    await page.keyboard.press('Space');
+    await expect(delivery).not.toBeChecked();
+    const up = columns.getByRole('button', { name: /^Chuyển cột Mức lên vị trí/ });
+    await up.focus();
+    await page.keyboard.press('Enter');
+    await expect(columns.getByRole('status')).toContainText('Cột Mức ở vị trí 1 trên 8');
+    await page.keyboard.press('Escape');
+    const customised = ['Mức', 'Thông báo', 'Project', 'Thao tác'];
+    expect(await tableHeaders(page)).toEqual(customised);
+    await page.reload();
+    await expect(notificationRows(page).first()).toBeVisible();
+    expect(await tableHeaders(page)).toEqual(customised);
+    const again = await openDisplay(page);
+    await again.getByRole('button', { name: 'Đặt lại theo cỡ' }).click();
+    expect(await tableHeaders(page)).toContain('Gửi qua');
+    expect(
+      await page.evaluate(() => localStorage.getItem('dwp.list.notifications.cols.v1')),
+    ).toBeNull();
+  });
+
+  test('search inside the page filters the rows; the empty result offers to clear it', async ({
+    page,
+  }) => {
+    const api = new MonitoringFilesBackupApi();
+    seedNotifications(api);
+    await installMonitoringMock(page, api);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/notifications?view=detail');
+    await expect(notificationRows(page)).toHaveCount(3);
+    await page.getByRole('searchbox', { name: 'Tìm trong trang' }).fill('cổng');
+    await expect(notificationRows(page)).toHaveCount(1);
+    await expect(notificationList(page)).toContainText('Cổng 3000 bị chiếm');
+    await page.getByRole('searchbox', { name: 'Tìm trong trang' }).fill('zzzz');
+    await expect(page.getByText('Không có thông báo khớp từ khóa')).toBeVisible();
+    await page.getByRole('button', { name: 'Xóa tìm kiếm' }).click();
+    await expect(notificationRows(page)).toHaveCount(3);
+  });
+});
+
+// Reduced matrix of the list frame v2 (slow machine): small and huge at the two extreme widths,
+// the normal density at the middle ones; dark and light.
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(`notifications list v2: ${colorScheme} overflow + axe across sizes and viewports`, async ({
+    page,
+  }) => {
+    test.setTimeout(900_000);
+    const errors = captureRuntimeErrors(page);
+    const api = new MonitoringFilesBackupApi();
+    seedNotifications(api);
+    await installMonitoringMock(page, api);
+    await page.emulateMedia({ colorScheme });
+    const combos: Array<[number, number, ListSizeName]> = [
+      [1280, 720, 'small'],
+      [1280, 720, 'huge'],
+      [1024, 768, 'normal'],
+      [768, 1024, 'normal'],
+      [390, 844, 'small'],
+      [390, 844, 'huge'],
+    ];
+    for (const [width, height, size] of combos) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/notifications?size=${size}`);
+      await expect(notificationRows(page)).toHaveCount(3);
+      const label = `notifications-v2/${colorScheme}/${width}/${size}`;
+      await expectNoHorizontalOverflow(page, label);
+      await expectNoSeriousAxeViolations(page, label);
+    }
+    expect(unexpected(errors)).toEqual([]);
+  });
+}
+
 test.describe('notifications', () => {
   test('list, filters, mark as read and the bell count', async ({ page }) => {
     const errors = captureRuntimeErrors(page);
@@ -315,19 +457,22 @@ test.describe('notifications', () => {
     await installMonitoringMock(page, api);
     await page.goto('/notifications');
 
-    const list = page.getByRole('list', { name: 'Danh sách thông báo' });
-    await expect(list.getByRole('listitem')).toHaveCount(3);
+    const list = notificationList(page);
+    const rows = notificationRows(page);
+    await expect(rows).toHaveCount(3);
     await expect(page.getByRole('button', { name: 'Thông báo, 2 chưa đọc' })).toBeVisible();
 
+    await openFilters(page);
     await radio(page, /Chưa đọc/).click();
-    await expect(list.getByRole('listitem')).toHaveCount(2);
+    await expect(rows).toHaveCount(2);
     await pick(page, page.getByRole('combobox', { name: 'Lọc theo mức' }), 'Lỗi');
-    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(rows).toHaveCount(1);
     await expect(list).toContainText('Run của alpha-web thất bại');
     await pick(page, page.getByRole('combobox', { name: 'Lọc theo project' }), 'beta-api');
     await expect(page.getByText('Không có thông báo khớp bộ lọc')).toBeVisible();
-    await page.getByRole('button', { name: 'Bỏ lọc' }).click();
-    await expect(list.getByRole('listitem')).toHaveCount(3);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Bỏ lọc \(\d+\)$/ }).click();
+    await expect(rows).toHaveCount(3);
 
     // a failed execution links straight to its first error line
     await expect(
@@ -365,9 +510,7 @@ test.describe('notifications', () => {
       }),
     );
     await expect(page.getByRole('button', { name: 'Thông báo, 3 chưa đọc' })).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Danh sách thông báo' })).toContainText(
-      'Process mất theo dõi',
-    );
+    await expect(notificationList(page)).toContainText('Process mất theo dõi');
     await expect(
       page.getByRole('status').filter({ hasText: 'Có 1 thông báo mới, 3 chưa đọc.' }),
     ).toBeAttached();
@@ -1406,9 +1549,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
         name: 'notifications',
         path: '/notifications',
         ready: async () => {
-          await expect(
-            page.getByRole('list', { name: 'Danh sách thông báo' }).getByRole('listitem'),
-          ).toHaveCount(3);
+          await expect(notificationRows(page)).toHaveCount(3);
           await expect(
             page.getByRole('switch', { name: 'Thông báo trình duyệt (chung)' }),
           ).toBeVisible();

@@ -17,10 +17,43 @@
 }
 
 .dwp-notif-body.ant-typography {
+  display: -webkit-box;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--dwp-notif-lines, 1);
+  line-clamp: var(--dwp-notif-lines, 1);
+}
+
+.dwp-notif-titlecell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-notif-stackcell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dwp-notif-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-block);
+  min-width: 0;
+}
+
+.dwp-notif-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+  min-width: 0;
 }
 
 .dwp-notif-delivery-note {
+  flex: 1 0 100%;
   color: var(--dwp-text-secondary);
   font-size: var(--dwp-font-size-caption);
   overflow-wrap: anywhere;

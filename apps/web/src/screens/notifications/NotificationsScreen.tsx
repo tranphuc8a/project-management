@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CheckOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Button, Radio, Select, Typography, type TableColumnsType } from 'antd';
+import { Button, Radio, Select, Typography } from 'antd';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FirstErrorLocationDto, NotificationDto } from '@dwp/contracts';
+import type { NotificationDto } from '@dwp/contracts';
 import {
   listNotifications,
   markNotificationsRead,
@@ -15,106 +15,43 @@ import {
   ErrorState,
   InlineError,
   ListPagination,
-  ListToolbar,
+  ListRegion,
+  ListTools,
   ListView,
   LoadingState,
+  PageActions,
+  PageSummary,
+  PageTray,
+  useListColumns,
   useListView,
+  usePageKind,
+  type FilterChip,
 } from '../../design-system';
-import { AppLink } from '../../shell/AppLink';
-import { formatTimestamp } from '../environments/env-model';
-import { useFirstErrorClick, useFirstErrors } from '../overview/useFirstErrors';
+import { useT } from '../../i18n';
+import { useFirstErrors } from '../overview/useFirstErrors';
+import { useNotificationFields } from './notification-fields';
 import { PreferencesPanel } from './PreferencesPanel';
-import { SeverityTag } from './SeverityTag';
 import {
-  describeDelivery,
   describeNotificationError,
   emptyListText,
   filtersToParams,
-  notificationTarget,
+  matchesNotificationQuery,
   severityLabels,
   SEVERITIES,
   type NotificationFilters,
 } from './notifications-model';
 import { useLastDelivery } from './useNotificationsLive';
 import '../executions/executions.css';
-import '../projects/projects.css';
 import './notifications.css';
-
-type ItemProps = {
-  notification: NotificationDto;
-  projectName: string | null;
-  firstError: FirstErrorLocationDto | null | undefined;
-  onRead: (id: string) => void;
-};
-
-function NotificationActions({ notification, firstError, onRead }: ItemProps) {
-  const clickFor = useFirstErrorClick();
-  const target = notificationTarget(notification, firstError);
-  return (
-    <div className="dwp-notif-actions">
-      {target ? (
-        <AppLink
-          className="dwp-ov-link"
-          to={target.to}
-          {...(target.firstErrorFor ? { onClick: clickFor(target.firstErrorFor, firstError) } : {})}
-          aria-label={`${target.label}: ${notification.title}`}
-        >
-          {target.label}
-        </AppLink>
-      ) : null}
-      {notification.read ? null : (
-        <Button
-          size="small"
-          icon={<CheckOutlined aria-hidden="true" />}
-          onClick={() => onRead(notification.id)}
-          aria-label={`Đánh dấu đã đọc: ${notification.title}`}
-        >
-          Đã đọc
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function NotificationBody({
-  notification,
-  projectName,
-}: {
-  notification: NotificationDto;
-  projectName: string | null;
-}) {
-  const delivery = describeDelivery(notification);
-  return (
-    <div className="dwp-exec-row-main">
-      <div className="dwp-exec-row-meta">
-        <SeverityTag severity={notification.severity} />
-        {notification.read ? null : <span className="dwp-notif-unread-tag">Chưa đọc</span>}
-        <strong className="dwp-notif-title">{notification.title}</strong>
-      </div>
-      {notification.body ? (
-        <Typography.Text type="secondary" className="dwp-notif-body">
-          {notification.body}
-        </Typography.Text>
-      ) : null}
-      <span className="dwp-exec-row-meta">
-        {projectName ? `${projectName} · ` : ''}
-        {formatTimestamp(notification.createdAt)} · {delivery.label}
-      </span>
-      {delivery.note ? (
-        <span className="dwp-notif-delivery-note" data-delivered="false">
-          {delivery.note}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 /** `/notifications`: list, filters, mark-as-read and the preferences. */
 export function NotificationsScreen() {
+  usePageKind('workbench');
+  const { t } = useT();
   const queryClient = useQueryClient();
   const connected = useRealtimeStatus() === 'connected';
   // Notifications page by cursor, so page and filters are remembered but not written to the URL.
-  const list = useListView('notifications', { mode: 'list' }, { url: false });
+  const list = useListView('notifications', { mode: 'detail' }, { url: false });
   const filters: NotificationFilters = {
     read: list.filter('read') === 'unread' ? 'unread' : 'all',
     severity: (list.filter('severity') || 'all') as NotificationFilters['severity'],
@@ -122,6 +59,7 @@ export function NotificationsScreen() {
   };
   const pageSize = list.state.pageSize;
   const page = list.state.page;
+  const search = list.state.search;
   const params = filtersToParams(filters, pageSize);
   const filterKey = JSON.stringify(params);
   // cursors[n] opens page n + 2; page 1 needs none.
@@ -135,12 +73,15 @@ export function NotificationsScreen() {
     queryFn: () => listProjects({ includeArchived: true }),
     retry: false,
   });
-  const projectList = (projects.data?.data ?? []).map((project) => ({
-    id: project.id,
-    name: project.name,
-  }));
-  const nameOf = (id: string | null) =>
-    id ? (projectList.find((project) => project.id === id)?.name ?? id) : null;
+  const projectList = useMemo(
+    () => (projects.data?.data ?? []).map((project) => ({ id: project.id, name: project.name })),
+    [projects.data],
+  );
+  const nameOf = useCallback(
+    (id: string | null) =>
+      id ? (projectList.find((project) => project.id === id)?.name ?? id) : null,
+    [projectList],
+  );
 
   const query = useQuery({
     queryKey: notificationKeys.list({ ...params, ...(cursor ? { cursor } : {}) }),
@@ -148,7 +89,11 @@ export function NotificationsScreen() {
     placeholderData: keepPreviousData,
     refetchInterval: connected ? false : 10_000,
   });
-  const items = useMemo(() => query.data?.items ?? [], [query.data]);
+  const loaded = query.data?.items;
+  const items = useMemo(
+    () => (loaded ?? []).filter((item) => matchesNotificationQuery(item, search, nameOf)),
+    [loaded, search, nameOf],
+  );
   const nextCursor = query.data?.nextCursor ?? null;
   const unread = query.data?.unread ?? 0;
 
@@ -169,7 +114,7 @@ export function NotificationsScreen() {
 
   const failureIds = [
     ...new Set(
-      items
+      (loaded ?? [])
         .filter((item) => item.executionId && /^execution\.(failed|timed_out)$/.test(item.type))
         .map((item) => item.executionId as string),
     ),
@@ -191,9 +136,15 @@ export function NotificationsScreen() {
       }),
     onSuccess: afterWrite,
   });
+  const { mutate: mutateRead } = markRead;
+  const onRead = useCallback((id: string) => mutateRead([id]), [mutateRead]);
+  const firstErrorOf = (notification: NotificationDto) =>
+    notification.executionId ? firstErrors.get(notification.executionId) : null;
+
+  const fields = useNotificationFields({ projectName: nameOf, firstErrorOf, onRead });
+  const columns = useListColumns('notifications', fields, list.state.size);
 
   const refreshFailed = query.isRefetchError;
-  const retryList = () => void query.refetch();
   const empty = emptyListText(filters);
   const writeError = markRead.error ?? markAll.error;
   const itemProps = (notification: NotificationDto) => ({
@@ -201,168 +152,235 @@ export function NotificationsScreen() {
     'data-read': notification.read ? 'true' : 'false',
     'data-notification-id': notification.id,
   });
-  const propsFor = (notification: NotificationDto): ItemProps => ({
-    notification,
-    projectName: nameOf(notification.projectId),
-    firstError: notification.executionId ? firstErrors.get(notification.executionId) : null,
-    onRead: (id) => markRead.mutate([id]),
-  });
-  const columns: TableColumnsType<NotificationDto> = [
-    {
-      title: 'Thông báo',
-      key: 'body',
-      render: (_value, notification) => (
-        <NotificationBody
-          notification={notification}
-          projectName={nameOf(notification.projectId)}
-        />
-      ),
-    },
-    {
-      title: 'Thao tác',
-      key: 'actions',
-      width: 220,
-      render: (_value, notification) => <NotificationActions {...propsFor(notification)} />,
-    },
-  ];
 
-  return (
-    <div className="dwp-projects-screen">
-      <ListToolbar
-        label="thông báo"
-        mode={list.state.mode}
-        effectiveMode={list.mode}
-        onModeChange={list.setMode}
-        size={list.state.size}
-        onSizeChange={list.setSize}
-        onReset={list.reset}
-        activeFilters={list.activeFilters}
-        filters={
-          <div role="group" aria-label="Bộ lọc thông báo" className="dwp-lv-filters">
-            <Radio.Group
-              optionType="button"
-              buttonStyle="solid"
-              value={filters.read}
-              aria-label="Lọc theo trạng thái đọc"
-              onChange={(event) => list.setFilter('read', event.target.value as string)}
-              options={[
-                { value: 'all', label: 'Tất cả' },
-                { value: 'unread', label: `Chưa đọc${unread > 0 ? ` (${unread})` : ''}` },
-              ]}
-            />
-            <Select<NotificationFilters['severity']>
-              className="dwp-projects-select"
-              value={filters.severity}
-              aria-label="Lọc theo mức"
-              onChange={(severity) => list.setFilter('severity', severity)}
-              options={[
-                { value: 'all', label: 'Mọi mức' },
-                ...SEVERITIES.map((severity) => ({
-                  value: severity,
-                  label: severityLabels[severity],
-                })),
-              ]}
-            />
-            <Select<string>
-              className="dwp-projects-select"
-              value={filters.projectId}
-              aria-label="Lọc theo project"
-              showSearch={{ optionFilterProp: 'label' }}
-              onChange={(projectId) => list.setFilter('projectId', projectId)}
-              options={[
-                { value: 'all', label: 'Mọi project' },
-                ...projectList.map((project) => ({ value: project.id, label: project.name })),
-              ]}
-            />
-          </div>
-        }
-        actions={
-          <>
-            <Button
-              icon={<CheckOutlined aria-hidden="true" />}
-              disabled={unread === 0}
-              loading={markAll.isPending}
-              onClick={() => markAll.mutate()}
-            >
-              {filters.projectId === 'all'
-                ? 'Đánh dấu tất cả đã đọc'
-                : 'Đánh dấu đã đọc cho project này'}
-            </Button>
-            <Button
-              icon={<ReloadOutlined aria-hidden="true" />}
-              loading={query.isFetching && !query.isPending}
-              onClick={afterWrite}
-            >
-              Làm mới
-            </Button>
-          </>
-        }
+  const filterCount =
+    (filters.read === 'unread' ? 1 : 0) +
+    (filters.severity !== 'all' ? 1 : 0) +
+    (filters.projectId !== 'all' ? 1 : 0);
+  const activeFilters = filterCount + (search.trim() === '' ? 0 : 1);
+  const clearFilters = () => {
+    list.setSearch('');
+    list.setFilters({ read: null, severity: null, projectId: null });
+  };
+  const chips: FilterChip[] = [];
+  if (filters.read === 'unread') {
+    chips.push({
+      id: 'read',
+      label: t('notifications.chip.unread'),
+      onRemove: () => list.setFilter('read', null),
+    });
+  }
+  if (filters.severity !== 'all') {
+    chips.push({
+      id: 'severity',
+      label: t('notifications.chip.severity', { value: severityLabels[filters.severity] }),
+      onRemove: () => list.setFilter('severity', null),
+    });
+  }
+  if (filters.projectId !== 'all') {
+    chips.push({
+      id: 'project',
+      label: t('notifications.chip.project', { value: nameOf(filters.projectId) ?? '' }),
+      onRemove: () => list.setFilter('projectId', null),
+    });
+  }
+  const field = (label: string, control: ReactNode) => (
+    <div className="dwp-lv-filter-field">
+      <span className="dwp-lv-filter-label">{label}</span>
+      {control}
+    </div>
+  );
+
+  const failedHard = query.isError && !query.data;
+  const showTools = !query.isPending && !failedHard;
+  let body: ReactNode;
+  if (query.isPending) {
+    body = <LoadingState label={t('notifications.loading')} />;
+  } else if (failedHard) {
+    body = (
+      <ErrorState
+        title={t('notifications.error')}
+        description={describeNotificationError(query.error).description}
+        onRetry={() => void query.refetch()}
       />
-
-      {writeError ? <InlineError {...describeNotificationError(writeError)} /> : null}
-
-      <section className="dwp-exec-panel" aria-labelledby="notifications-heading">
-        <Typography.Title level={2} id="notifications-heading" className="dwp-exec-heading">
-          Thông báo
-        </Typography.Title>
-        {query.isPending ? (
-          <LoadingState label="Đang tải thông báo" />
-        ) : query.isError && !query.data ? (
-          <ErrorState
-            title="Không tải được thông báo"
-            description={describeNotificationError(query.error).description}
+    );
+  } else if (items.length === 0) {
+    body =
+      search.trim() !== '' && (loaded?.length ?? 0) > 0 ? (
+        <EmptyState
+          compact
+          title={t('notifications.searchEmpty')}
+          description={t('notifications.searchEmptyHint')}
+          action={
+            <Button onClick={() => list.setSearch('')}>{t('notifications.clearSearch')}</Button>
+          }
+        />
+      ) : (
+        <EmptyState compact title={empty.title} description={empty.description} />
+      );
+  } else {
+    body = (
+      <>
+        <ListView
+          items={items}
+          getKey={(notification) => notification.id}
+          mode={list.mode}
+          size={list.state.size}
+          label={t('notifications.list')}
+          fields={columns}
+          virtualize={false}
+          itemProps={itemProps}
+        />
+        {refreshFailed ? (
+          <InlineError
+            title={t('notifications.refreshFailed')}
+            description={t('notifications.refreshFailedHint')}
             onRetry={() => void query.refetch()}
           />
-        ) : items.length === 0 ? (
-          <EmptyState compact title={empty.title} description={empty.description} />
-        ) : (
-          <>
-            <ListView
-              items={items}
-              getKey={(notification) => notification.id}
-              mode={list.mode}
-              size={list.state.size}
-              label="Danh sách thông báo"
-              rowClassName="dwp-exec-row"
-              itemProps={itemProps}
-              columns={columns}
-              renderRow={(notification) => (
-                <>
-                  <NotificationBody
-                    notification={notification}
-                    projectName={nameOf(notification.projectId)}
-                  />
-                  <NotificationActions {...propsFor(notification)} />
-                </>
-              )}
-            />
-            {refreshFailed ? (
-              <InlineError
-                title="Không làm mới được danh sách"
-                description="Đang hiện dữ liệu lần tải trước."
-                onRetry={retryList}
-              />
-            ) : null}
-          </>
-        )}
-        {!query.isPending && !(query.isError && !query.data) ? (
-          <ListPagination
-            label="thông báo"
-            page={page}
-            pageSize={pageSize}
-            hasMore={nextCursor !== null}
-            onPageChange={goToPage}
-            onPageSizeChange={list.setPageSize}
-          />
         ) : null}
-      </section>
+      </>
+    );
+  }
 
-      <section className="dwp-exec-panel" aria-labelledby="notif-prefs-heading">
-        <Typography.Title level={2} id="notif-prefs-heading" className="dwp-exec-heading">
-          Tùy chọn thông báo
-        </Typography.Title>
-        <PreferencesPanel projects={projectList} lastDelivery={lastDelivery} />
-      </section>
-    </div>
+  return (
+    <>
+      <PageActions>
+        <Button
+          icon={<CheckOutlined aria-hidden="true" />}
+          disabled={unread === 0}
+          loading={markAll.isPending}
+          onClick={() => markAll.mutate()}
+        >
+          {filters.projectId === 'all'
+            ? t('notifications.markAll')
+            : t('notifications.markAllProject')}
+        </Button>
+        <Button
+          icon={<ReloadOutlined aria-hidden="true" />}
+          loading={query.isFetching && !query.isPending}
+          onClick={afterWrite}
+        >
+          {t('notifications.refresh')}
+        </Button>
+      </PageActions>
+      {showTools && loaded ? (
+        <PageSummary>
+          <span role="status">{t('notifications.summary', { n: loaded.length, unread })}</span>
+        </PageSummary>
+      ) : null}
+      {showTools ? (
+        <PageTray
+          label={t('notifications.tray.label')}
+          count={activeFilters}
+          stateKey="notifications"
+        >
+          <ListTools
+            label={t('notifications.toolsLabel')}
+            search={{
+              value: search,
+              onChange: list.setSearch,
+              label: t('notifications.search.label'),
+              placeholder: t('notifications.search.placeholder'),
+            }}
+            onReset={clearFilters}
+            activeFilters={activeFilters}
+            filterCount={filterCount}
+            chips={chips}
+            mode={list.state.mode}
+            effectiveMode={list.mode}
+            onModeChange={list.setMode}
+            size={list.state.size}
+            onSizeChange={list.setSize}
+            columns={columns}
+            onResetDisplay={() => {
+              list.setSize(list.defaults.size);
+              columns.reset();
+            }}
+            filters={
+              <div role="group" aria-label={t('notifications.filters.group')}>
+                {field(
+                  t('notifications.filter.read'),
+                  <Radio.Group
+                    optionType="button"
+                    buttonStyle="solid"
+                    value={filters.read}
+                    aria-label={t('notifications.filter.readAria')}
+                    onChange={(event) => list.setFilter('read', event.target.value as string)}
+                    options={[
+                      { value: 'all', label: t('notifications.filter.all') },
+                      {
+                        value: 'unread',
+                        label:
+                          unread > 0
+                            ? t('notifications.filter.unreadCount', { n: unread })
+                            : t('notifications.filter.unread'),
+                      },
+                    ]}
+                  />,
+                )}
+                {field(
+                  t('notifications.filter.severity'),
+                  <Select<NotificationFilters['severity']>
+                    value={filters.severity}
+                    aria-label={t('notifications.filter.severityAria')}
+                    onChange={(severity) => list.setFilter('severity', severity)}
+                    options={[
+                      { value: 'all', label: t('notifications.filter.anySeverity') },
+                      ...SEVERITIES.map((severity) => ({
+                        value: severity,
+                        label: severityLabels[severity],
+                      })),
+                    ]}
+                  />,
+                )}
+                {field(
+                  t('notifications.filter.project'),
+                  <Select<string>
+                    value={filters.projectId}
+                    aria-label={t('notifications.filter.projectAria')}
+                    showSearch={{ optionFilterProp: 'label' }}
+                    onChange={(projectId) => list.setFilter('projectId', projectId)}
+                    options={[
+                      { value: 'all', label: t('notifications.filter.anyProject') },
+                      ...projectList.map((project) => ({ value: project.id, label: project.name })),
+                    ]}
+                  />,
+                )}
+              </div>
+            }
+          />
+        </PageTray>
+      ) : null}
+      <ListRegion
+        footer={
+          showTools ? (
+            <ListPagination
+              label={t('notifications.pager')}
+              page={page}
+              pageSize={pageSize}
+              hasMore={nextCursor !== null}
+              onPageChange={goToPage}
+              onPageSizeChange={list.setPageSize}
+            />
+          ) : null
+        }
+      >
+        <div className="dwp-region-pad dwp-notif-stack">
+          {writeError ? <InlineError {...describeNotificationError(writeError)} /> : null}
+          <section className="dwp-notif-section" aria-labelledby="notifications-heading">
+            <Typography.Title level={2} id="notifications-heading" className="dwp-exec-heading">
+              {t('notifications.title')}
+            </Typography.Title>
+            {body}
+          </section>
+          <section className="dwp-notif-section" aria-labelledby="notif-prefs-heading">
+            <Typography.Title level={2} id="notif-prefs-heading" className="dwp-exec-heading">
+              {t('notifications.prefs.title')}
+            </Typography.Title>
+            <PreferencesPanel projects={projectList} lastDelivery={lastDelivery} />
+          </section>
+        </div>
+      </ListRegion>
+    </>
   );
 }

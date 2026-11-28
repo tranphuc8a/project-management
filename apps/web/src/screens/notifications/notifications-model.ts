@@ -71,6 +71,25 @@ export function emptyListText(filters: NotificationFilters): {
   };
 }
 
+/** Search inside the loaded page: title, body, project name and type; every word must match. */
+export function matchesNotificationQuery(
+  notification: NotificationDto,
+  query: string,
+  projectName: (id: string | null) => string | null,
+): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const haystack = [
+    notification.title,
+    notification.body,
+    projectName(notification.projectId) ?? '',
+    notification.type,
+  ]
+    .join(' ')
+    .toLowerCase();
+  return words.every((word) => haystack.includes(word));
+}
+
 // --- Browser (desktop) delivery -------------------------------------------------------------
 
 export const BROWSER_DENIED_MESSAGE =

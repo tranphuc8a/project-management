@@ -1,7 +1,18 @@
 /* Workspaces screens (list, detail, run state table, dependency layers) */
 .dwp-ws-description.ant-typography {
+  display: -webkit-box;
   margin: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--dwp-ws-lines, 1);
+  line-clamp: var(--dwp-ws-lines, 1);
+}
+
+.dwp-ws-stackcell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .dwp-ws-actions {

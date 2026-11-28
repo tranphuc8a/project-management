@@ -232,6 +232,15 @@ export function ListView<T>({
                 sort.onChange(field.sortKey, changed.order === 'ascend' ? 'asc' : 'desc');
               }
             }}
+            {...(itemProps
+              ? {
+                  // The table's `<tr>` carries the same class and data attributes as the `<li>`.
+                  onRow: (item: T) => {
+                    const { className: rowClass, ...rest } = itemProps(item);
+                    return { ...rest, ...(rowClass ? { className: rowClass } : {}) };
+                  },
+                }
+              : {})}
             {...(virtual ? { virtual: true, scroll } : {})}
           />
         </div>
