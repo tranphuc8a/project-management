@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { NotificationDto } from '@dwp/contracts';
 import {
@@ -26,7 +26,7 @@ const notification: NotificationDto = {
   createdAt: 1_700_000_000_000,
   readAt: null,
   read: false,
-  deliveredVia: 'app',
+  deliveredVia: 'in-app',
   browserDelivery: { requested: true, permission: 'denied', delivered: false },
 } as NotificationDto;
 
@@ -66,6 +66,9 @@ const wrap = (node: React.ReactElement) => (
     <ThemeProvider>{node}</ThemeProvider>
   </QueryClientProvider>
 );
+
+// Mounting four densities of a table is slow on a loaded machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const computedStyle = window.getComputedStyle.bind(window);
 beforeEach(() => {

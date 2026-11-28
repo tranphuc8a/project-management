@@ -8,9 +8,11 @@ import {
   viewports,
 } from './support';
 import {
+  ensureTools,
   fieldIdsOf,
   openDisplay,
   openFilters,
+  setSize,
   tableHeaders,
   type ListSizeName,
 } from './list-support';
@@ -322,6 +324,12 @@ function seedNotifications(api: MonitoringFilesBackupApi) {
 }
 
 // LR-4d: the notification list on the list frame v2.
+/** The list keeps mode and size out of the URL: choose the row mode and the density in the dialog. */
+async function ensureList(page: Page, size: ListSizeName) {
+  await ensureTools(page);
+  await page.getByRole('button', { name: 'Danh sách', exact: true }).click();
+  await setSize(page, size);
+}
 test.describe('notifications list on the list frame v2', () => {
   const expected: Record<ListSizeName, string[]> = {
     small: ['title', 'severity', 'actions'],
@@ -339,7 +347,9 @@ test.describe('notifications list on the list frame v2', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const counts: number[] = [];
     for (const size of ['small', 'normal', 'large', 'huge'] as const) {
-      await page.goto(`/notifications?view=list&size=${size}`);
+      // The notification list keeps its state out of the URL: mode and size come from the dialog.
+      await page.goto('/notifications');
+      await ensureList(page, size);
       await expect(page.locator('[data-notification-id="n-fail"]')).toBeVisible();
       const ids = await fieldIdsOf(page, '[data-notification-id="n-fail"]');
       expect(ids.slice().sort(), size).toEqual(expected[size].slice().sort());
@@ -363,7 +373,8 @@ test.describe('notifications list on the list frame v2', () => {
     seedNotifications(api);
     await installMonitoringMock(page, api);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto('/notifications?view=detail&size=normal');
+    await page.goto('/notifications');
+    await setSize(page, 'normal');
     await expect(notificationRows(page).first()).toBeVisible();
     expect(await tableHeaders(page)).toEqual([
       'Thông báo',
@@ -405,7 +416,7 @@ test.describe('notifications list on the list frame v2', () => {
     seedNotifications(api);
     await installMonitoringMock(page, api);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto('/notifications?view=detail');
+    await page.goto('/notifications');
     await expect(notificationRows(page)).toHaveCount(3);
     await page.getByRole('searchbox', { name: 'Tìm trong trang' }).fill('cổng');
     await expect(notificationRows(page)).toHaveCount(1);
@@ -439,7 +450,8 @@ for (const colorScheme of ['dark', 'light'] as const) {
     ];
     for (const [width, height, size] of combos) {
       await page.setViewportSize({ width, height });
-      await page.goto(`/notifications?size=${size}`);
+      await page.goto('/notifications');
+      await setSize(page, size);
       await expect(notificationRows(page)).toHaveCount(3);
       const label = `notifications-v2/${colorScheme}/${width}/${size}`;
       await expectNoHorizontalOverflow(page, label);

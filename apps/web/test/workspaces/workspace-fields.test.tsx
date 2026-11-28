@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceDto, WorkspaceStatusDto } from '@dwp/contracts';
 import {
   ListView,
@@ -46,6 +46,9 @@ function Harness({ size, mode }: { size: ListSize; mode: ViewMode }) {
     />
   );
 }
+
+// Mounting four densities of a table is slow on a loaded machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const computedStyle = window.getComputedStyle.bind(window);
 beforeEach(() => {

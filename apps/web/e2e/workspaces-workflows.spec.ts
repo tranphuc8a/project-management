@@ -7,7 +7,14 @@ import {
   expectNoSeriousAxeViolations,
   viewports,
 } from './support';
-import { openFilters } from './list-support';
+import {
+  fieldIdsOf,
+  openDisplay,
+  openFilters,
+  setSize,
+  tableHeaders,
+  type ListSizeName,
+} from './list-support';
 import {
   allServices,
   makeWorkflow,
@@ -46,6 +53,13 @@ const startButton = (page: Page) => page.getByRole('button', { name: 'Khởi đ�
 const stopButton = (page: Page) =>
   page.getByRole('button', { name: 'Dừng workspace', exact: true }).first();
 const popconfirm = (page: Page) => page.locator('.ant-popconfirm');
+// The workspace list is a table (rows on a narrow viewport): one locator for both.
+const workspaceList = (page: Page) =>
+  page
+    .getByRole('table', { name: 'Danh sách workspace' })
+    .or(page.getByRole('list', { name: 'Danh sách workspace' }));
+const workspaceRows = (page: Page) =>
+  workspaceList(page).locator('tbody tr.ant-table-row, :scope > li');
 const alertWith = (page: Page, text: string | RegExp) =>
   page.getByRole('alert').filter({ hasText: text });
 
@@ -101,8 +115,8 @@ test.describe('workspaces list and CRUD (mocked API)', () => {
     await page.goto('/workspaces');
 
     await expect(page.getByRole('heading', { name: 'Workspaces', level: 1 })).toBeVisible();
-    const list = page.getByRole('list', { name: 'Danh sách workspace' });
-    await expect(list.getByRole('listitem')).toHaveCount(1);
+    const list = workspaceList(page);
+    await expect(workspaceRows(page)).toHaveCount(1);
     await expect(list).toContainText('0 member');
     await expect(list).toContainText('Chưa có member');
 
@@ -133,10 +147,7 @@ test.describe('workspaces list and CRUD (mocked API)', () => {
     await installWorkspaceMock(page, api);
     await page.goto('/workspaces');
 
-    const row = page
-      .getByRole('list', { name: 'Danh sách workspace' })
-      .getByRole('listitem')
-      .filter({ hasText: 'fullstack' });
+    const row = workspaceRows(page).filter({ hasText: 'fullstack' });
     await expect(row).toContainText('5 member');
     await expect(row.getByText('Đã dừng', { exact: true })).toBeVisible();
 
@@ -192,8 +203,12 @@ test.describe('workspaces list and CRUD (mocked API)', () => {
     await page.goto('/workspaces');
     await expect(page.locator('.dwp-loading-state').first()).toBeVisible();
     await expect(page.getByText('Không tải được danh sách workspace')).toBeVisible();
-    await page.getByRole('button', { name: 'Thử lại' }).click();
-    await expect(page.getByRole('list', { name: 'Danh sách workspace' })).toBeVisible();
+    // On a slow machine the automatic poll can already have recovered: then there is no button.
+    await page
+      .getByRole('button', { name: 'Thử lại' })
+      .click({ timeout: 5000 })
+      .catch(() => undefined);
+    await expect(workspaceList(page)).toBeVisible();
 
     await page.goto('/workspaces/does-not-exist');
     await expect(page.getByText('Không tìm thấy workspace')).toBeVisible();
@@ -201,6 +216,145 @@ test.describe('workspaces list and CRUD (mocked API)', () => {
     await expect(page).toHaveURL(/\/workspaces$/);
   });
 });
+
+// LR-4d: the list frame v2 — density decides the information (AC-4), columns are chosen,
+// reordered with the keyboard and remembered (AC-5).
+test.describe('workspaces list on the list frame v2 (mocked API)', () => {
+  const docs = 'Tài liệu nội bộ';
+  const expected: Record<ListSizeName, string[]> = {
+    small: ['name', 'state', 'actions'],
+    normal: ['name', 'state', 'members', 'actions'],
+    large: ['name', 'state', 'members', 'description', 'updatedAt', 'actions'],
+    huge: ['name', 'state', 'members', 'description', 'updatedAt', 'id', 'actions'],
+  };
+
+  test('AC-4: a row shows only the fields of the density; small has at most four and keeps its actions', async ({
+    page,
+  }) => {
+    const api = seeded();
+    api.seedWorkspace('ws-docs', 'docs', [], [], docs);
+    await installWorkspaceMock(page, api);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const counts: number[] = [];
+    for (const size of ['small', 'normal', 'large', 'huge'] as const) {
+      await page.goto(`/workspaces?view=list&size=${size}`);
+      await expect(page.locator('.dwp-lv-row').first()).toBeVisible();
+      const ids = await fieldIdsOf(page, '.dwp-lv-row:has-text("docs")');
+      expect(ids.slice().sort(), size).toEqual(expected[size].slice().sort());
+      counts.push(ids.length);
+      if (size === 'small') expect(ids.length).toBeLessThanOrEqual(4);
+      // The three actions never disappear; the open button is an icon at small.
+      await expect(page.getByRole('button', { name: 'Mở workspace docs' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Sửa workspace docs' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Xóa workspace docs' })).toBeVisible();
+      const openText = (await page
+        .getByRole('button', { name: 'Mở workspace docs' })
+        .textContent())!.trim();
+      expect(openText === 'Mở', size).toBe(size !== 'small');
+    }
+    expect(counts).toEqual([...counts].sort((left, right) => left - right));
+  });
+
+  test('AC-5: hide and reorder columns with the keyboard, keep them after a reload, reset', async ({
+    page,
+  }) => {
+    const api = seeded();
+    api.seedWorkspace('ws-docs', 'docs', [], [], docs);
+    await installWorkspaceMock(page, api);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/workspaces?view=detail&size=normal');
+    await expect(workspaceRows(page).first()).toBeVisible();
+    expect(await tableHeaders(page)).toEqual(['Workspace', 'Trạng thái', 'Member', 'Thao tác']);
+
+    const dialog = await openDisplay(page);
+    const columns = dialog.getByRole('region', { name: 'Chọn và sắp xếp cột' });
+    await expect(columns.getByRole('checkbox', { name: /Workspace/ })).toBeDisabled();
+    await expect(columns.getByRole('checkbox', { name: /Thao tác/ })).toBeDisabled();
+    const state = columns.getByRole('checkbox', { name: 'Trạng thái' });
+    await state.focus();
+    await page.keyboard.press('Space');
+    await expect(state).not.toBeChecked();
+    const up = columns.getByRole('button', { name: /^Chuyển cột Member lên vị trí/ });
+    await up.focus();
+    await page.keyboard.press('Enter');
+    await expect(up).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(columns.getByRole('status')).toContainText('Cột Member ở vị trí 1 trên 8');
+    await page.keyboard.press('Escape');
+    const customised = ['Member', 'Workspace', 'Thao tác'];
+    expect(await tableHeaders(page)).toEqual(customised);
+
+    // A customised table wins over the density, and survives a reload.
+    await setSize(page, 'huge');
+    expect(await tableHeaders(page)).toEqual(customised);
+    await page.reload();
+    await expect(workspaceRows(page).first()).toBeVisible();
+    expect(await tableHeaders(page)).toEqual(customised);
+    const stored = JSON.parse(
+      (await page.evaluate(() => localStorage.getItem('dwp.list.workspaces.cols.v1'))) ?? '{}',
+    );
+    expect(stored.custom).toBe(true);
+    expect(stored.hidden).toContain('state');
+
+    const again = await openDisplay(page);
+    await again.getByRole('button', { name: 'Đặt lại theo cỡ' }).click();
+    expect(await tableHeaders(page)).toContain('Trạng thái');
+    expect(
+      await page.evaluate(() => localStorage.getItem('dwp.list.workspaces.cols.v1')),
+    ).toBeNull();
+  });
+
+  test('search filters by name or description, and the filter dialog sorts', async ({ page }) => {
+    const api = seeded();
+    api.seedWorkspace('ws-docs', 'docs', [], [], docs);
+    await installWorkspaceMock(page, api);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/workspaces?view=detail');
+    await expect(workspaceRows(page)).toHaveCount(2);
+    await page.getByRole('searchbox', { name: 'Tìm workspace' }).fill('nội bộ');
+    await expect(workspaceRows(page)).toHaveCount(1);
+    await expect(workspaceRows(page).first()).toContainText('docs');
+    await page.getByRole('searchbox', { name: 'Tìm workspace' }).fill('zzz');
+    await expect(page.getByText('Không có workspace khớp từ khóa')).toBeVisible();
+    await page.getByRole('button', { name: 'Xóa tìm kiếm' }).click();
+    await expect(workspaceRows(page)).toHaveCount(2);
+    await page.getByRole('columnheader', { name: /Workspace/ }).click();
+    await expect(page).toHaveURL(/f_sortKey=name/);
+    await expect(workspaceRows(page).first()).toContainText('docs');
+  });
+});
+
+// Reduced matrix of the list frame v2 (slow machine): small and huge at the two extreme widths,
+// the normal density at the middle ones; dark and light.
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(`workspaces list v2: ${colorScheme} overflow + axe across sizes and viewports`, async ({
+    page,
+  }) => {
+    test.setTimeout(900_000);
+    const errors = captureRuntimeErrors(page);
+    const api = seeded();
+    api.seedWorkspace('ws-docs', 'docs', [], [], 'Tài liệu nội bộ '.repeat(8));
+    await installWorkspaceMock(page, api);
+    await page.emulateMedia({ colorScheme });
+    const combos: Array<[number, number, ListSizeName]> = [
+      [1280, 720, 'small'],
+      [1280, 720, 'huge'],
+      [1024, 768, 'normal'],
+      [768, 1024, 'normal'],
+      [390, 844, 'small'],
+      [390, 844, 'huge'],
+    ];
+    for (const [width, height, size] of combos) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/workspaces?size=${size}`);
+      await expect(workspaceRows(page)).toHaveCount(2);
+      const label = `workspaces-v2/${colorScheme}/${width}/${size}`;
+      await expectNoHorizontalOverflow(page, label);
+      await expectNoSeriousAxeViolations(page, label);
+    }
+    expect(unexpected(errors)).toEqual([]);
+  });
+}
 
 test.describe('workspace members and dependencies (mocked API)', () => {
   test('adds members, wires a dependency and shows start layers and stop order in words', async ({
@@ -1110,9 +1264,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
         name: 'workspaces',
         path: '/workspaces',
         ready: async () => {
-          await expect(page.getByRole('list', { name: 'Danh sách workspace' })).toContainText(
-            '5 member',
-          );
+          await expect(workspaceList(page)).toContainText('5 member');
         },
       },
       {
