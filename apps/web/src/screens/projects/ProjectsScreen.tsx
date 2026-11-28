@@ -1,28 +1,6 @@
-import { formatDateTime } from '../../i18n';
-import { useMemo, useState } from 'react';
-import {
-  BranchesOutlined,
-  CopyOutlined,
-  EditOutlined,
-  InboxOutlined,
-  MoreOutlined,
-  PlusOutlined,
-  PushpinFilled,
-  PushpinOutlined,
-  StarFilled,
-  StarOutlined,
-} from '@ant-design/icons';
-import {
-  App as AntdApp,
-  Button,
-  Checkbox,
-  Dropdown,
-  Select,
-  Tag,
-  Tooltip,
-  Typography,
-  type TableColumnsType,
-} from 'antd';
+import { useMemo, useState, type ReactNode } from 'react';
+import { BranchesOutlined, InfoCircleOutlined, PlusOutlined } from '@ant-design/icons';
+import { App as AntdApp, Button, Checkbox, Select, Tooltip, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProjectListItemDto } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
@@ -30,21 +8,26 @@ import { listProjects, projectKeys, setProjectFlag, type ProjectFlag } from '../
 import {
   EmptyState,
   ErrorState,
-  isCompactSize,
   ListPagination,
-  ListToolbar,
+  ListRegion,
+  ListTools,
   ListView,
   LoadingState,
-  showsRichDetails,
+  PageActions,
+  PageSummary,
+  PageTray,
+  useListColumns,
   useListView,
+  usePageKind,
   usePagedItems,
-  type ListSize,
+  type FilterChip,
 } from '../../design-system';
+import { useT } from '../../i18n';
 import { useNarrowViewport } from '../../hooks/useNarrowViewport';
 import { navigateTo } from '../../shell/navigation';
 import { CloneRepositoryModal } from './CloneRepositoryModal';
 import { DuplicateProjectModal } from './DuplicateProjectModal';
-import { ProjectQuickActions } from './ProjectQuickActions';
+import { useProjectFields, type ItemHandlers } from './project-fields';
 import {
   facetValues,
   filterProjects,
@@ -60,10 +43,6 @@ import './projects.css';
 const LIST_LIMIT = 200;
 
 export { useNarrowViewport };
-
-function detailPath(project: ProjectListItemDto): string {
-  return `/projects/${encodeURIComponent(project.id)}`;
-}
 
 function useProjectFlagMutation() {
   const queryClient = useQueryClient();
@@ -84,275 +63,6 @@ function useProjectFlagMutation() {
   });
 }
 
-type ItemHandlers = {
-  onFlag: (project: ProjectListItemDto, flag: ProjectFlag, value: boolean) => void;
-  onDuplicate: (project: ProjectListItemDto) => void;
-};
-
-function ProjectAvatar({ project }: { project: ProjectListItemDto }) {
-  return (
-    <span className="dwp-lv-avatar" aria-hidden="true">
-      {project.name.trim().slice(0, 2) || '?'}
-    </span>
-  );
-}
-
-function ProjectIdentity({
-  project,
-  onFlag,
-  showPath = true,
-}: {
-  project: ProjectListItemDto;
-  onFlag: (flag: ProjectFlag, value: boolean) => void;
-  showPath?: boolean;
-}) {
-  return (
-    <div className="dwp-project-identity">
-      <div className="dwp-project-title-row">
-        <Button
-          type="link"
-          className="dwp-project-name"
-          onClick={() => navigateTo(detailPath(project))}
-        >
-          {project.name}
-        </Button>
-        {project.archived ? <Tag>Đã lưu trữ</Tag> : null}
-        <Tooltip title={project.favorite ? 'Bỏ yêu thích' : 'Yêu thích'}>
-          <Button
-            type="text"
-            size="small"
-            aria-pressed={project.favorite}
-            aria-label={`Yêu thích ${project.name}`}
-            icon={project.favorite ? <StarFilled /> : <StarOutlined />}
-            onClick={() => onFlag('favorite', !project.favorite)}
-          />
-        </Tooltip>
-        <Tooltip title={project.pinned ? 'Bỏ ghim' : 'Ghim lên đầu'}>
-          <Button
-            type="text"
-            size="small"
-            aria-pressed={project.pinned}
-            aria-label={`Ghim ${project.name}`}
-            icon={project.pinned ? <PushpinFilled /> : <PushpinOutlined />}
-            onClick={() => onFlag('pin', !project.pinned)}
-          />
-        </Tooltip>
-      </div>
-      {showPath ? (
-        <Typography.Text type="secondary" className="dwp-project-path" title={project.path}>
-          {project.path}
-        </Typography.Text>
-      ) : null}
-    </div>
-  );
-}
-
-function ProjectMenu({
-  project,
-  onFlag,
-  onDuplicate,
-}: {
-  project: ProjectListItemDto;
-  onFlag: (flag: ProjectFlag, value: boolean) => void;
-  onDuplicate: () => void;
-}) {
-  return (
-    <Dropdown
-      trigger={['click']}
-      menu={{
-        items: [
-          { key: 'open', label: 'Mở chi tiết' },
-          { key: 'edit', icon: <EditOutlined />, label: 'Chỉnh sửa' },
-          { key: 'duplicate', icon: <CopyOutlined />, label: 'Nhân bản record…' },
-          {
-            key: 'archive',
-            icon: <InboxOutlined />,
-            label: project.archived ? 'Bỏ lưu trữ' : 'Lưu trữ',
-          },
-        ],
-        onClick: ({ key }) => {
-          if (key === 'open') navigateTo(detailPath(project));
-          if (key === 'edit') navigateTo(`${detailPath(project)}?edit=1`);
-          if (key === 'duplicate') onDuplicate();
-          if (key === 'archive') onFlag('archive', !project.archived);
-        },
-      }}
-    >
-      <Button
-        type="text"
-        size="small"
-        icon={<MoreOutlined />}
-        aria-label={`Thêm thao tác cho ${project.name}`}
-      />
-    </Dropdown>
-  );
-}
-
-function StackCell({ project }: { project: ProjectListItemDto }) {
-  const label = [project.language, project.framework].filter(Boolean).join(' · ');
-  return label ? <span>{label}</span> : <Typography.Text type="secondary">—</Typography.Text>;
-}
-
-function TagList({ tags }: { tags: string[] }) {
-  if (tags.length === 0) return null;
-  return (
-    <span className="dwp-project-tags">
-      {tags.map((tag) => (
-        <Tag key={tag}>{tag}</Tag>
-      ))}
-    </span>
-  );
-}
-
-function formatUpdated(timestamp: number): string {
-  return formatDateTime(timestamp, { dateStyle: 'short', timeStyle: 'short' });
-}
-
-/** Grid card: richer with density (small: identity only; large and huge add description/meta). */
-function ProjectCard({
-  project,
-  size,
-  handlers,
-}: {
-  project: ProjectListItemDto;
-  size: ListSize;
-  handlers: ItemHandlers;
-}) {
-  const onFlag = (flag: ProjectFlag, value: boolean) => handlers.onFlag(project, flag, value);
-  const compact = isCompactSize(size);
-  const rich = showsRichDetails(size);
-  return (
-    <>
-      <div className="dwp-project-card-head">
-        <span className="dwp-project-card-title">
-          <ProjectAvatar project={project} />
-          <ProjectIdentity project={project} onFlag={onFlag} showPath={!compact} />
-        </span>
-        <ProjectMenu
-          project={project}
-          onFlag={onFlag}
-          onDuplicate={() => handlers.onDuplicate(project)}
-        />
-      </div>
-      <div className="dwp-project-card-meta">
-        <StackCell project={project} />
-        {compact ? null : <TagList tags={project.tags} />}
-      </div>
-      {rich && project.description ? (
-        <Typography.Paragraph type="secondary" className="dwp-project-description">
-          {project.description}
-        </Typography.Paragraph>
-      ) : null}
-      {rich ? (
-        <div className="dwp-project-card-meta dwp-project-facts">
-          <span>Cổng mặc định: {project.defaultPort ?? '—'}</span>
-          <span>{project.actions.length} action</span>
-          <span>Cập nhật {formatUpdated(project.updatedAt)}</span>
-        </div>
-      ) : null}
-      <ProjectQuickActions
-        projectId={project.id}
-        projectName={project.name}
-        actions={project.actions}
-      />
-    </>
-  );
-}
-
-/** Compact row: avatar, identity, stack, tags, quick actions. */
-function ProjectRow({
-  project,
-  handlers,
-}: {
-  project: ProjectListItemDto;
-  handlers: ItemHandlers;
-}) {
-  const onFlag = (flag: ProjectFlag, value: boolean) => handlers.onFlag(project, flag, value);
-  return (
-    <>
-      <span className="dwp-project-card-title">
-        <ProjectAvatar project={project} />
-        <ProjectIdentity project={project} onFlag={onFlag} />
-      </span>
-      <div className="dwp-project-card-meta">
-        <StackCell project={project} />
-        <TagList tags={project.tags} />
-      </div>
-      <div className="dwp-project-actions">
-        <ProjectQuickActions
-          projectId={project.id}
-          projectName={project.name}
-          actions={project.actions}
-        />
-        <ProjectMenu
-          project={project}
-          onFlag={onFlag}
-          onDuplicate={() => handlers.onDuplicate(project)}
-        />
-      </div>
-    </>
-  );
-}
-
-function projectColumns(handlers: ItemHandlers): TableColumnsType<ProjectListItemDto> {
-  return [
-    {
-      title: 'Project',
-      key: 'name',
-      render: (_value, project) => (
-        <ProjectIdentity
-          project={project}
-          onFlag={(flag, value) => handlers.onFlag(project, flag, value)}
-        />
-      ),
-    },
-    {
-      title: 'Stack',
-      key: 'stack',
-      width: 160,
-      render: (_value, project) => <StackCell project={project} />,
-    },
-    {
-      title: 'Tags',
-      key: 'tags',
-      width: 160,
-      render: (_value, project) => <TagList tags={project.tags} />,
-    },
-    {
-      title: 'Cổng',
-      key: 'port',
-      width: 70,
-      responsive: ['xl'],
-      render: (_value, project) => project.defaultPort ?? '—',
-    },
-    {
-      title: 'Cập nhật',
-      key: 'updatedAt',
-      width: 140,
-      render: (_value, project) => formatUpdated(project.updatedAt),
-    },
-    {
-      title: 'Thao tác',
-      key: 'actions',
-      width: 260,
-      render: (_value, project) => (
-        <div className="dwp-project-actions">
-          <ProjectQuickActions
-            projectId={project.id}
-            projectName={project.name}
-            actions={project.actions}
-          />
-          <ProjectMenu
-            project={project}
-            onFlag={(flag, value) => handlers.onFlag(project, flag, value)}
-            onDuplicate={() => handlers.onDuplicate(project)}
-          />
-        </div>
-      ),
-    },
-  ];
-}
-
 const sortOptions: { value: SortKey; label: string }[] = [
   { value: 'name', label: 'Tên' },
   { value: 'updatedAt', label: 'Cập nhật gần đây' },
@@ -366,6 +76,8 @@ const listDefaults = {
 } as const;
 
 export function ProjectsScreen() {
+  usePageKind('workbench');
+  const { t } = useT();
   const list = useListView('projects', listDefaults);
   const includeArchived = list.filter('archived') === '1';
   const flag = useProjectFlagMutation();
@@ -401,11 +113,16 @@ export function ProjectsScreen() {
     [paged.items, view.groupBy],
   );
 
-  const handlers: ItemHandlers = {
-    onFlag: (project, name, value) => flag.mutate({ project, flag: name, value }),
-    onDuplicate: setDuplicating,
-  };
-  const columns = projectColumns(handlers);
+  const { mutate: mutateFlag } = flag;
+  const handlers = useMemo<ItemHandlers>(
+    () => ({
+      onFlag: (project, name, value) => mutateFlag({ project, flag: name, value }),
+      onDuplicate: setDuplicating,
+    }),
+    [mutateFlag],
+  );
+  const fields = useProjectFields(handlers);
+  const columns = useListColumns('projects', fields, list.state.size);
 
   const importButton = (
     <Button
@@ -425,12 +142,42 @@ export function ProjectsScreen() {
     list.setSearch('');
     list.setFilters({ language: null, tag: null, status: null, archived: null });
   };
-  const activeFilters =
-    (view.search.trim() === '' ? 0 : 1) +
+  const filterCount =
     (view.language === null ? 0 : 1) +
     (view.tag === null ? 0 : 1) +
     (view.status === 'all' ? 0 : 1) +
     (includeArchived ? 1 : 0);
+  const activeFilters = filterCount + (view.search.trim() === '' ? 0 : 1);
+
+  const chips: FilterChip[] = [];
+  if (view.language !== null) {
+    chips.push({
+      id: 'language',
+      label: t('projects.chip.language', { value: view.language }),
+      onRemove: () => list.setFilter('language', null),
+    });
+  }
+  if (view.tag !== null) {
+    chips.push({
+      id: 'tag',
+      label: t('projects.chip.tag', { value: view.tag }),
+      onRemove: () => list.setFilter('tag', null),
+    });
+  }
+  if (view.status !== 'all') {
+    chips.push({
+      id: 'status',
+      label: t(view.status === 'favorite' ? 'projects.chip.favorite' : 'projects.chip.pinned'),
+      onRemove: () => list.setFilter('status', null),
+    });
+  }
+  if (includeArchived) {
+    chips.push({
+      id: 'archived',
+      label: t('projects.chip.archived'),
+      onRemove: () => list.setFilter('archived', null),
+    });
+  }
 
   let body;
   if (query.isPending) {
@@ -465,6 +212,7 @@ export function ProjectsScreen() {
       />
     );
   } else {
+    const grouped = view.groupBy !== 'none';
     body = (
       <div className="dwp-project-groups">
         {groups.map((group) => {
@@ -484,23 +232,18 @@ export function ProjectsScreen() {
                 mode={list.mode}
                 size={list.state.size}
                 label={label}
-                columns={columns}
-                renderCard={(project, { size }) => (
-                  <ProjectCard project={project} size={size} handlers={handlers} />
-                )}
-                renderRow={(project) => <ProjectRow project={project} handlers={handlers} />}
+                fields={columns}
+                virtualize={!grouped}
+                sort={{
+                  key: view.sortKey,
+                  direction: view.sortDirection,
+                  onChange: (key, direction) =>
+                    list.setFilters({ sortKey: key, sortDirection: direction }),
+                }}
               />
             </section>
           );
         })}
-        <ListPagination
-          label="project"
-          total={filtered.length}
-          page={paged.page}
-          pageSize={list.state.pageSize}
-          onPageChange={list.setPage}
-          onPageSizeChange={list.setPageSize}
-        />
         {query.data?.nextCursor ? (
           <Typography.Text type="secondary" role="status">
             Chỉ hiển thị {LIST_LIMIT} project đầu tiên. Dùng ô tìm kiếm để thu hẹp danh sách.
@@ -510,125 +253,168 @@ export function ProjectsScreen() {
     );
   }
 
-  const showToolbar = !query.isPending && !query.isError && projects.length > 0;
-  const actions = (
-    <>
-      {cloneButton}
-      {importButton}
-    </>
+  const showTools = !query.isPending && !query.isError && projects.length > 0;
+  const field = (labelText: string, control: ReactNode) => (
+    <div className="dwp-lv-filter-field">
+      <span className="dwp-lv-filter-label">{labelText}</span>
+      {control}
+    </div>
   );
 
   return (
-    <div className="dwp-projects-screen">
-      {showToolbar ? (
-        <ListToolbar
-          label="project"
-          search={{
-            value: list.state.search,
-            onChange: list.setSearch,
-            label: 'Tìm project',
-            placeholder: 'Tìm theo tên, đường dẫn, tag…',
-          }}
-          onReset={clearFilters}
-          activeFilters={activeFilters}
-          mode={list.state.mode}
-          effectiveMode={list.mode}
-          onModeChange={list.setMode}
-          size={list.state.size}
-          onSizeChange={list.setSize}
-          actions={actions}
-          filters={
-            <>
-              <Select
-                allowClear
-                placeholder="Ngôn ngữ"
-                aria-label="Lọc theo ngôn ngữ"
-                className="dwp-projects-select"
-                value={view.language}
-                options={languages.map((value) => ({ value, label: value }))}
-                onChange={(value: string | undefined) => list.setFilter('language', value ?? null)}
-              />
-              <Select
-                allowClear
-                placeholder="Tag"
-                aria-label="Lọc theo tag"
-                className="dwp-projects-select"
-                value={view.tag}
-                options={tags.map((value) => ({ value, label: value }))}
-                onChange={(value: string | undefined) => list.setFilter('tag', value ?? null)}
-              />
-              <Select<StatusFilter>
-                aria-label="Lọc theo trạng thái"
-                className="dwp-projects-select"
-                value={view.status}
-                options={[
-                  { value: 'all', label: 'Tất cả' },
-                  { value: 'favorite', label: 'Yêu thích' },
-                  { value: 'pinned', label: 'Đã ghim' },
-                ]}
-                onChange={(value) => list.setFilter('status', value)}
-              />
-              <Select<SortKey>
-                aria-label="Sắp xếp theo"
-                className="dwp-projects-select"
-                value={view.sortKey}
-                options={sortOptions}
-                onChange={(value) =>
-                  list.setFilters({
-                    sortKey: value,
-                    sortDirection: value === 'name' ? 'asc' : 'desc',
-                  })
-                }
-              />
-              <Select<'asc' | 'desc'>
-                aria-label="Thứ tự sắp xếp"
-                className="dwp-projects-select dwp-projects-select-narrow"
-                value={view.sortDirection}
-                options={[
-                  { value: 'asc', label: 'Tăng dần' },
-                  { value: 'desc', label: 'Giảm dần' },
-                ]}
-                onChange={(value) => list.setFilter('sortDirection', value)}
-              />
-              <Select<GroupBy>
-                aria-label="Nhóm theo"
-                className="dwp-projects-select"
-                value={view.groupBy}
-                options={[
-                  { value: 'none', label: 'Không nhóm' },
-                  { value: 'language', label: 'Nhóm theo ngôn ngữ' },
-                ]}
-                onChange={(value) => list.setFilter('groupBy', value)}
-              />
-              <Checkbox
-                checked={includeArchived}
-                onChange={(event) => list.setFilter('archived', event.target.checked ? '1' : null)}
-              >
-                Hiện đã lưu trữ
-              </Checkbox>
-            </>
-          }
-        />
-      ) : (
-        <div className="dwp-projects-toolbar">
-          <span className="dwp-projects-toolbar-spacer" />
-          {projects.length > 0 || query.isPending || query.isError ? actions : null}
-        </div>
-      )}
-      {showToolbar ? (
-        <Typography.Text type="secondary" role="status" className="dwp-projects-count">
-          {hasActiveFilters(view)
-            ? `${filtered.length}/${projects.length} project`
-            : `${projects.length} project`}
-        </Typography.Text>
+    <>
+      <PageActions>
+        {cloneButton}
+        {importButton}
+      </PageActions>
+      {showTools ? (
+        <PageSummary>
+          <span role="status">
+            {hasActiveFilters(view)
+              ? t('projects.summary.filtered', { shown: filtered.length, total: projects.length })
+              : t('projects.summary.count', { n: projects.length })}
+          </span>
+        </PageSummary>
       ) : null}
-      {showToolbar && view.groupBy !== 'none' && paged.pageCount > 1 ? (
-        <Typography.Text type="secondary" role="note" className="dwp-projects-count">
-          Nhóm chỉ áp dụng trong trang này ({paged.pageCount} trang); số trong ngoặc là số project
-          của nhóm trên trang hiện tại.
-        </Typography.Text>
+      {showTools ? (
+        <PageTray label={t('projects.tray.label')} count={activeFilters} stateKey="projects">
+          <ListTools
+            label="project"
+            search={{
+              value: list.state.search,
+              onChange: list.setSearch,
+              label: 'Tìm project',
+              placeholder: 'Tìm theo tên, đường dẫn, tag…',
+            }}
+            onReset={clearFilters}
+            activeFilters={activeFilters}
+            filterCount={filterCount + (view.sortKey !== 'name' || view.groupBy !== 'none' ? 1 : 0)}
+            chips={chips}
+            mode={list.state.mode}
+            effectiveMode={list.mode}
+            onModeChange={list.setMode}
+            size={list.state.size}
+            onSizeChange={list.setSize}
+            columns={columns}
+            onResetDisplay={() => {
+              list.setSize(list.defaults.size);
+              columns.reset();
+            }}
+            filters={
+              <>
+                {field(
+                  t('projects.filter.language'),
+                  <Select
+                    allowClear
+                    placeholder="Tất cả"
+                    aria-label="Lọc theo ngôn ngữ"
+                    value={view.language}
+                    options={languages.map((value) => ({ value, label: value }))}
+                    onChange={(value: string | undefined) =>
+                      list.setFilter('language', value ?? null)
+                    }
+                  />,
+                )}
+                {field(
+                  t('projects.filter.tag'),
+                  <Select
+                    allowClear
+                    placeholder="Tất cả"
+                    aria-label="Lọc theo tag"
+                    value={view.tag}
+                    options={tags.map((value) => ({ value, label: value }))}
+                    onChange={(value: string | undefined) => list.setFilter('tag', value ?? null)}
+                  />,
+                )}
+                {field(
+                  t('projects.filter.status'),
+                  <Select<StatusFilter>
+                    aria-label="Lọc theo trạng thái"
+                    value={view.status}
+                    options={[
+                      { value: 'all', label: 'Tất cả' },
+                      { value: 'favorite', label: 'Yêu thích' },
+                      { value: 'pinned', label: 'Đã ghim' },
+                    ]}
+                    onChange={(value) => list.setFilter('status', value)}
+                  />,
+                )}
+                {field(
+                  t('projects.filter.sort'),
+                  <div className="dwp-lv-filter-row">
+                    <Select<SortKey>
+                      aria-label="Sắp xếp theo"
+                      value={view.sortKey}
+                      options={sortOptions}
+                      onChange={(value) =>
+                        list.setFilters({
+                          sortKey: value,
+                          sortDirection: value === 'name' ? 'asc' : 'desc',
+                        })
+                      }
+                    />
+                    <Select<'asc' | 'desc'>
+                      aria-label="Thứ tự sắp xếp"
+                      value={view.sortDirection}
+                      options={[
+                        { value: 'asc', label: 'Tăng dần' },
+                        { value: 'desc', label: 'Giảm dần' },
+                      ]}
+                      onChange={(value) => list.setFilter('sortDirection', value)}
+                    />
+                  </div>,
+                )}
+                {field(
+                  t('projects.filter.group'),
+                  <div className="dwp-lv-filter-row">
+                    <Select<GroupBy>
+                      aria-label="Nhóm theo"
+                      value={view.groupBy}
+                      options={[
+                        { value: 'none', label: 'Không nhóm' },
+                        { value: 'language', label: 'Nhóm theo ngôn ngữ' },
+                      ]}
+                      onChange={(value) => list.setFilter('groupBy', value)}
+                    />
+                    <Tooltip title={t('projects.filter.groupNote')}>
+                      <Button
+                        type="text"
+                        className="dwp-lv-filter-info"
+                        icon={<InfoCircleOutlined aria-hidden="true" />}
+                        aria-label={t('projects.filter.groupNoteButton')}
+                      />
+                    </Tooltip>
+                  </div>,
+                )}
+                <Checkbox
+                  checked={includeArchived}
+                  onChange={(event) =>
+                    list.setFilter('archived', event.target.checked ? '1' : null)
+                  }
+                >
+                  Hiện đã lưu trữ
+                </Checkbox>
+              </>
+            }
+          />
+        </PageTray>
       ) : null}
-      {body}
+      <ListRegion
+        footer={
+          showTools && filtered.length > 0 ? (
+            <ListPagination
+              label="project"
+              total={filtered.length}
+              page={paged.page}
+              pageSize={list.state.pageSize}
+              onPageChange={list.setPage}
+              onPageSizeChange={list.setPageSize}
+            />
+          ) : null
+        }
+      >
+        <div className="dwp-region-pad">{body}</div>
+      </ListRegion>
       {duplicating ? (
         <DuplicateProjectModal
           key={duplicating.id}
@@ -637,6 +423,6 @@ export function ProjectsScreen() {
         />
       ) : null}
       {cloning ? <CloneRepositoryModal onClose={() => setCloning(false)} /> : null}
-    </div>
+    </>
   );
 }

@@ -14,10 +14,12 @@ type Props = {
   projectId: string;
   projectName: string;
   actions: QuickAction[];
+  /** Small density: the buttons keep their accessible names but show only the icon. */
+  iconOnly?: boolean;
 };
 
 /** One-click Build/Run/Stop for the listing; Stop replaces the start buttons while running. */
-export function ProjectQuickActions({ projectId, projectName, actions }: Props) {
+export function ProjectQuickActions({ projectId, projectName, actions, iconOnly = false }: Props) {
   const controls = useProjectExecution(projectId);
   const preflight = usePortPreflight(projectId, controls.start);
   const build = actions.find((action) => action.category === 'build');
@@ -34,8 +36,9 @@ export function ProjectQuickActions({ projectId, projectName, actions }: Props) 
           loading={controls.stopping}
           onClick={controls.stop}
           aria-label={`Dừng ${projectName}`}
+          {...(iconOnly ? { title: 'Stop' } : {})}
         >
-          Stop
+          {iconOnly ? null : 'Stop'}
         </Button>
         {controls.error ? (
           <Typography.Text type="danger" role="alert">
@@ -71,8 +74,9 @@ export function ProjectQuickActions({ projectId, projectName, actions }: Props) 
           loading={controls.starting || preflight.checking}
           onClick={() => preflight.requestRun(build)}
           aria-label={`Build ${projectName}`}
+          {...(iconOnly ? { title: 'Build' } : {})}
         >
-          Build
+          {iconOnly ? null : 'Build'}
         </Button>
       ) : null}
       {run ? (
@@ -83,8 +87,9 @@ export function ProjectQuickActions({ projectId, projectName, actions }: Props) 
           loading={controls.starting || preflight.checking}
           onClick={() => preflight.requestRun(run)}
           aria-label={`Run ${projectName}`}
+          {...(iconOnly ? { title: 'Run' } : {})}
         >
-          Run
+          {iconOnly ? null : 'Run'}
         </Button>
       ) : null}
       {controls.error ? (

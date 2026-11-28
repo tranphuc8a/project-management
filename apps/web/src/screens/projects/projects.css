@@ -274,3 +274,55 @@
   flex: 1 1 200px;
   justify-content: flex-start;
 }
+
+/* --- Projects list on the field registry (project-fields.tsx) ------------------------------- */
+
+.dwp-project-title-row {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.dwp-project-title-row .dwp-project-name.ant-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-project-flags {
+  display: inline-flex;
+  align-items: center;
+}
+
+.dwp-project-path.ant-typography.is-full {
+  white-space: normal;
+  word-break: break-all;
+}
+
+.dwp-project-desc {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-lv-font, var(--dwp-font-size-body));
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--dwp-desc-lines, 1);
+  line-clamp: var(--dwp-desc-lines, 1);
+}
+
+.dwp-project-dates {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-1) var(--dwp-space-3);
+}
+
+/* In a table cell the actions sit together; in a row they sit on the right edge. */
+.ant-table-cell .dwp-project-actions {
+  justify-content: flex-start;
+}
+
+.ant-table-cell .dwp-project-dates {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0;
+}
