@@ -65,11 +65,6 @@ const pager = (page: Page, label = 'project') =>
   page.getByRole('navigation', { name: `Phân trang ${label}` });
 const mode = (page: Page, label: 'Lưới' | 'Danh sách' | 'Chi tiết') =>
   page.getByRole('group', { name: 'Chế độ xem' }).getByRole('button', { name: label });
-const sizeLabels = { small: 'Nhỏ', normal: 'Vừa', large: 'Lớn', huge: 'Rất lớn' } as const;
-const sizeButton = (page: Page, size: keyof typeof sizeLabels) =>
-  page
-    .getByRole('group', { name: 'Cỡ hiển thị' })
-    .getByRole('button', { name: sizeLabels[size], exact: true });
 
 test.describe('list frame on Projects (mocked API)', () => {
   test.beforeEach(async ({ page }) => {
@@ -697,7 +692,7 @@ test.describe('list frame on the other screens (mocked API)', () => {
     ).toHaveCount(2);
     await mode(page, 'Lưới').click();
     await expect(frame(page).locator('.dwp-lv-grid, .dwp-lv-card').first()).toBeVisible();
-    await sizeButton(page, 'huge').click();
+    await setSize(page, 'huge');
     await expect(page.locator('.dwp-lv[data-size="huge"]').first()).toBeVisible();
   });
 
