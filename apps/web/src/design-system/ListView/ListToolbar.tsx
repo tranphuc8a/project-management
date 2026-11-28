@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { AppstoreOutlined, BarsOutlined, ClearOutlined, TableOutlined } from '@ant-design/icons';
 import { Button, Input } from 'antd';
 import {
   LIST_SIZES,
+  NARROW_MAX_WIDTH,
   listSizeLabels,
   viewModeLabels,
   VIEW_MODES,
@@ -59,6 +60,7 @@ export function ListToolbar({
   onSizeChange,
 }: ListToolbarProps) {
   const narrowFallback = mode !== shown;
+  const noteId = useId();
   return (
     <div className="dwp-lv-toolbar" role="toolbar" aria-label={`Công cụ danh sách ${label}`}>
       {search || filters || onReset ? (
@@ -84,7 +86,12 @@ export function ListToolbar({
       <span className="dwp-projects-toolbar-spacer" />
       {actions ? <div className="dwp-lv-actions">{actions}</div> : null}
       <div className="dwp-lv-controls">
-        <div className="dwp-lv-group" role="group" aria-label="Chế độ xem">
+        <div
+          className="dwp-lv-group"
+          role="group"
+          aria-label="Chế độ xem"
+          aria-describedby={narrowFallback ? noteId : undefined}
+        >
           {modes.map((item) => {
             const disabled = item === 'detail' && narrowFallback && shown !== 'detail';
             return (
@@ -95,7 +102,7 @@ export function ListToolbar({
                 aria-label={viewModeLabels[item]}
                 aria-pressed={shown === item}
                 disabled={disabled}
-                title={disabled ? 'Bảng chi tiết cần màn hình rộng hơn' : undefined}
+                aria-describedby={disabled ? noteId : undefined}
                 type={shown === item ? 'primary' : 'default'}
                 onClick={() => onModeChange(item)}
               >
@@ -104,6 +111,11 @@ export function ListToolbar({
             );
           })}
         </div>
+        {narrowFallback ? (
+          <span id={noteId} className="dwp-lv-note">
+            Chi tiết chỉ khả dụng từ {NARROW_MAX_WIDTH + 1}px; đang hiện {viewModeLabels[shown]}.
+          </span>
+        ) : null}
         <div className="dwp-lv-group" role="group" aria-label="Cỡ hiển thị">
           {LIST_SIZES.map((item) => (
             <Button

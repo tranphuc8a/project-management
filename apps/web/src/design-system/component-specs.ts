@@ -94,4 +94,32 @@ export const componentSpecs: ComponentSpec[] = [
     accessibility: 'aria-busy và thông báo loading ẩn trực quan.',
     gallery: true,
   },
+  {
+    name: 'ListView · ListToolbar · ListPagination',
+    purpose:
+      'Khung danh sách dùng chung: tìm kiếm, bộ lọc, chế độ lưới/danh sách/chi tiết, 4 cỡ, phân trang; lưu lựa chọn theo màn và ghi vào URL.',
+    props:
+      'useListView(key, defaults, {url?}) → state/setters; ListToolbar: label, search?, filters?, onReset?, activeFilters?, actions?, mode, effectiveMode, onModeChange, size, onSizeChange; ListView: items, getKey, mode, size, label, renderRow, renderCard?, columns, rowClassName?, tableWrapClassName?, itemProps?; ListPagination: label, page, pageSize, onPageChange, onPageSizeChange, total? | hasMore?.',
+    states:
+      'loading/empty/error do StatePanel đảm nhiệm; grid/list/detail × nhỏ/vừa/lớn/rất lớn; trang 1..N; phân trang client (có tổng, nhảy trang) hoặc server (Trước/Sau); ≤768px chế độ Chi tiết đổi sang Danh sách và có chú thích; bộ lọc đang bật có nút "Bỏ lọc (N)".',
+    variants:
+      'Cỡ chỉ đổi biến --dwp-lv-* dựng từ token --dwp-* (độ rộng thẻ, chiều cao hàng, icon, padding, gap, cỡ chữ). Kích thước trang 10/25/50/100. URL chỉ chứa giá trị khác mặc định (view, size, page, pageSize, search, f_*).',
+    accessibility:
+      'Thanh công cụ role=toolbar có tên; nhóm "Chế độ xem" và "Cỡ hiển thị" là role=group với nút aria-pressed; chế độ bị ép ở màn hẹp được mô tả bằng aria-describedby; danh sách là ul/table có tên; phân trang là nav có tên; Back trả về trang trước.',
+    gallery: true,
+  },
+  {
+    name: 'BottomPanel · PanelResizeHandle',
+    purpose:
+      'Bảng công cụ dưới của shell (Terminals, Output, Executions, Tasks) và tay nắm đổi chiều cao.',
+    props:
+      'BottomPanel: variant, tab, onTabChange, height, viewportHeight, onHeightChange, onClose, autoFollow, onAutoFollowChange, focusOnMount?; PanelResizeHandle: height, viewportHeight, onChange, controls.',
+    states:
+      'đóng/mở; 4 tab; loading nội dung tab; tab Executions có badge số đang chạy; chiều cao 120px đến tối đa chừa chỗ cho trang; ≤768px mở trong Drawer dưới thay vì docked.',
+    variants:
+      'docked (kéo/phím đổi cao) và drawer (di động, nút "Bảng công cụ" trên topbar). Chiều cao và tab được nhớ theo người dùng.',
+    accessibility:
+      'tablist/tab/tabpanel với roving tabindex và phím mũi tên/Home/End; tay nắm role=separator có aria-valuenow/min/max, aria-controls, phím Lên/Xuống (Shift bước lớn), Home/End, nhấp đúp về mặc định; mở bằng bàn phím chuyển focus vào tab; đóng trả focus.',
+    gallery: true,
+  },
 ];

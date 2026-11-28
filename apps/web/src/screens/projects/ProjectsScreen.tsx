@@ -424,13 +424,14 @@ export function ProjectsScreen() {
   );
   const clearFilters = () => {
     list.setSearch('');
-    list.setFilters({ language: null, tag: null, status: null });
+    list.setFilters({ language: null, tag: null, status: null, archived: null });
   };
   const activeFilters =
     (view.search.trim() === '' ? 0 : 1) +
     (view.language === null ? 0 : 1) +
     (view.tag === null ? 0 : 1) +
-    (view.status === 'all' ? 0 : 1);
+    (view.status === 'all' ? 0 : 1) +
+    (includeArchived ? 1 : 0);
 
   let body;
   if (query.isPending) {
@@ -616,6 +617,12 @@ export function ProjectsScreen() {
           {hasActiveFilters(view)
             ? `${filtered.length}/${projects.length} project`
             : `${projects.length} project`}
+        </Typography.Text>
+      ) : null}
+      {showToolbar && view.groupBy !== 'none' && paged.pageCount > 1 ? (
+        <Typography.Text type="secondary" role="note" className="dwp-projects-count">
+          Nhóm chỉ áp dụng trong trang này ({paged.pageCount} trang); số trong ngoặc là số project
+          của nhóm trên trang hiện tại.
         </Typography.Text>
       ) : null}
       {body}

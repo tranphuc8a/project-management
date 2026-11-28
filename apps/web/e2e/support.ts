@@ -323,11 +323,11 @@ export class MockApi {
         error: { code: 'CANCELLED', message: 'Clone đã bị hủy.' },
       };
     }
-    if (job.polls < 2) {
+    if (job.polls < 4) {
       return {
         ...base,
         state: 'running',
-        progress: { phase: 'Receiving objects', percent: 40 * (job.polls + 1), message: null },
+        progress: { phase: 'Receiving objects', percent: 20 * (job.polls + 1), message: null },
         finishedAt: null,
         error: null,
       };

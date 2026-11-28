@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Checkbox, Form, Input, Modal } from 'antd';
+import { Alert, Checkbox, Form, Input, Modal, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cancelCloneJob, getCloneJob, repoKeys, startClone } from '../../api/repos';
 import { projectKeys } from '../../api/projects';
@@ -61,6 +61,7 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
     onSuccess: (cancelled) => queryClient.setQueryData(repoKeys.cloneJob(cancelled.id), cancelled),
   });
 
+  const running = jobId !== null;
   const current = job.data;
   const createdProject = current?.state === 'succeeded' ? current.project : null;
   const failedProject = current?.state === 'succeeded' && current.projectError !== null;
@@ -73,25 +74,35 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
     navigateTo(`/projects/${encodeURIComponent(createdProject.id)}`);
   }, [createdProject, queryClient, onClose]);
 
+  const active = running && (current === undefined || isCloneActive(current));
+  // Closing while the job runs leaves it running in the background (the card's own "Hủy clone"
+  // is what stops it): the lists are refreshed so the result shows up once it is done.
+  const close = () => {
+    if (jobId !== null) {
+      void queryClient.invalidateQueries({ queryKey: projectKeys.lists });
+      void queryClient.invalidateQueries({ queryKey: repoKeys.all });
+    }
+    onClose();
+  };
+
   const submit = () => {
     setTouched(true);
     if (Object.keys(errors).length === 0 && feature.supported) start.mutate();
   };
-  const running = jobId !== null;
 
   return (
     <Modal
       open
       title="Clone từ remote"
       okText="Clone"
-      cancelText={running && current && !isCloneActive(current) ? 'Đóng' : 'Hủy'}
+      cancelText={active ? 'Đóng (clone vẫn chạy nền)' : running ? 'Đóng' : 'Hủy'}
       okButtonProps={{
         loading: start.isPending,
         disabled: !feature.supported || running,
         style: running ? { display: 'none' } : {},
       }}
       onOk={submit}
-      onCancel={onClose}
+      onCancel={close}
       mask={{ closable: false }}
     >
       {!feature.supported ? (
@@ -111,6 +122,16 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
               onCancel={() => cancel.mutate()}
               cancelling={cancel.isPending}
             />
+            {active ? (
+              <Typography.Paragraph
+                type="secondary"
+                id="clone-background-note"
+                style={{ marginTop: 'var(--dwp-space-2)', marginBottom: 0 }}
+              >
+                Có thể đóng hộp này: clone tiếp tục ở nền, xem tiến độ ở màn Repositories. Chỉ nút
+                "Hủy clone" mới dừng clone.
+              </Typography.Paragraph>
+            ) : null}
             {failedProject ? (
               <Alert
                 style={{ marginTop: 'var(--dwp-space-2)' }}

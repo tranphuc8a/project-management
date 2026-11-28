@@ -260,7 +260,8 @@
   }
 
   .dwp-search-trigger .dwp-key-hint,
-  .dwp-panel-toggle {
+  .dwp-panel-toggle-text,
+  .dwp-panel-toggle .dwp-key-hint {
     display: none;
   }
 

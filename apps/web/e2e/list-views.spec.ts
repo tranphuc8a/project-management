@@ -55,8 +55,11 @@ const pager = (page: Page, label = 'project') =>
   page.getByRole('navigation', { name: `Phân trang ${label}` });
 const mode = (page: Page, label: 'Lưới' | 'Danh sách' | 'Chi tiết') =>
   page.getByRole('group', { name: 'Chế độ xem' }).getByRole('button', { name: label });
-const sizeButton = (page: Page, label: 'Small' | 'Normal' | 'Large' | 'Huge') =>
-  page.getByRole('group', { name: 'Cỡ hiển thị' }).getByRole('button', { name: label });
+const sizeLabels = { small: 'Nhỏ', normal: 'Vừa', large: 'Lớn', huge: 'Rất lớn' } as const;
+const sizeButton = (page: Page, size: keyof typeof sizeLabels) =>
+  page
+    .getByRole('group', { name: 'Cỡ hiển thị' })
+    .getByRole('button', { name: sizeLabels[size], exact: true });
 
 test.describe('list frame on Projects (mocked API)', () => {
   test.beforeEach(async ({ page }) => {
@@ -88,22 +91,22 @@ test.describe('list frame on Projects (mocked API)', () => {
         .first()
         .evaluate((element) => parseFloat(getComputedStyle(element).paddingLeft));
     const measured: Record<string, number> = {};
-    for (const label of ['Small', 'Normal', 'Large', 'Huge'] as const) {
+    for (const label of ['small', 'normal', 'large', 'huge'] as const) {
       await sizeButton(page, label).click();
-      await expect(frame(page)).toHaveAttribute('data-size', label.toLowerCase());
+      await expect(frame(page)).toHaveAttribute('data-size', label);
       await expect(sizeButton(page, label)).toHaveAttribute('aria-pressed', 'true');
       measured[label] = await padding();
     }
-    expect(measured.Small).toBeLessThan(measured.Normal!);
-    expect(measured.Normal).toBeLessThan(measured.Large!);
-    expect(measured.Large).toBeLessThan(measured.Huge!);
+    expect(measured.small).toBeLessThan(measured.normal!);
+    expect(measured.normal).toBeLessThan(measured.large!);
+    expect(measured.large).toBeLessThan(measured.huge!);
 
     await mode(page, 'Danh sách').click();
     await expect(frame(page)).toHaveAttribute('data-mode', 'list');
     await expect(frame(page).locator('.dwp-lv-row')).toHaveCount(6);
 
     // A fresh visit without a query string restores the last choice from localStorage.
-    await sizeButton(page, 'Large').click();
+    await sizeButton(page, 'large').click();
     await page.goto('/projects');
     await expect(frame(page)).toHaveAttribute('data-mode', 'list');
     await expect(frame(page)).toHaveAttribute('data-size', 'large');
@@ -194,6 +197,14 @@ test.describe('list frame on Projects (mocked API)', () => {
     await expect(page.getByRole('table')).toHaveCount(0);
     await expect(mode(page, 'Danh sách')).toHaveAttribute('aria-pressed', 'true');
     await expect(mode(page, 'Chi tiết')).toBeDisabled();
+    // The fallback is explained in words and wired with aria-describedby, not only a tooltip.
+    const note = page.getByText('Chi tiết chỉ khả dụng từ 769px; đang hiện Danh sách.');
+    await expect(note).toBeVisible();
+    await expect(mode(page, 'Chi tiết')).toHaveAttribute('aria-describedby', /.+/);
+    await expect(page.getByRole('group', { name: 'Chế độ xem' })).toHaveAttribute(
+      'aria-describedby',
+      /.+/,
+    );
     await expectNoHorizontalOverflow(page, 'narrow detail fallback');
     // Back on a wide screen the table returns.
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -506,6 +517,104 @@ test.describe('project edit, modules and duplicate (mocked API)', () => {
   });
 });
 
+test.describe('close while cloning, grouping note, shell and gallery (mocked API)', () => {
+  const supported = ['projects.duplicate', 'repos', 'repos.clone', 'git.advanced', 'terminals'];
+
+  test('closing the clone dialog while it runs keeps the job going and says so', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const api = new MockApi(structuredClone([alpha]));
+    api.features = supported;
+    await installMock(page, api);
+    await page.goto('/projects');
+    for (const how of ['button', 'escape'] as const) {
+      await page.getByRole('button', { name: 'Clone từ remote' }).click();
+      const clone = page.getByRole('dialog', { name: 'Clone từ remote' });
+      await clone.getByLabel('Địa chỉ remote').fill('git@example.com:org/tool.git');
+      await clone.getByLabel('Thư mục cha').fill('/work');
+      await clone.getByRole('button', { name: 'Clone', exact: true }).click();
+
+      // Two different "cancel" meanings are told apart: the footer only closes, the card stops.
+      const closeButton = clone.getByRole('button', { name: 'Đóng (clone vẫn chạy nền)' });
+      await expect(closeButton).toBeVisible();
+      await expect(clone.getByRole('button', { name: 'Hủy clone' })).toBeVisible();
+      await expect(clone.getByText(/clone tiếp tục ở nền/)).toBeVisible();
+
+      const before = api.calls('GET', /^\/projects$/).length;
+      if (how === 'button') await closeButton.click();
+      else await page.keyboard.press('Escape');
+      await expect(clone).toBeHidden();
+      await expect.poll(() => api.calls('GET', /^\/projects$/).length).toBeGreaterThan(before);
+      expect(api.calls('POST', /\/repos\/clone\/clone-1\/cancel$/)).toHaveLength(0);
+      await expect(page).toHaveURL(/\/projects$/);
+    }
+  });
+
+  test('grouping says it only applies to the current page and "Bỏ lọc" also clears archived', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const projects = manyProjects(14);
+    projects[0]!.archived = true;
+    await installMock(page, new MockApi(structuredClone(projects)));
+    await page.goto('/projects?pageSize=10&f_groupBy=language');
+    await expect(page.getByText(/Nhóm chỉ áp dụng trong trang này/)).toBeVisible();
+
+    await page.getByRole('checkbox', { name: 'Hiện đã lưu trữ' }).check();
+    await expect(page).toHaveURL(/f_archived=1/);
+    await page.getByRole('button', { name: /Bỏ lọc \(1\)/ }).click();
+    await expect(page.getByRole('checkbox', { name: 'Hiện đã lưu trữ' })).not.toBeChecked();
+    await expect(page).not.toHaveURL(/f_archived/);
+  });
+
+  test('narrow shell: the tool-panel button is reachable and the status bar is live', async ({
+    page,
+  }) => {
+    const api = new MockApi(structuredClone([alpha]));
+    await installMock(page, api);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/projects');
+    const toggle = page.getByRole('button', { name: 'Bảng công cụ', exact: true });
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('dialog', { name: 'Bảng công cụ' })).toBeVisible();
+
+    // The status bar reports the real backend (health answered) instead of a fixed "offline".
+    const status = page.getByRole('status', { name: 'Trạng thái hệ thống' });
+    await expect(status.getByLabel('Backend: Đã kết nối', { exact: true })).toBeVisible();
+    await expect(status).not.toContainText('Chế độ nền tảng');
+  });
+
+  for (const colorScheme of ['dark', 'light'] as const) {
+    test(`design system gallery: list and panel demos, ${colorScheme} (axe)`, async ({ page }) => {
+      test.setTimeout(180_000);
+      const errors = captureRuntimeErrors(page);
+      await installMock(page, new MockApi([]));
+      await page.emulateMedia({ colorScheme });
+      for (const viewport of viewports) {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto('/_ds');
+        await expect(page.getByRole('list', { name: 'Danh sách mẫu' })).toBeVisible();
+        await expect(
+          page.getByRole('separator', { name: 'Đổi chiều cao bảng công cụ' }),
+        ).toBeVisible();
+        for (const label of ['Danh sách', 'Chi tiết', 'Lưới'] as const) {
+          const button = page
+            .getByRole('group', { name: 'Chế độ xem' })
+            .getByRole('button', { name: label });
+          if (await button.isEnabled()) await button.click();
+        }
+        await expectNoHorizontalOverflow(page, `gallery/${colorScheme}/${viewport.name}`);
+        await expectNoSeriousAxeViolations(page, `gallery/${colorScheme}/${viewport.name}`);
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // The frame on the other screens: mode and size switch without breaking their lists.
 // ---------------------------------------------------------------------------
@@ -551,7 +660,7 @@ test.describe('list frame on the other screens (mocked API)', () => {
     ).toHaveCount(2);
     await mode(page, 'Lưới').click();
     await expect(frame(page).locator('.dwp-lv-grid, .dwp-lv-card').first()).toBeVisible();
-    await sizeButton(page, 'Huge').click();
+    await sizeButton(page, 'huge').click();
     await expect(page.locator('.dwp-lv[data-size="huge"]').first()).toBeVisible();
   });
 

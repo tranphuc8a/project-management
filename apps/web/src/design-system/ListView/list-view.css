@@ -160,3 +160,9 @@
     justify-content: center;
   }
 }
+
+.dwp-lv-note {
+  flex: 1 1 100%;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}

@@ -15,6 +15,9 @@ import { EmptyState, ErrorState, LoadingState } from './StatePanel';
 import { KeyHint } from './KeyHint';
 import { StatusTag } from './StatusTag';
 import { componentSpecs } from './component-specs';
+import { ListViewDemo, PanelResizeDemo } from './ListViewDemo';
+import '../panels/panels.css';
+import './ListView/list-view.css';
 
 export function DesignSystemGallery() {
   const [confirmationOpen, setConfirmationOpen] = useState(false);
@@ -163,6 +166,14 @@ export function DesignSystemGallery() {
             />
           </div>
         </div>
+      </section>
+
+      <section className="dwp-gallery-section" aria-labelledby="gallery-lists-heading">
+        <Typography.Title level={2} id="gallery-lists-heading">
+          Danh sách và bảng công cụ
+        </Typography.Title>
+        <ListViewDemo />
+        <PanelResizeDemo />
       </section>
 
       <section className="dwp-gallery-section" aria-labelledby="gallery-feedback-heading">

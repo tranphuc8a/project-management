@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  BorderBottomOutlined,
   BulbOutlined,
   MenuFoldOutlined,
   MenuOutlined,
@@ -8,7 +9,7 @@ import {
   SearchOutlined,
   SunOutlined,
 } from '@ant-design/icons';
-import { Button, Drawer, Dropdown, Layout, Menu, Tooltip, Typography, type MenuProps } from 'antd';
+import { Button, Drawer, Dropdown, Layout, Menu, Tooltip, type MenuProps } from 'antd';
 import {
   CommandPalette,
   ConnectionIndicator,
@@ -17,6 +18,7 @@ import {
   useDwpTheme,
   type PaletteCommand,
 } from '../design-system';
+import { useBackendIndicatorState, useRealtimeIndicatorState } from '../api/useBackendStatus';
 import { BottomPanel, PANEL_ID } from '../panels/BottomPanel';
 import { clampPanelHeight } from '../panels/panel-model';
 import { usePanelPrefs } from '../panels/usePanelPrefs';
@@ -87,6 +89,8 @@ export function AppShell({
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const panel = usePanelPrefs();
+  const backendState = useBackendIndicatorState();
+  const realtimeState = useRealtimeIndicatorState();
   const bottomPanelOpen = panel.open;
   const panelToggleRef = useRef<HTMLButtonElement>(null);
   const panelReturnFocus = useRef<HTMLElement | null>(null);
@@ -335,9 +339,12 @@ export function AppShell({
               className="dwp-panel-toggle"
               ref={panelToggleRef}
               aria-pressed={bottomPanelOpen}
+              {...(mobile ? { 'aria-label': 'Bảng công cụ' } : {})}
+              icon={<BorderBottomOutlined aria-hidden="true" />}
               onClick={() => togglePanel(false)}
             >
-              Bảng dưới <KeyHint keys={['Ctrl', '`']} />
+              <span className="dwp-panel-toggle-text">Bảng dưới</span>{' '}
+              <KeyHint keys={['Ctrl', '`']} />
             </Button>
           </Tooltip>
         </div>
@@ -407,12 +414,9 @@ export function AppShell({
 
       <Footer className="dwp-statusbar" role="status" aria-label="Trạng thái hệ thống">
         <div className="dwp-statusbar-connections">
-          <ConnectionIndicator state="offline" label="Backend" />
-          <ConnectionIndicator state="offline" label="Realtime" />
+          <ConnectionIndicator state={backendState} label="Backend" />
+          <ConnectionIndicator state={realtimeState} label="Realtime" />
         </div>
-        <Typography.Text className="dwp-statusbar-note">
-          Chế độ nền tảng · chưa kết nối dịch vụ
-        </Typography.Text>
       </Footer>
 
       {mobile ? (

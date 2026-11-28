@@ -20,10 +20,10 @@ export const viewModeLabels: Record<ViewMode, string> = {
 };
 
 export const listSizeLabels: Record<ListSize, string> = {
-  small: 'Small',
-  normal: 'Normal',
-  large: 'Large',
-  huge: 'Huge',
+  small: 'Nhỏ',
+  normal: 'Vừa',
+  large: 'Lớn',
+  huge: 'Rất lớn',
 };
 
 export type ListFilters = Readonly<Record<string, string>>;
