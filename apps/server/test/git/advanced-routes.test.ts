@@ -129,6 +129,17 @@ describe('advanced git API routes', () => {
       const detail = await ok<GitCommitDetail>(api('GET', prefix(`commits/${t1}`)));
       expect(detail).toMatchObject({ subject: 't1', stats: { files: 1 } });
       expect(detail.patch).toContain('+topic');
+      // `stats=true` adds "files +added -deleted" per commit, the same numbers as the detail.
+      const withStats = await ok<GitGraph>(api('GET', `${prefix('graph')}?all=true&stats=true`));
+      expect(withStats.commits.find((entry) => entry.subject === 't1')?.stats).toEqual(
+        detail.stats,
+      );
+      expect(
+        withStats.commits.find((entry) => entry.subject === 'merge topic')?.stats,
+      ).toMatchObject({
+        files: 1,
+      });
+      expect(graph.commits[0]?.stats).toBeUndefined();
 
       expect((await api('GET', `${prefix('compare')}?base=missing-ref&head=main`)).statusCode).toBe(
         404,

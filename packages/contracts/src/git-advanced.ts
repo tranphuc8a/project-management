@@ -57,6 +57,18 @@ export const GitGraphCommitSchema = z.object({
   passLanes: z.array(z.number().int().min(0)),
   /** Other columns whose edge comes in from above and ends at this node. */
   mergeLanes: z.array(z.number().int().min(0)),
+  /**
+   * Files / lines changed against the first parent. Present only when the request asked for it
+   * (`stats=true`); `null` when git gave none (an empty commit, a merge without changes).
+   */
+  stats: z
+    .object({
+      files: z.number().int().min(0),
+      additions: z.number().int().min(0),
+      deletions: z.number().int().min(0),
+    })
+    .nullable()
+    .optional(),
 });
 export type GitGraphCommit = z.infer<typeof GitGraphCommitSchema>;
 
@@ -96,6 +108,8 @@ export const GitGraphQuerySchema = z.object({
   branches: listQuery.optional(),
   /** Every local and remote branch and tag, plus HEAD. */
   all: booleanQuery.default(false),
+  /** Adds `stats` (files, additions, deletions) to every commit; costs one `--shortstat` pass. */
+  stats: booleanQuery.default(false),
   /** `git log --since`: an ISO date or a relative date such as `2 weeks ago`. */
   since: z
     .string()

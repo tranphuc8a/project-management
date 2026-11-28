@@ -167,6 +167,7 @@ export class GitService {
       branches?: readonly string[];
       all?: boolean;
       since?: string;
+      stats?: boolean;
     } = {},
   ): Promise<GitGraph> {
     return this.read(target, async (cli) => {
@@ -178,6 +179,7 @@ export class GitService {
           offset: query.offset ?? 0,
           revisions,
           all: query.all ?? false,
+          stats: query.stats ?? false,
           ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
           ...(query.since === undefined ? {} : { since: query.since }),
         });

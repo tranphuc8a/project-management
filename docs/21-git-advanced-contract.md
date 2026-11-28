@@ -27,7 +27,7 @@ Kiểu dữ liệu: `packages/contracts/src/git.ts` (operation, lỗi, request) 
 | Method | Path                                                | → `data`                                                                                                                         |
 | ------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `P/state`                                           | `GitRepoState`                                                                                                                   |
-| GET    | `P/graph?limit&offset&cursor&branches&all&since`   | `GitGraph` — commit theo `--topo-order` kèm dữ liệu vẽ đồ thị                                                                    |
+| GET    | `P/graph?limit&offset&cursor&branches&all&since&stats` | `GitGraph` — commit theo `--topo-order` kèm dữ liệu vẽ đồ thị                                                                    |
 | GET    | `P/commits/:sha?path`                               | `GitCommitDetail` (metadata, file đổi, stat, `patch` ≤ 256 KB, `truncated`; commit merge so với parent đầu; `path` chỉ lọc `patch`) |
 | GET    | `P/compare?base&head&path&threeDot`                 | `GitCompare` (diff `base → head`, `ahead/behind`, `mergeBase`, danh sách commit chỉ có ở `head` ≤ 200)                            |
 | GET    | `P/reflog?limit(1–500, 100)&ref`                    | `GitReflog` `{ref, entries:[{index, selector, sha, shortSha, action, message, at}], hasMore}`; `ref` mặc định `HEAD`             |
@@ -39,6 +39,7 @@ Kiểu dữ liệu: `packages/contracts/src/git.ts` (operation, lỗi, request) 
 ### Đồ thị (`GET P/graph`)
 
 - `limit` 1–500 (mặc định 200, trần cứng), `offset` 0–200000. Mặc định chỉ đi từ `HEAD`; `all=true` = mọi nhánh local + remote + tag + HEAD (không tính `refs/stash`); `branches=a,b` (hoặc lặp tham số) = chỉ các nhánh đó (tên local hoặc `origin/x`; không có → 404 `REF_NOT_FOUND`); `since` = `--since` (ISO date hoặc "2 weeks ago"). Repo chưa có commit → `commits:[]`.
+- `stats=true` (mặc định tắt) thêm vào mỗi commit `stats: {files, additions, deletions}` — so với **cha đầu** (commit merge cũng vậy), `null` khi git không in số liệu (commit rỗng). Một lượt `git log --no-walk=unsorted -m --first-parent --shortstat` cho cả trang; nếu lượt này lỗi thì `stats` bị bỏ qua chứ không làm hỏng đồ thị. UI dùng nó cho chip "3 file +120 −8" trên hàng commit (Phase 10 / LR-5b).
 - Thứ tự **topo** ổn định (con luôn đứng trước cha). Phân trang: dùng `nextCursor` của trang trước (`cursor` đã gói `offset` + trạng thái làn nên làn liền mạch giữa các trang); chỉ dùng `offset` thì làn bắt đầu lại từ trang đó. Refs đổi giữa hai lần gọi → `stale:true` (client nên tải lại từ đầu).
 - Mỗi commit: `sha, shortSha, parents[], authorName, authorEmail, authoredAt, committedAt, subject, refs:[{name, fullName, kind:'head'|'branch'|'remote'|'tag', current}]` (HEAD đứng riêng `{kind:'head'}`; nhánh hiện tại có `current:true`) và dữ liệu vẽ:
   - `lane` (cột của nút, từ 0), `parentLanes[]` (với mỗi parent: cột mà đường nối đi tiếp xuống), `passLanes[]` (các cột có đường đi xuyên qua dòng này), `mergeLanes[]` (các cột đường từ trên đổ vào nút này rồi kết thúc). `laneCount` (cả trang) = số cột tối đa.

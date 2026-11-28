@@ -183,9 +183,55 @@ export interface GraphOptions {
   revisions?: readonly string[];
   all?: boolean;
   since?: string;
+  /** Adds `stats` (files, additions, deletions against the first parent) to every commit. */
+  stats?: boolean;
 }
 
 const GRAPH_FORMAT = ['%H', '%h', '%an', '%ae', '%aI', '%cI', '%P', '%D', '%s'].join('%x1f');
+
+const SHORTSTAT = /(\d+) files? changed(?:, (\d+) insertions?\(\+\))?(?:, (\d+) deletions?\(-\))?/;
+
+/**
+ * "N files changed, A insertions(+), D deletions(-)" of `shas` against their first parent, in one
+ * `git log --no-walk --shortstat -m --first-parent` pass. A commit git prints no line for (an empty
+ * commit, the root of an empty tree) gets `null`. Never throws: stats are a convenience, so a
+ * failure leaves them out instead of failing the graph.
+ */
+export async function readCommitStats(
+  cli: GitCli,
+  shas: readonly string[],
+): Promise<Map<string, GitGraphCommit['stats']>> {
+  const stats = new Map<string, GitGraphCommit['stats']>();
+  if (shas.length === 0) return stats;
+  const result = await cli.run([
+    'log',
+    '--no-walk=unsorted',
+    '-m',
+    '--first-parent',
+    '--shortstat',
+    '--format=%H',
+    '--end-of-options',
+    ...shas,
+  ]);
+  if (result.exitCode !== 0) return stats;
+  let current: string | null = null;
+  for (const line of result.stdout.split('\n')) {
+    if (/^[0-9a-f]{40}$/.test(line)) {
+      current = line;
+      stats.set(line, null);
+      continue;
+    }
+    const match = current === null ? null : SHORTSTAT.exec(line);
+    if (match && current !== null) {
+      stats.set(current, {
+        files: Number(match[1]),
+        additions: Number(match[2] ?? 0),
+        deletions: Number(match[3] ?? 0),
+      });
+    }
+  }
+  return stats;
+}
 
 export async function readGraph(cli: GitCli, options: GraphOptions): Promise<GitGraph> {
   const limit = Math.min(Math.max(Math.trunc(options.limit), 1), 500);
@@ -276,9 +322,16 @@ export async function readGraph(cli: GitCli, options: GraphOptions): Promise<Git
   const hasMore = records.length > limit;
   const page = records.slice(0, limit);
   const lanes = assignLanes(page, initialLanes);
+  const stats = options.stats
+    ? await readCommitStats(
+        cli,
+        page.map((commit) => commit.sha),
+      )
+    : null;
   const commits: GitGraphCommit[] = page.map((commit, index) => ({
     ...commit,
     ...(lanes.rows[index] as LaneRow),
+    ...(stats ? { stats: stats.get(commit.sha) ?? null } : {}),
   }));
   return {
     commits,

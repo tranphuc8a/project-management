@@ -367,3 +367,26 @@ describe('repo state and conflicts', () => {
     await writeFile(join(directory, 'extra.txt'), '');
   });
 });
+
+describe('graph stats', () => {
+  it('adds files / additions / deletions per commit only when asked, a merge against its first parent', async () => {
+    const { service, a, d, m, directory } = await branchyRepository();
+    await write(directory, 'a.txt', 'a\nmore\n');
+    git(directory, 'commit', '-q', '-am', 'edit a');
+    const edit = head(directory);
+
+    const plain = GitGraphSchema.parse(await service.graph(PROJECT, { all: true }));
+    expect(plain.commits.every((commit) => commit.stats === undefined)).toBe(true);
+
+    const graph = GitGraphSchema.parse(await service.graph(PROJECT, { all: true, stats: true }));
+    const stat = (sha: string) => graph.commits.find((commit) => commit.sha === sha)?.stats;
+    expect(stat(a)).toEqual({ files: 1, additions: 1, deletions: 0 });
+    expect(stat(d)).toEqual({ files: 1, additions: 1, deletions: 0 });
+    expect(stat(edit)).toEqual({ files: 1, additions: 1, deletions: 0 });
+    // The merge brought c.txt and d.txt into main: two files against the first parent.
+    expect(stat(m)).toEqual({ files: 2, additions: 2, deletions: 0 });
+    expect(graph.commits.map((commit) => commit.sha)).toEqual(
+      plain.commits.map((commit) => commit.sha),
+    );
+  });
+});
