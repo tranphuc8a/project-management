@@ -1,0 +1,213 @@
+import { expect, test as base, type Page } from '@playwright/test';
+import {
+  installLayoutMock,
+  LayoutApi,
+  layoutRoutes,
+  measureLayout,
+  presetBottomPanel,
+} from './layout-support';
+
+// ---------------------------------------------------------------------------
+// LR-1 acceptance (docs/design/10-layout-redesign.md §G, AC-1/AC-2): the shell is exactly as tall
+// as the window, the page body is the only vertical scroll area, and the bottom panel is always
+// inside the window. Mocked API only (see layout-support.ts); the Playwright config starts the
+// real server too, but nothing here reads it.
+// ---------------------------------------------------------------------------
+
+const test = base;
+test.describe.configure({ timeout: 180_000 });
+
+// 1024x768 and 1280x720 dock the bottom panel; 768 and 390 use the Drawer.
+const viewports = [
+  { name: '1280', width: 1280, height: 720 },
+  { name: '1024', width: 1024, height: 768 },
+  { name: '768', width: 768, height: 1024 },
+  { name: '390', width: 390, height: 844 },
+] as const;
+
+async function settle(page: Page) {
+  await expect(page.getByRole('main')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  // Lists and charts finish their first render, then a resize reflows them.
+  await page.waitForTimeout(500);
+}
+
+/** Scroll areas inside the page body that overflow while an ancestor inside it overflows too. */
+async function nestedScrollers(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const body = document.getElementById('main-content');
+    if (!body) return ['missing #main-content'];
+    const overflowing = (element: Element) => {
+      const style = getComputedStyle(element);
+      return (
+        (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+        element.scrollHeight > element.clientHeight + 1
+      );
+    };
+    const found: string[] = [];
+    for (const element of body.querySelectorAll('*')) {
+      if (!overflowing(element)) continue;
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        if (parent !== body && !body.contains(parent)) break;
+        if (overflowing(parent)) {
+          found.push(
+            `${parent.className || parent.tagName} > ${element.className || element.tagName}`,
+          );
+          break;
+        }
+        if (parent === body) break;
+      }
+    }
+    return found;
+  });
+}
+
+for (const panel of ['closed', 'open'] as const) {
+  test.describe(`no page scroll · bottom panel ${panel}`, () => {
+    for (const route of layoutRoutes) {
+      test(`${route.key}`, async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await presetBottomPanel(page, panel === 'open');
+        await installLayoutMock(page, new LayoutApi());
+        await page.goto(route.path);
+        await settle(page);
+
+        // One title per page: the top bar no longer repeats it (docs/10 §B3).
+        await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+        await expect(page.locator('.dwp-header-route')).toHaveCount(0);
+
+        for (const viewport of viewports) {
+          await page.setViewportSize({ width: viewport.width, height: viewport.height });
+          await page.waitForTimeout(250);
+          const label = `${route.key} @${viewport.name} panel ${panel}`;
+          const metrics = await measureLayout(page);
+
+          // AC-1: the document never scrolls, in either direction.
+          expect(metrics.scrollHeight, `page scrolls: ${label}`).toBeLessThanOrEqual(
+            metrics.innerHeight,
+          );
+          expect(metrics.scrollWidth, `page overflows sideways: ${label}`).toBeLessThanOrEqual(
+            metrics.innerWidth,
+          );
+
+          // The page body (the only scroll area) and the status bar are inside the window.
+          expect(metrics.content, label).not.toBeNull();
+          expect(metrics.content?.bottom ?? Infinity, label).toBeLessThanOrEqual(
+            metrics.innerHeight,
+          );
+          expect(metrics.content?.height ?? 0, label).toBeGreaterThan(0);
+          const statusBar = await page.locator('.dwp-statusbar').boundingBox();
+          expect(statusBar, label).not.toBeNull();
+          expect((statusBar?.y ?? 0) + (statusBar?.height ?? 0), label).toBeLessThanOrEqual(
+            metrics.innerHeight + 1,
+          );
+
+          // AC-2: the docked bottom panel is inside the window, between the page and the status bar.
+          if (panel === 'open' && viewport.width > 768) {
+            expect(metrics.panel, `bottom panel missing: ${label}`).not.toBeNull();
+            expect(metrics.panel?.bottom ?? Infinity, label).toBeLessThanOrEqual(
+              (statusBar?.y ?? 0) + 1,
+            );
+            expect(metrics.panel?.top ?? 0, label).toBeGreaterThanOrEqual(
+              (metrics.content?.bottom ?? 0) - 1,
+            );
+          }
+        }
+
+        // One vertical scroll area per region.
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await page.waitForTimeout(250);
+        const nested = await nestedScrollers(page);
+        test.info().annotations.push({ type: 'nested-scrollers', description: nested.join(' | ') });
+        expect(nested, `nested vertical scrollers on ${route.key}`).toEqual([]);
+      });
+    }
+  });
+}
+
+test.describe('page body is the scroll area', () => {
+  test('a long list scrolls inside the body while the bars and bottom panel stay put', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await presetBottomPanel(page, true);
+    await installLayoutMock(page, new LayoutApi());
+    await page.goto('/projects');
+    await settle(page);
+
+    const before = await measureLayout(page);
+    expect(before.content?.scrollHeight ?? 0).toBeGreaterThan(
+      (before.content?.clientHeight ?? 0) + 200,
+    );
+    const topbarBefore = await page.locator('.dwp-topbar').boundingBox();
+    const panelBefore = before.panel;
+
+    await page.evaluate(() => {
+      const body = document.getElementById('main-content');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+    await page.waitForTimeout(200);
+
+    const after = await measureLayout(page);
+    expect(after.scrollHeight).toBeLessThanOrEqual(after.innerHeight);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(
+      await page.evaluate(() => document.getElementById('main-content')?.scrollTop ?? 0),
+    ).toBeGreaterThan(0);
+    expect(await page.locator('.dwp-topbar').boundingBox()).toEqual(topbarBefore);
+    expect(after.panel).toEqual(panelBefore);
+    // The page bar with the title stays at the top of the page while the body scrolls.
+    await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeInViewport();
+  });
+
+  test('moving to another route returns the body to the top', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await installLayoutMock(page, new LayoutApi());
+    await page.goto('/projects');
+    await settle(page);
+    await page.evaluate(() => {
+      const body = document.getElementById('main-content');
+      if (body) body.scrollTop = 400;
+    });
+    await page.getByRole('menuitem', { name: 'Ports' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ports' })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.getElementById('main-content')?.scrollTop ?? -1),
+    ).toBe(0);
+  });
+
+  test('the skip link lands on the scroll area and the description is a hint, not a line', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await installLayoutMock(page, new LayoutApi());
+    await page.goto('/ports');
+    await settle(page);
+    await expect(page.locator('#main-content')).toHaveAttribute('tabindex', '-1');
+    expect(
+      await page.evaluate(
+        () => getComputedStyle(document.getElementById('main-content') as Element).overflowY,
+      ),
+    ).toBe('auto');
+    await expect(page.getByRole('button', { name: 'Mô tả trang' })).toBeVisible();
+    const bar = await page.locator('.dwp-page-bar').boundingBox();
+    expect(Math.round(bar?.height ?? 0)).toBe(36);
+  });
+
+  test('the Design System gallery scrolls in the body too', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await installLayoutMock(page, new LayoutApi());
+    await page.goto('/_ds');
+    await expect(page.getByRole('heading', { level: 1, name: 'Design System' })).toBeVisible();
+    await page.waitForTimeout(500);
+    const metrics = await measureLayout(page);
+    expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.innerHeight);
+    expect(metrics.content?.scrollHeight ?? 0).toBeGreaterThan(metrics.content?.clientHeight ?? 0);
+    // The layout examples are part of the gallery and the windowed list really windows.
+    await page.getByRole('heading', { name: 'Khung trang và bố cục' }).scrollIntoViewIfNeeded();
+    const rows = page.locator('[aria-label="Danh sách ảo hóa"] [role="row"]');
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.count()).toBeLessThan(40);
+    await expect(page.getByRole('status').filter({ hasText: '10.000 hàng' })).toBeVisible();
+  });
+});

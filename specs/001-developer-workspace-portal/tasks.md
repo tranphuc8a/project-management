@@ -261,3 +261,17 @@ All implementation tasks use unchecked checklist boxes, sequential `T###` IDs, s
 - [x] T078 [B2] Thao tác nâng cao qua service/API với xác nhận token cho thao tác hủy diệt: commit/amend, merge, rebase, rebase -i (todo list từ UI, chạy không tương tác), cherry-pick, stash, reflog, giải quyết xung đột (ours/theirs/sửa tay, tiếp tục/hủy).
 - [x] T079 [B3] UI: đồ thị lịch sử commit (SVG tự vẽ, không thêm thư viện), xem thay đổi, màn các thao tác nâng cao và giải quyết xung đột.
 - [x] T080 [B] e2e server thật cho Git độc lập (init/clone từ remote bare cục bộ, fetch/pull/push chọn remote/branch, merge/rebase/cherry-pick/stash, xung đột), cổng UX cho T072–T079 và cập nhật `docs/STATUS.md`.
+
+## Phase 10: Thiết kế lại bố cục (LR-*, 2026-11-28)
+
+**Nguồn**: phản hồi review demo vòng 2; kế hoạch đã duyệt ở `docs/design/10-layout-redesign.md` (mục G), i18n ở `docs/design/11-i18n-audit.md`. Gốc lỗi: chuỗi chiều cao không bị chặn (`min-height:100vh`) làm cả trang kéo dài và đẩy Bảng dưới ra ngoài màn hình. (Đánh số "Phase 10" nối tiếp Phase 9 phản hồi dùng thử, không phải "Phase 10: Polish" ở trên.)
+
+- [x] T081 [LR-0] Đo baseline bố cục: `apps/web/e2e/layout-measure.spec.ts` + `layout-support.ts` (mock đủ 13 route qua `LayoutApi`) ghi `docs/design/assets/layout-redesign/baseline.json` (scrollHeight/innerHeight, vùng nội dung, host Terminal, hộp Bảng dưới; 1280×720, Bảng dưới đóng/mở) trước khi sửa, đo lại sau LR-1 ra `after-lr1.json`.
+- [x] T082 [LR-1] Nền móng bố cục: shell cao đúng `100dvh` (không cuộn cả trang); `kind: 'flow'|'workbench'` khai báo cho 13 route (`shell/navigation.tsx`, App truyền xuống shell) + `usePageKind`; component DS `Page`/`PageBar`(36px)/`Tray`/`Panel`/`TabStrip`/`MasterDetail` (antd `Splitter`) trong `apps/web/src/design-system/layout/`; hook `useContainerSize`, `useWindowedList` (tự viết, không thêm thư viện); token vai trò (gutter, gap-block/inline/tight, pad-pane/form, bar-height, row-height) và scrollbar token trong `theme.ts`/`layout.css`; bỏ tiêu đề lặp ở topbar; `PageHeader` → `Page`; `dwp-project-panel`/`dwp-exec-panel` về một định nghĩa; `RepoTabs` chạy trên `TabStrip`; đăng ký `/_ds` + `component-specs.ts`; test `layout-shell.spec.ts` (AC-1/AC-2: không cuộn cả trang ở 13 route × 390/768/1024/1280 × Bảng dưới đóng/mở) + unit test hook/component/token.
+- [ ] T083 [LR-I0] Hạ tầng i18n (xem `docs/design/10-layout-redesign.md` §F, `11-i18n-audit.md`).
+- [ ] T084 [LR-2] Bảng dưới v2: tỉ lệ chiều cao + clamp theo cột nội dung, tối đa hóa, migrate `v1→v2`, Output một hàng.
+- [ ] T085 [LR-3] Focus/Fullscreen (`ViewModeProvider`, pill, phím, palette, lưu theo màn).
+- [ ] T086 [LR-4a..d] ListToolbar v2 + Tray + ListFooter + ảo hóa bảng; registry trường 4 tầng; quản lý cột; migrate các danh sách còn lại.
+- [ ] T087 [LR-5a..d] Repository/Git: RepoBar, 6 tab, Changes master-detail, Lịch sử hợp nhất ảo hóa, gộp tab.
+- [ ] T088 [LR-6] Terminals v2 (TermBar một hàng, host lấp đầy).
+- [ ] T089 [LR-I1] i18n các màn còn lại + lớp lỗi; [LR-7] cổng QA `layout.spec.ts`.

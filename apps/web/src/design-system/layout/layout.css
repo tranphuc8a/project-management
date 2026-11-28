@@ -1,0 +1,370 @@
+/*
+ * Page frame, panels, tabs and scroll areas (docs/design/10-layout-redesign.md §B).
+ * Heights: the shell gives every route a bounded box, so the document never scrolls; each
+ * region below owns at most one vertical scroll area.
+ */
+
+/* --- Scroll areas ---------------------------------------------------------------------- */
+
+.dwp-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dwp-control-border) transparent;
+}
+
+/* Safari < 18.2 and old Chromium ignore the standard properties above. */
+@supports not (scrollbar-width: thin) {
+  .dwp-scroll::-webkit-scrollbar {
+    width: var(--dwp-scrollbar-size);
+    height: var(--dwp-scrollbar-size);
+  }
+
+  .dwp-scroll::-webkit-scrollbar-thumb {
+    border-radius: var(--dwp-scrollbar-size);
+    background: var(--dwp-control-border);
+  }
+
+  .dwp-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* --- Page ------------------------------------------------------------------------------- */
+
+.dwp-page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  container: dwp-page / inline-size;
+}
+
+.dwp-page-bar {
+  display: flex;
+  flex: 0 0 auto;
+  height: var(--dwp-bar-height);
+  min-width: 0;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+  padding-inline: var(--dwp-gutter);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+  background: var(--dwp-bg);
+}
+
+.dwp-page-bar-leading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-page-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-section);
+  font-weight: 600;
+  line-height: var(--dwp-bar-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-page-hint {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: var(--dwp-control-height-sm);
+  height: var(--dwp-control-height-sm);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dwp-radius-sm);
+  background: transparent;
+  color: var(--dwp-text-tertiary);
+  cursor: help;
+}
+
+.dwp-page-hint:hover {
+  color: var(--dwp-text);
+}
+
+.dwp-page-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-page-bar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+  margin-left: auto;
+}
+
+/* The body is the container of its content: it keeps the pane sizes, not the window's. */
+.dwp-page-body {
+  /* Containing block for absolute children (visually-hidden text, resize handles): they are
+     clipped with the content instead of extending the document below the window. */
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  outline: none;
+}
+
+.dwp-page-body[data-kind='flow'] {
+  overflow: auto;
+}
+
+.dwp-page-body[data-kind='workbench'] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dwp-page-content {
+  min-width: 0;
+  padding: var(--dwp-gutter);
+}
+
+/* Gutter follows the width of the page, not of the window (the sidebar and panels narrow it). */
+@container dwp-page (max-width: 899px) {
+  .dwp-page-bar,
+  .dwp-page-content {
+    --dwp-gutter: var(--dwp-space-3);
+  }
+}
+
+@container dwp-page (max-width: 639px) {
+  .dwp-page-bar,
+  .dwp-page-content {
+    --dwp-gutter: var(--dwp-space-2);
+  }
+
+  .dwp-page-summary {
+    display: none;
+  }
+}
+
+/* --- Tray ------------------------------------------------------------------------------- */
+
+.dwp-tray {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 150ms ease,
+    visibility 0s linear 150ms;
+}
+
+.dwp-tray[data-open='true'] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition:
+    grid-template-rows 150ms ease,
+    visibility 0s;
+}
+
+.dwp-tray-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dwp-tray-row {
+  display: flex;
+  min-height: var(--dwp-bar-height);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+  padding: var(--dwp-gap-tight) var(--dwp-gutter);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+  background: var(--dwp-surface);
+}
+
+:root[data-motion='reduced'] .dwp-tray,
+:root[data-motion='reduced'] .dwp-tray[data-open='true'] {
+  transition: none;
+}
+
+/* --- Panel ------------------------------------------------------------------------------ */
+
+.dwp-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--dwp-gap-block);
+}
+
+.dwp-panel[data-variant='plain'] {
+  padding-block: var(--dwp-pad-form);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-panel[data-flush] {
+  gap: 0;
+  padding: 0;
+}
+
+.dwp-panel-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-panel-title {
+  min-width: 0;
+  margin: 0;
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-body);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.dwp-panel-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-panel-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--dwp-gap-block);
+}
+
+/*
+ * Legacy section classes (64 call sites): the same rule that used to be written twice, in
+ * projects.css and executions.css. Screens move to <Panel> one by one; until then the framed look
+ * stays and now has a single definition.
+ */
+.dwp-project-panel,
+.dwp-exec-panel,
+.dwp-panel[data-variant='card'] {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--dwp-gap-block);
+  padding: var(--dwp-pad-form);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-project-panel + .dwp-project-panel {
+  margin-top: var(--dwp-gap-block);
+}
+
+/* --- Tabs ------------------------------------------------------------------------------- */
+
+.dwp-tabs {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--dwp-gap-block);
+}
+
+.dwp-tabs-strip {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 0 var(--dwp-gap-tight);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-tabs-strip[data-overflow='scroll'] {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.dwp-tabs-strip[data-overflow='scroll']::-webkit-scrollbar {
+  display: none;
+}
+
+.dwp-tabs-strip[data-overflow='wrap'] {
+  flex-wrap: wrap;
+}
+
+.dwp-tab {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+  padding: var(--dwp-space-1) var(--dwp-space-3);
+  border: 0;
+  border-bottom: var(--dwp-active-bar-width) solid transparent;
+  background: transparent;
+  color: var(--dwp-text-secondary);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dwp-tab:hover:not(:disabled) {
+  background: var(--dwp-hover);
+  color: var(--dwp-text);
+}
+
+.dwp-tab.is-active {
+  border-bottom-color: var(--dwp-primary);
+  color: var(--dwp-text);
+  font-weight: 600;
+}
+
+.dwp-tab:disabled {
+  color: var(--dwp-text-tertiary);
+  cursor: not-allowed;
+}
+
+.dwp-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--dwp-focus-ring);
+}
+
+.dwp-tab-badge {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.dwp-tabpanel {
+  min-width: 0;
+}
+
+.dwp-tabpanel[hidden] {
+  display: none;
+}
+
+/* --- Master-detail ---------------------------------------------------------------------- */
+
+.dwp-master-detail {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+}
+
+.dwp-master-detail > .ant-splitter {
+  height: 100%;
+}
+
+.dwp-pane {
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-pane-content {
+  min-width: 0;
+  min-height: 100%;
+  padding: var(--dwp-pad-pane);
+}

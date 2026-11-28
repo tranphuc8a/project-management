@@ -12,8 +12,9 @@ export type ComponentSpec = {
 export const componentSpecs: ComponentSpec[] = [
   {
     name: 'AppShell',
-    purpose: 'Điều hướng ứng dụng, vùng nội dung, bottom panel và trạng thái kết nối.',
-    props: 'pathname, title, description?, children, showPageHeader?',
+    purpose:
+      'Điều hướng ứng dụng, vùng nội dung (Page), bottom panel và trạng thái kết nối; cao đúng 100dvh, không cuộn cả trang.',
+    props: 'pathname, title, description?, children, kind?, showPageBar?',
     states: 'desktop expanded/collapsed; mobile navigation drawer; panel đóng/mở; offline.',
     variants: '1280px expanded; 1024px compact; dưới 768px overlay navigation.',
     accessibility:
@@ -21,12 +22,68 @@ export const componentSpecs: ComponentSpec[] = [
     gallery: true,
   },
   {
-    name: 'PageHeader',
-    purpose: 'Heading trang gọn, mô tả tùy chọn và slot hành động.',
-    props: 'title, description?, actions?',
-    states: 'title-only; có mô tả; có actions.',
-    variants: 'mặc định compact; tự co theo chiều rộng.',
-    accessibility: 'Một h1 tối đa 20px; tên trang có văn bản.',
+    name: 'Page · PageBar · Tray',
+    purpose:
+      'Khung của mỗi route trong shell: thanh 36px (tiêu đề một lần, tóm tắt, nút Công cụ, hành động), hàng công cụ gập được và thân trang là vùng cuộn dọc duy nhất; không bao giờ cao hơn phần shell cấp nên cả trang không cuộn.',
+    props:
+      'Page: kind? flow|workbench, title, description?, summary?, leading?, actions?, tray?, trayKey?, trayLabel?, trayCount?, bar?, scrollResetKey?, bodyId?; PageBar: title, description?, summary?, leading?, actions?, tools?; Tray: open, label, id?; usePageKind(kind).',
+    states:
+      'flow (cuộn trong thân) / workbench (thân không cuộn, pane tự cuộn); Tray mở/đóng (150ms, nhớ theo trayKey trong dwp.layout.v1; mặc định mở từ 1280px); có/không tóm tắt, mô tả, hành động; thu gọn gutter theo bề rộng container (16/12/8px).',
+    variants:
+      'Khai báo kind trong bảng route (shell/navigation.tsx); màn con đổi kind bằng usePageKind. Ctrl+Shift+L bật/tắt Tray. Bề rộng container: xs <640, narrow 640–899, medium 900–1199, wide ≥1200.',
+    accessibility:
+      'Một h1 là PageBar; mô tả trang là nút "Mô tả trang" (tooltip) và được gắn aria-describedby cho h1; Tray là role=toolbar có tên, khi đóng thì inert và rời thứ tự Tab; nút Công cụ có aria-expanded/aria-controls; thân trang là mục tiêu của skip link (#main-content).',
+    gallery: true,
+  },
+  {
+    name: 'Panel',
+    purpose:
+      'Một khung mục duy nhất thay dwp-project-panel và dwp-exec-panel (cùng một quy tắc viết hai lần): tiêu đề mục 13/600, đường kẻ phân tách, không thẻ lồng thẻ.',
+    props:
+      'title?, headingLevel? 2|3|4, actions?, variant? plain|card, flush?, className?, id?, children.',
+    states: 'có/không tiêu đề; có/không actions; plain/card; flush (không padding).',
+    variants:
+      'plain là mặc định mới; card giữ khung cũ và là khung mà hai class cũ đang trỏ tới trong layout.css cho tới khi từng màn chuyển sang.',
+    accessibility:
+      'section có aria-labelledby trỏ vào heading khi có tiêu đề; cấp heading do màn chọn.',
+    gallery: true,
+  },
+  {
+    name: 'TabStrip',
+    purpose:
+      'Một kiểu tab duy nhất (RepoTabs đã chuyển sang đây): một hàng cuộn ngang hoặc xuống dòng, tùy chọn kèm tabpanel đã thăm vẫn giữ mount.',
+    props:
+      'tabs: {key,label,badge?,disabled?,render?}[], active, onChange, label, idPrefix?, overflow? scroll|wrap, className?, panelClassName?.',
+    states:
+      'tab đang chọn / thường / disabled; có badge; nhiều tab hơn bề rộng (cuộn, tab chọn tự vào tầm nhìn).',
+    variants: 'scroll (mặc định, một hàng) và wrap (màn chưa có bố cục một hàng).',
+    accessibility:
+      'role=tablist/tab/tabpanel; roving tabindex; mũi tên/Home/End bỏ qua tab disabled; aria-controls chỉ khi có panel.',
+    gallery: true,
+  },
+  {
+    name: 'MasterDetail (Splitter)',
+    purpose:
+      'Chia danh sách | chi tiết trên antd Splitter: kéo hoặc phím mũi tên đổi kích thước, thu gọn pane danh sách, nhớ vị trí theo storageKey; mỗi pane có thanh cuộn riêng.',
+    props:
+      'storageKey, master, detail, defaultMaster? (0.3), masterMin? (240), detailMin? (320), collapsible?, orientation? horizontal|vertical|auto, stackBelow? (640), masterLabel?, detailLabel?.',
+    states: 'ngang/dọc (auto xếp dọc khi container hẹp); pane thu gọn; vị trí đã lưu hay mặc định.',
+    variants: 'Tỉ lệ pane đầu lưu trong dwp.layout.v1 (chỉ khi cả hai pane > 0).',
+    accessibility:
+      'Thanh chia của Splitter là separator có thể focus và điều khiển bằng phím mũi tên; pane có nhãn region khi truyền masterLabel/detailLabel.',
+    gallery: true,
+  },
+  {
+    name: 'useContainerSize · useWindowedList',
+    purpose:
+      'Đo kích thước của chính vùng chứa (không phải viewport) và ảo hóa danh sách hàng cao cố định: chỉ dựng hàng nhìn thấy cộng overscan, thanh cuộn vẫn đúng kích thước dữ liệu.',
+    props:
+      'useContainerSize(ref) → {width,height,tier}; useWindowedList({containerRef,count,rowHeight,overscan?}) → {start,end,offsetTop,totalHeight,rendered,scrollToIndex}.',
+    states:
+      'danh sách rỗng; ngắn hơn khung; dài hàng chục nghìn hàng; cuộn tới hàng chưa dựng bằng index × rowHeight.',
+    variants: 'Không có ResizeObserver (jsdom): đo một lần khi mount.',
+    accessibility:
+      'Hàng chưa dựng không có trong cây truy cập: container giữ aria-rowcount, mỗi hàng aria-rowindex = index + 1.',
     gallery: true,
   },
   {

@@ -1,0 +1,247 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { InfoCircleOutlined, ToolOutlined } from '@ant-design/icons';
+import { Button, Tooltip } from 'antd';
+import { KeyHint } from '../KeyHint';
+import { type PageKind } from './page-model';
+import { useTrayState } from './useLayoutPrefs';
+import './layout.css';
+
+// --- Page kind override ----------------------------------------------------------------------
+
+type PageContextValue = { setKind: (kind: PageKind | null) => void };
+const PageContext = createContext<PageContextValue | null>(null);
+
+/**
+ * A screen that lives under a `flow` route but needs panes of its own (Repository detail under
+ * Repositories, a run under Workflows) declares it while it is mounted; the route default
+ * returns when it unmounts.
+ */
+export function usePageKind(kind: PageKind): void {
+  const context = useContext(PageContext);
+  useLayoutEffect(() => {
+    if (!context) return undefined;
+    context.setKind(kind);
+    return () => context.setKind(null);
+  }, [context, kind]);
+}
+
+// --- PageBar -----------------------------------------------------------------------------------
+
+export type PageBarTools = {
+  open: boolean;
+  onToggle: () => void;
+  /** Number of filters/options currently applied, shown as "Công cụ (n)". */
+  count?: number;
+  /** id of the Tray this button controls. */
+  controls?: string;
+};
+
+export type PageBarProps = {
+  title: string;
+  /** What the page is for: not a line of the page but a tooltip behind the "?" button. */
+  description?: ReactNode;
+  /** Muted one-line summary next to the title ("340 project · 2 bộ lọc"). */
+  summary?: ReactNode;
+  /** Shown before the title (back link, breadcrumb). */
+  leading?: ReactNode;
+  /** Primary action(s) and Focus/menu buttons, right aligned. */
+  actions?: ReactNode;
+  tools?: PageBarTools;
+};
+
+/** The single 36px bar of a page: title once, summary, tools toggle and actions. */
+export function PageBar({ title, description, summary, leading, actions, tools }: PageBarProps) {
+  const descriptionId = useId();
+  return (
+    <header className="dwp-page-bar">
+      {leading ? <div className="dwp-page-bar-leading">{leading}</div> : null}
+      <h1
+        className="dwp-page-title"
+        {...(description ? { 'aria-describedby': descriptionId } : {})}
+      >
+        {title}
+      </h1>
+      {description ? (
+        <>
+          <span id={descriptionId} className="dwp-visually-hidden">
+            {description}
+          </span>
+          <Tooltip title={description} placement="bottomLeft">
+            <button type="button" className="dwp-page-hint" aria-label="Mô tả trang">
+              <InfoCircleOutlined aria-hidden="true" />
+            </button>
+          </Tooltip>
+        </>
+      ) : null}
+      {summary ? <span className="dwp-page-summary">{summary}</span> : null}
+      <div className="dwp-page-bar-actions">
+        {tools ? (
+          <Tooltip title={<KeyHint keys={['Ctrl', 'Shift', 'L']} />}>
+            <Button
+              type="text"
+              className="dwp-tools-toggle"
+              icon={<ToolOutlined aria-hidden="true" />}
+              aria-expanded={tools.open}
+              {...(tools.controls ? { 'aria-controls': tools.controls } : {})}
+              onClick={tools.onToggle}
+            >
+              Công cụ{tools.count ? ` (${tools.count})` : ''}
+            </Button>
+          </Tooltip>
+        ) : null}
+        {actions}
+      </div>
+    </header>
+  );
+}
+
+// --- Tray --------------------------------------------------------------------------------------
+
+export type TrayProps = {
+  open: boolean;
+  /** Accessible name of the tools row. */
+  label: string;
+  id?: string;
+  children: ReactNode;
+};
+
+/**
+ * Collapsible tools row (search, filters, display options) under the PageBar. Closed it takes no
+ * room and its controls leave the tab order; open it is one row, never a block of rows.
+ */
+export function Tray({ open, label, id, children }: TrayProps) {
+  return (
+    <div className="dwp-tray" data-open={open} id={id}>
+      <div className="dwp-tray-clip" inert={!open}>
+        <div className="dwp-tray-row" role="toolbar" aria-label={label}>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- Page --------------------------------------------------------------------------------------
+
+export type PageProps = {
+  /** Route default; `usePageKind` overrides it while a screen with panes is mounted. */
+  kind?: PageKind;
+  title: string;
+  description?: ReactNode;
+  summary?: ReactNode;
+  leading?: ReactNode;
+  actions?: ReactNode;
+  /** Content of the Tray. When given, the PageBar gets the "Công cụ (n)" toggle. */
+  tray?: ReactNode;
+  /** Remembers the tray state per screen (`dwp.layout.v1`). */
+  trayKey?: string;
+  trayLabel?: string;
+  /** Applied filters/options, shown in the tools button. */
+  trayCount?: number;
+  /** false: no bar (design-system gallery, harnesses); the body still owns the scroll. */
+  bar?: boolean;
+  /** Scroll position returns to the top when this changes (the pathname). */
+  scrollResetKey?: string;
+  /** id of the body (the skip link target). `null` for a Page nested inside another one. */
+  bodyId?: string | null;
+  children: ReactNode;
+};
+
+/**
+ * The frame of a route inside the shell: PageBar (fixed), Tray (collapsible) and PageBody (the
+ * only vertical scroll area of a `flow` page; a `workbench` body does not scroll and hands its
+ * height to the panes). It fills the height the shell gives it and never grows past it, so the
+ * document itself never scrolls and the bottom panel stays in the window.
+ */
+export function Page({
+  kind = 'flow',
+  title,
+  description,
+  summary,
+  leading,
+  actions,
+  tray,
+  trayKey = 'default',
+  trayLabel = 'Công cụ của trang',
+  trayCount,
+  bar = true,
+  scrollResetKey,
+  bodyId = 'main-content',
+  children,
+}: PageProps) {
+  const [override, setOverride] = useState<PageKind | null>(null);
+  const effectiveKind = override ?? kind;
+  const context = useMemo<PageContextValue>(() => ({ setKind: setOverride }), []);
+  const trayId = useId();
+  const [trayOpen, setTrayOpen] = useTrayState(trayKey);
+  const hasTray = tray !== undefined && tray !== null;
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    bodyRef.current?.scrollTo?.({ top: 0 });
+  }, [scrollResetKey]);
+
+  const toggleTray = useCallback(() => setTrayOpen((current) => !current), [setTrayOpen]);
+
+  useEffect(() => {
+    if (!hasTray) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'l') {
+        event.preventDefault();
+        toggleTray();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hasTray, toggleTray]);
+
+  return (
+    <PageContext.Provider value={context}>
+      <div className="dwp-page" data-kind={effectiveKind}>
+        {bar ? (
+          <PageBar
+            title={title}
+            description={description}
+            summary={summary}
+            leading={leading}
+            actions={actions}
+            {...(hasTray
+              ? {
+                  tools: {
+                    open: trayOpen,
+                    onToggle: toggleTray,
+                    controls: trayId,
+                    ...(trayCount !== undefined ? { count: trayCount } : {}),
+                  },
+                }
+              : {})}
+          />
+        ) : null}
+        {hasTray ? (
+          <Tray open={trayOpen} label={trayLabel} id={trayId}>
+            {tray}
+          </Tray>
+        ) : null}
+        <div
+          ref={bodyRef}
+          {...(bodyId ? { id: bodyId, tabIndex: -1 } : {})}
+          className="dwp-page-body dwp-scroll"
+          data-kind={effectiveKind}
+        >
+          {effectiveKind === 'flow' ? <div className="dwp-page-content">{children}</div> : children}
+        </div>
+      </div>
+    </PageContext.Provider>
+  );
+}

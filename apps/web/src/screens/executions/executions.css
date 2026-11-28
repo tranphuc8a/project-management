@@ -73,17 +73,6 @@
 }
 
 /* Executions screens */
-.dwp-exec-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--dwp-space-3);
-  padding: var(--dwp-space-3);
-  border: var(--dwp-border-width) solid var(--dwp-border);
-  border-radius: var(--dwp-radius);
-  background: var(--dwp-surface);
-  min-width: 0;
-}
-
 .dwp-exec-heading.ant-typography {
   margin: 0;
   font-size: var(--dwp-font-size-body);

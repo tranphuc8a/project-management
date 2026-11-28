@@ -387,7 +387,17 @@ export function dwpCssVars(mode: Mode, density: Density = 'compact'): ThemeVaria
     '--dwp-grid-cell-min': '160px',
     '--dwp-state-grid-min': '240px',
     '--dwp-content-max-width': '720px',
-    '--dwp-page-header-min-height': '48px',
+    // Role tokens on the single spacing scale (docs/design/10-layout-redesign.md §B7): screens use
+    // these names, never a raw px value, for margins, paddings and gaps.
+    '--dwp-gutter': 'var(--dwp-space-4)',
+    '--dwp-gap-block': 'var(--dwp-space-3)',
+    '--dwp-gap-inline': 'var(--dwp-space-2)',
+    '--dwp-gap-tight': 'var(--dwp-space-1)',
+    '--dwp-pad-pane': 'var(--dwp-space-2)',
+    '--dwp-pad-form': 'var(--dwp-space-3)',
+    '--dwp-bar-height': '36px',
+    '--dwp-row-height': compact ? '28px' : '32px',
+    '--dwp-scrollbar-size': '8px',
     '--dwp-focus-width': '2px',
     '--dwp-focus-offset': '1px',
     '--dwp-visually-hidden-size': '1px',

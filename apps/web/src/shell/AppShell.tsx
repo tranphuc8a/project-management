@@ -14,8 +14,9 @@ import {
   CommandPalette,
   ConnectionIndicator,
   KeyHint,
-  PageHeader,
+  Page,
   useDwpTheme,
+  type PageKind,
   type PaletteCommand,
 } from '../design-system';
 import { useBackendIndicatorState, useRealtimeIndicatorState } from '../api/useBackendStatus';
@@ -33,7 +34,10 @@ type AppShellProps = {
   title: string;
   description?: ReactNode;
   children: ReactNode;
-  showPageHeader?: boolean;
+  /** `flow` (default) scrolls inside the page body; `workbench` hands its height to panes. */
+  kind?: PageKind;
+  /** false: no page bar (design-system gallery, harnesses). */
+  showPageBar?: boolean;
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -81,7 +85,8 @@ export function AppShell({
   title,
   description,
   children,
-  showPageHeader = true,
+  kind = 'flow',
+  showPageBar = true,
 }: AppShellProps) {
   const { mobile, narrow, viewportHeight } = useResponsiveShell();
   const { preference, setPreference, density, setDensity } = useDwpTheme();
@@ -304,12 +309,6 @@ export function AppShell({
             />
           </Tooltip>
           <span className="dwp-brand">DWP</span>
-          <span className="dwp-header-separator" aria-hidden="true">
-            /
-          </span>
-          <span className="dwp-header-route" aria-current="page">
-            {title}
-          </span>
         </div>
 
         <div className="dwp-topbar-actions">
@@ -391,10 +390,15 @@ export function AppShell({
               <nav aria-label="Điều hướng chính">{navigationMenu(false)}</nav>
             </Drawer>
           ) : null}
-          <div id="main-content" className="dwp-main-content" tabIndex={-1}>
-            {showPageHeader ? <PageHeader title={title} description={description} /> : null}
-            <div className="dwp-route-content">{children}</div>
-          </div>
+          <Page
+            kind={kind}
+            title={title}
+            description={description}
+            bar={showPageBar}
+            scrollResetKey={pathname}
+          >
+            {children}
+          </Page>
           {!mobile && bottomPanelOpen ? (
             <BottomPanel
               variant="docked"

@@ -14,6 +14,7 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
+import type { PageKind } from '../design-system/layout/page-model';
 
 export type NavigationRoute = {
   key: string;
@@ -21,12 +22,26 @@ export type NavigationRoute = {
   label: string;
   icon: ReactNode;
   shortcut?: string;
+  /**
+   * How the route's page behaves in the shell: `flow` reads top to bottom and scrolls inside the
+   * page body; `workbench` does not scroll and hands its height to panes. A screen under a `flow`
+   * route that is really a workbench (Repository detail) switches with `usePageKind('workbench')`.
+   */
+  kind: PageKind;
 };
 
 export const navigationRoutes: NavigationRoute[] = [
-  { key: 'overview', path: '/', label: 'Tổng quan', icon: <DashboardOutlined />, shortcut: 'o' },
+  {
+    key: 'overview',
+    kind: 'flow',
+    path: '/',
+    label: 'Tổng quan',
+    icon: <DashboardOutlined />,
+    shortcut: 'o',
+  },
   {
     key: 'projects',
+    kind: 'flow',
     path: '/projects',
     label: 'Projects',
     icon: <ProjectOutlined />,
@@ -34,6 +49,7 @@ export const navigationRoutes: NavigationRoute[] = [
   },
   {
     key: 'workspaces',
+    kind: 'flow',
     path: '/workspaces',
     label: 'Workspaces',
     icon: <ApartmentOutlined />,
@@ -41,6 +57,7 @@ export const navigationRoutes: NavigationRoute[] = [
   },
   {
     key: 'executions',
+    kind: 'flow',
     path: '/executions',
     label: 'Executions',
     icon: <ThunderboltOutlined />,
@@ -48,15 +65,23 @@ export const navigationRoutes: NavigationRoute[] = [
   },
   {
     key: 'terminals',
+    kind: 'flow',
     path: '/terminals',
     label: 'Terminals',
     icon: <DesktopOutlined />,
     shortcut: 't',
   },
-  { key: 'processes', path: '/processes', label: 'Processes', icon: <ControlOutlined /> },
-  { key: 'ports', path: '/ports', label: 'Ports', icon: <ApiOutlined /> },
+  {
+    key: 'processes',
+    kind: 'flow',
+    path: '/processes',
+    label: 'Processes',
+    icon: <ControlOutlined />,
+  },
+  { key: 'ports', kind: 'flow', path: '/ports', label: 'Ports', icon: <ApiOutlined /> },
   {
     key: 'repositories',
+    kind: 'flow',
     path: '/repositories',
     label: 'Repositories',
     icon: <BranchesOutlined />,
@@ -64,14 +89,22 @@ export const navigationRoutes: NavigationRoute[] = [
   },
   {
     key: 'environments',
+    kind: 'flow',
     path: '/environments',
     label: 'Environments',
     icon: <EnvironmentOutlined />,
     shortcut: 'n',
   },
-  { key: 'workflows', path: '/workflows', label: 'Workflows', icon: <CodeOutlined /> },
+  {
+    key: 'workflows',
+    kind: 'flow',
+    path: '/workflows',
+    label: 'Workflows',
+    icon: <CodeOutlined />,
+  },
   {
     key: 'files',
+    kind: 'flow',
     path: '/files',
     label: 'Files',
     icon: <FileTextOutlined />,
@@ -79,6 +112,7 @@ export const navigationRoutes: NavigationRoute[] = [
   },
   {
     key: 'notifications',
+    kind: 'flow',
     path: '/notifications',
     label: 'Thông báo',
     icon: <BellOutlined />,
@@ -86,6 +120,7 @@ export const navigationRoutes: NavigationRoute[] = [
   },
   {
     key: 'settings',
+    kind: 'flow',
     path: '/settings/appearance',
     label: 'Settings',
     icon: <SettingOutlined />,
@@ -100,6 +135,7 @@ export function routeForPath(pathname: string): NavigationRoute {
       path: '/_ds',
       label: 'Design System',
       icon: <ControlOutlined />,
+      kind: 'flow',
     };
   }
   // Every settings tab (/settings/profiles…) belongs to the Settings entry.
@@ -123,6 +159,7 @@ export function routeForPath(pathname: string): NavigationRoute {
       path: pathname,
       label: 'Không tìm thấy',
       icon: <ControlOutlined />,
+      kind: 'flow',
     }
   );
 }

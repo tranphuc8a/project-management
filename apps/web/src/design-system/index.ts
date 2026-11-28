@@ -3,7 +3,7 @@ export { ConnectionIndicator, type ConnectionState } from './ConnectionIndicator
 export { componentSpecs, type ComponentSpec } from './component-specs';
 export { DesignSystemGallery } from './DesignSystemGallery';
 export { KeyHint, VisuallyHidden, type KeyHintProps } from './KeyHint';
-export { PageHeader, type PageHeaderProps } from './PageHeader';
+export * from './layout';
 export { EmptyState, ErrorState, InlineError, LoadingState } from './StatePanel';
 export { StatusTag, type StatusTagProps } from './StatusTag';
 export { ThemeProvider, useDwpTheme } from './ThemeProvider';

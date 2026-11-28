@@ -15,6 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from './StatePanel';
 import { KeyHint } from './KeyHint';
 import { StatusTag } from './StatusTag';
 import { componentSpecs } from './component-specs';
+import { LayoutDemo } from './LayoutDemo';
 import { ListViewDemo, PanelResizeDemo } from './ListViewDemo';
 import '../panels/panels.css';
 import './ListView/list-view.css';
@@ -166,6 +167,13 @@ export function DesignSystemGallery() {
             />
           </div>
         </div>
+      </section>
+
+      <section className="dwp-gallery-section" aria-labelledby="gallery-layout-heading">
+        <Typography.Title level={2} id="gallery-layout-heading">
+          Khung trang và bố cục
+        </Typography.Title>
+        <LayoutDemo />
       </section>
 
       <section className="dwp-gallery-section" aria-labelledby="gallery-lists-heading">

@@ -437,45 +437,12 @@
   overflow-wrap: anywhere;
 }
 
-/* Tabs: a real tablist that wraps instead of hiding tabs behind an overflow menu. */
+/* Git tabs: the strip itself is the shared TabStrip (design-system/layout); only the panel gap is local. */
 .dwp-repo-tabs {
   display: flex;
   flex-direction: column;
   gap: var(--dwp-space-3);
   min-width: 0;
-}
-
-.dwp-repo-tablist {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--dwp-space-1);
-  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
-}
-
-.dwp-repo-tab {
-  padding: var(--dwp-space-1) var(--dwp-space-3);
-  border: 0;
-  border-bottom: var(--dwp-active-bar-width) solid transparent;
-  background: transparent;
-  color: var(--dwp-text-secondary);
-  font: inherit;
-  cursor: pointer;
-}
-
-.dwp-repo-tab:hover {
-  color: var(--dwp-text);
-  background: var(--dwp-hover);
-}
-
-.dwp-repo-tab.is-active {
-  color: var(--dwp-text);
-  border-bottom-color: var(--dwp-primary);
-  font-weight: 600;
-}
-
-.dwp-repo-tab:focus-visible {
-  outline: none;
-  box-shadow: var(--dwp-focus-ring);
 }
 
 .dwp-repo-tabpanel {

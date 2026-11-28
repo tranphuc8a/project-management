@@ -130,21 +130,6 @@
   min-width: 0;
 }
 
-.dwp-project-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--dwp-space-3);
-  padding: var(--dwp-space-3);
-  border: var(--dwp-border-width) solid var(--dwp-border);
-  border-radius: var(--dwp-radius);
-  background: var(--dwp-surface);
-  min-width: 0;
-}
-
-.dwp-project-panel + .dwp-project-panel {
-  margin-top: var(--dwp-space-3);
-}
-
 .dwp-project-output {
   max-height: 320px;
   margin: 0;

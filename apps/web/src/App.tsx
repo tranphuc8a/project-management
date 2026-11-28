@@ -182,7 +182,8 @@ export default function App() {
               ? undefined
               : (page?.description ?? 'Developer Workspace Portal · nền tảng giao diện')
           }
-          showPageHeader={!gallery && !gitHarness}
+          kind={route.kind}
+          showPageBar={!gallery && !gitHarness}
         >
           {gallery ? (
             <Suspense fallback={<LoadingState label="Đang tải design system" />}>
