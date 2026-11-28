@@ -1,4 +1,17 @@
 import { common } from './common';
+import { errors } from './errors';
+import { errEnv } from './err-env';
+import { errFiles } from './err-files';
+import { errSettings } from './err-settings';
+import { errWorkspace } from './err-workspace';
+import { errWorkflow } from './err-workflow';
+import { errMisc } from './err-misc';
+import { environments } from './environments';
+import { files } from './files';
+import { projects } from './projects';
+import { actions } from './actions';
+import { overview } from './overview';
+import { apiText } from './api';
 import { ds } from './ds';
 import { executions } from './executions';
 import { notifications } from './notifications';
@@ -19,4 +32,4 @@ import { viewmode } from './viewmode';
  * what `t()` accepts. One file per area keeps parallel work conflict-free; add new areas here.
  * Plural keys need both `key_one` and `key_other` in every language.
  */
-export const vi = { ...common, ...shell, ...ds, ...executions, ...notifications, ...ports, ...processes, ...workflows, ...workspaces, ...list, ...monitoring, ...panels, ...settings, ...terminals, ...viewmode } as const;
+export const vi = { ...common, ...shell, ...ds, ...executions, ...notifications, ...ports, ...processes, ...workflows, ...workspaces, ...list, ...monitoring, ...panels, ...settings, ...terminals, ...viewmode, ...errors, ...errEnv, ...errFiles, ...errSettings, ...errWorkspace, ...errWorkflow, ...errMisc, ...environments, ...files, ...projects, ...actions, ...overview, ...apiText } as const;

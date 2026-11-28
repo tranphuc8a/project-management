@@ -15,6 +15,15 @@ export {
   intlLocale,
   type Formatter,
 } from './format';
+export {
+  describeError,
+  detailParams,
+  errorCodeOf,
+  errorDetailsOf,
+  serverContentText,
+  type DescribeErrorOptions,
+  type ErrorView,
+} from './errors';
 export { labelTable } from './labels';
 export { LANGUAGE_NATIVE_NAMES } from './languages';
 export { useFormat, useLanguage, useLocale, useT } from './react';
@@ -29,7 +38,7 @@ export {
   setLanguagePreference,
   subscribeLocale,
 } from './store';
-export { translate, translateDynamic, translateIn, translatorFor } from './translate';
+export { hasMessageKey, translate, translateDynamic, translateIn, translatorFor } from './translate';
 export {
   LANGUAGE_PREFERENCES,
   LOCALES,

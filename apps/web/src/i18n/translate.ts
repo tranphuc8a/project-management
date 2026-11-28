@@ -72,3 +72,11 @@ export function translatorFor(locale: Locale): TFunction {
 export function translateDynamic(key: string, params?: MessageParams): string {
   return translateIn(getLocale(), key, params);
 }
+
+/** True when the Vietnamese source dictionary defines `key` (or a plural variant of it). */
+export function hasMessageKey(key: string): boolean {
+  return (
+    key in vi ||
+    Object.keys(vi).some((name) => name.startsWith(`${key}_`) && /_(zero|one|two|few|many|other)$/.test(name))
+  );
+}
