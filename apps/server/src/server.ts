@@ -56,6 +56,7 @@ import { registerActionRoutes } from './routes/actions';
 import { registerExecutionRoutes } from './routes/executions';
 import { registerEnvProfileRoutes } from './routes/env-profiles';
 import { registerGitRoutes } from './routes/git';
+import { registerGitAdvancedRoutes } from './routes/git-advanced';
 import { registerRepoRoutes } from './routes/repos';
 import { registerPortRoutes } from './routes/ports';
 import { registerProcessRoutes } from './routes/processes';
@@ -251,6 +252,7 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
   registerPortRoutes(server);
   registerEnvProfileRoutes(server);
   registerGitRoutes(server);
+  registerGitAdvancedRoutes(server);
   registerRepoRoutes(server);
   registerWorkspaceRoutes(server);
   registerWorkflowRoutes(server);

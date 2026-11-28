@@ -1,7 +1,18 @@
-import type { GitErrorCode, GitOperationDescription } from '@dwp/contracts';
+import type {
+  GitConflictSummary,
+  GitErrorCode,
+  GitOperationDescription,
+  GitRepoState,
+} from '@dwp/contracts';
 
 export class GitServiceError extends Error {
   readonly code: GitErrorCode;
+  /**
+   * What the repository is in the middle of when the error was raised. Filled in by `GitService`
+   * for every failed operation while a merge, rebase, ... is in progress, so a client never has to
+   * guess whether the repository was left half-way.
+   */
+  repoState?: GitRepoState;
 
   constructor(code: GitErrorCode, message: string) {
     super(message);
@@ -79,5 +90,60 @@ export class GitOperationFailedError extends GitServiceError {
     this.name = 'GitOperationFailedError';
     this.stderr = details.stderr;
     this.exitCode = details.exitCode;
+  }
+}
+
+/** The operation stopped on conflicts. The repository stays in its in-progress state (nothing is aborted). */
+export class GitConflictsError extends GitServiceError {
+  readonly conflicts: readonly GitConflictSummary[];
+
+  constructor(message: string, conflicts: readonly GitConflictSummary[], repoState?: GitRepoState) {
+    super('CONFLICTS', message);
+    this.name = 'GitConflictsError';
+    this.conflicts = conflicts;
+    if (repoState) this.repoState = repoState;
+  }
+}
+
+/** A write operation was refused because a merge, rebase, cherry-pick or revert is in progress. */
+export class OperationInProgressError extends GitServiceError {
+  constructor(operation: string, repoState: GitRepoState) {
+    const noun = {
+      idle: 'operation',
+      merging: 'merge',
+      rebasing: 'rebase',
+      'cherry-picking': 'cherry-pick',
+      reverting: 'revert',
+      bisecting: 'bisect',
+    }[repoState.state];
+    super(
+      'OPERATION_IN_PROGRESS',
+      `Cannot ${operation} while a ${noun} is in progress: continue, skip or abort it first.`,
+    );
+    this.name = 'OperationInProgressError';
+    this.repoState = repoState;
+  }
+}
+
+export class RebaseTodoInvalidError extends GitServiceError {
+  readonly problems: readonly string[];
+
+  constructor(problems: readonly string[]) {
+    super('REBASE_TODO_INVALID', `The rebase todo list is not valid: ${problems[0] ?? ''}`);
+    this.name = 'RebaseTodoInvalidError';
+    this.problems = problems;
+  }
+}
+
+export class ConflictMarkersRemainError extends GitServiceError {
+  readonly lines: number;
+
+  constructor(path: string, lines: number) {
+    super(
+      'CONFLICT_MARKERS_REMAIN',
+      `${path} still contains ${lines} conflict marker line(s) (<<<<<<<, >>>>>>>). Remove them or save without marking it resolved.`,
+    );
+    this.name = 'ConflictMarkersRemainError';
+    this.lines = lines;
   }
 }

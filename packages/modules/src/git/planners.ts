@@ -1,9 +1,12 @@
 import {
   classifyGitFailure,
+  conflictKind,
   GitCommandError,
   GitInvalidUrlError,
   parseGitRemoteUrl,
+  readRepoState,
   redactRemoteUrl,
+  unmergedEntries,
   type GitCli,
   type GitRunResult,
 } from '@dwp/host';
@@ -13,9 +16,15 @@ import type {
   GitOperationRequest,
   GitOperationResult,
   GitRemote,
+  GitRepoState,
   GitStatus,
 } from '@dwp/contracts';
-import { DirtyWorkingTreeError, GitOperationFailedError, GitServiceError } from './errors';
+import {
+  DirtyWorkingTreeError,
+  GitConflictsError,
+  GitOperationFailedError,
+  GitServiceError,
+} from './errors';
 import { matchesPathspecs, resolveRepoPaths } from './paths';
 
 /** Repository state captured once per request, while the project lock is held. */
@@ -25,6 +34,8 @@ export interface PlanContext {
   statusRaw: string;
   status: GitStatus;
   headOid: string | null;
+  /** Merge / rebase / cherry-pick / revert in progress, or `idle`. */
+  repoState: GitRepoState;
   networkTimeoutMs: number;
   /**
    * Repository-scoped calls never guess: fetch, pull, push and force-push must name the remote
@@ -72,7 +83,7 @@ function authHint(message: string, kind: 'AUTH_FAILED' | 'REMOTE_UNREACHABLE' | 
   return message;
 }
 
-async function guarded<T>(work: Promise<T>): Promise<T> {
+export async function guarded<T>(work: Promise<T>): Promise<T> {
   try {
     return await work;
   } catch (error) {
@@ -80,20 +91,20 @@ async function guarded<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-function output(result: GitRunResult): string {
+export function output(result: GitRunResult): string {
   return `${result.stdout}\n${result.stderr}`.trim().slice(0, MAX_OUTPUT_CHARS);
 }
 
-function lines(value: string): string[] {
+export function lines(value: string): string[] {
   return value.split('\n').filter(Boolean);
 }
 
-function unique(values: readonly string[]): string[] {
+export function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
 }
 
 /** Tracked files with staged, unstaged or conflicting changes: what `reset --hard` would touch. */
-function trackedChanges(status: GitStatus): string[] {
+export function trackedChanges(status: GitStatus): string[] {
   return unique([
     ...status.staged.map(({ path }) => path),
     ...status.unstaged.map(({ path }) => path),
@@ -101,11 +112,11 @@ function trackedChanges(status: GitStatus): string[] {
   ]).sort();
 }
 
-function plural(count: number, noun: string): string {
+export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-function invalid(message: string): never {
+export function invalid(message: string): never {
   throw new GitServiceError('INVALID_ARGUMENT', message);
 }
 
@@ -113,7 +124,7 @@ function invalid(message: string): never {
 // Argument validation
 // ---------------------------------------------------------------------------------------------
 
-function hasWhitespaceOrControl(value: string): boolean {
+export function hasWhitespaceOrControl(value: string): boolean {
   for (const character of value) {
     const code = character.codePointAt(0) ?? 0;
     if (code <= 0x20 || code === 0x7f || /\s/.test(character)) return true;
@@ -121,14 +132,14 @@ function hasWhitespaceOrControl(value: string): boolean {
   return false;
 }
 
-function assertPlainName(value: string, what: string): void {
+export function assertPlainName(value: string, what: string): void {
   if (!value || value.startsWith('-') || hasWhitespaceOrControl(value)) {
     invalid(`Invalid ${what}: ${JSON.stringify(value)}`);
   }
 }
 
 /** Resolves a revision to a commit id. Only plain revisions are accepted, never options. */
-async function resolveCommit(cli: GitCli, ref: string): Promise<string> {
+export async function resolveCommit(cli: GitCli, ref: string): Promise<string> {
   assertPlainName(ref, 'revision');
   const result = await cli.run(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
   if (result.exitCode !== 0) {
@@ -137,7 +148,7 @@ async function resolveCommit(cli: GitCli, ref: string): Promise<string> {
   return result.stdout.trim();
 }
 
-async function assertBranchName(cli: GitCli, name: string): Promise<void> {
+export async function assertBranchName(cli: GitCli, name: string): Promise<void> {
   assertPlainName(name, 'branch name');
   if (name.startsWith('@')) invalid(`Invalid branch name: ${JSON.stringify(name)}`);
   const result = await cli.run(['check-ref-format', '--branch', name]);
@@ -193,12 +204,12 @@ async function pushTarget(ctx: PlanContext, remoteName?: string, branchName?: st
   return { remote, branch, local, remoteOid: tracking?.sha ?? null };
 }
 
-async function commitList(cli: GitCli, range: readonly string[]): Promise<string[]> {
+export async function commitList(cli: GitCli, range: readonly string[]): Promise<string[]> {
   const result = await cli.run(['log', `--max-count=${MAX_LISTED}`, '--format=%h %s', ...range]);
   return result.exitCode === 0 ? lines(result.stdout) : [];
 }
 
-async function commitCount(cli: GitCli, range: readonly string[]): Promise<number> {
+export async function commitCount(cli: GitCli, range: readonly string[]): Promise<number> {
   const result = await cli.run(['rev-list', '--count', ...range]);
   return result.exitCode === 0 ? Number.parseInt(result.stdout.trim(), 10) || 0 : 0;
 }
@@ -278,7 +289,7 @@ async function tagExists(cli: GitCli, name: string): Promise<boolean> {
   return result.exitCode === 0;
 }
 
-async function runOperation(
+export async function runOperation(
   operation: GitOperationId,
   summary: string,
   work: () => Promise<GitRunResult>,
@@ -287,14 +298,77 @@ async function runOperation(
   return { operation, summary, output: output(result) };
 }
 
+/** Conflicted paths (short form) for `CONFLICTS` errors. */
+export async function conflictSummaries(cli: GitCli) {
+  return (await guarded(unmergedEntries(cli))).map((entry) => ({
+    path: entry.path,
+    ...conflictKind(entry),
+  }));
+}
+
+export async function conflictsError(ctx: PlanContext, what: string): Promise<GitConflictsError> {
+  const conflicts = await conflictSummaries(ctx.cli);
+  return new GitConflictsError(
+    `${what}: ${plural(conflicts.length, 'file')} ${conflicts.length === 1 ? 'has' : 'have'} conflicts. Resolve them, then continue (or abort).`,
+    conflicts,
+    await guarded(readRepoState(ctx.cli)),
+  );
+}
+
+/**
+ * Finishes a command that may stop half-way (merge, cherry-pick, revert, rebase, stash apply).
+ * Conflicts raise `GitConflictsError` and leave the repository in its in-progress state; any other
+ * failure is reported as is; success reports the resulting `repoState` (a rebase can also stop
+ * deliberately, for `edit`).
+ */
+export async function finishStepwise(
+  ctx: PlanContext,
+  operation: GitOperationId,
+  summary: string,
+  result: GitRunResult,
+): Promise<GitOperationResult> {
+  const unresolved = await guarded(unmergedEntries(ctx.cli));
+  if (unresolved.length > 0) throw await conflictsError(ctx, summary.replace(/\.$/, ''));
+  if (result.exitCode !== 0 || result.timedOut || result.truncated) {
+    throw new GitOperationFailedError(
+      `${summary.replace(/\.$/, '')} failed: ${result.stderr.trim() || result.stdout.trim() || 'git reported an error'}`,
+      { stderr: result.stderr, exitCode: result.exitCode, timedOut: result.timedOut },
+    );
+  }
+  const repoState = await guarded(readRepoState(ctx.cli));
+  return { operation, summary, output: output(result), repoState };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Planners: one per operation. Each validates its arguments, reports what would happen, and
 // provides `run`. The service decides (from GIT_OPERATIONS) whether `run` needs a confirmation.
 // ---------------------------------------------------------------------------------------------
 
-export async function planOperation(
+/** Operations handled by `advanced-planners.ts`. */
+export type AdvancedOperationId =
+  | 'merge'
+  | 'cherryPick'
+  | 'revert'
+  | 'operationContinue'
+  | 'operationSkip'
+  | 'operationAbort'
+  | 'stashPush'
+  | 'stashApply'
+  | 'stashPop'
+  | 'stashDrop'
+  | 'stashBranch'
+  | 'resetSoft'
+  | 'resetMixed'
+  | 'rebaseInteractive'
+  | 'resolveConflict';
+export type BasicOperationRequest = Exclude<
+  GitOperationRequest,
+  { operation: AdvancedOperationId }
+>;
+
+export async function planBasicOperation(
   ctx: PlanContext,
-  request: GitOperationRequest,
+  request: BasicOperationRequest,
 ): Promise<OperationPlan> {
   switch (request.operation) {
     case 'stage':
@@ -392,32 +466,44 @@ async function planUnstage(ctx: PlanContext, request: Request<'unstage'>): Promi
   };
 }
 
-function checkMessage(message: string | undefined): string {
+export function checkMessage(message: string | undefined): string {
   const trimmed = (message ?? '').trim();
   if (!trimmed) invalid('A commit message is required.');
   return trimmed;
 }
 
-async function latestCommit(cli: GitCli) {
+export async function latestCommit(cli: GitCli) {
   const [commit] = (await cli.log({ limit: 1 })).commits;
   return commit;
 }
 
 async function planCommit(ctx: PlanContext, request: Request<'commit'>): Promise<OperationPlan> {
   const message = checkMessage(request.message);
-  if (ctx.status.staged.length === 0) {
+  if (ctx.status.conflicts.length > 0) throw await conflictsError(ctx, 'Cannot commit');
+  const allowEmpty = request.allowEmpty ?? false;
+  if (ctx.status.staged.length === 0 && !allowEmpty) {
     throw new GitServiceError('NOTHING_TO_COMMIT', 'There are no staged changes to commit.');
   }
   const files = ctx.status.staged.map(({ path }) => path);
   return {
     operation: 'commit',
-    summary: `Commit ${plural(files.length, 'staged file')}.`,
+    summary:
+      files.length === 0
+        ? 'Create an empty commit.'
+        : `Commit ${plural(files.length, 'staged file')}.`,
     affectedFiles: files,
     consequences: [],
     binding: null,
     run: async () => {
       const result = await runOperation('commit', 'Created a commit.', () =>
-        ctx.cli.runChecked(['commit', '-q', '-m', message]),
+        ctx.cli.runChecked([
+          'commit',
+          '-q',
+          ...(allowEmpty ? ['--allow-empty'] : []),
+          ...(request.signoff ? ['--signoff'] : []),
+          '-m',
+          message,
+        ]),
       );
       const commit = await guarded(latestCommit(ctx.cli));
       return commit ? { ...result, commit } : result;
@@ -854,6 +940,7 @@ async function planRebase(ctx: PlanContext, request: Request<'rebase'>): Promise
   const dirty = trackedChanges(ctx.status);
   if (dirty.length > 0) throw new DirtyWorkingTreeError('rebase', dirty);
   const onto = await resolveCommit(ctx.cli, request.onto);
+  const onConflict = request.onConflict ?? 'abort';
   const [replayed, count, changed] = await Promise.all([
     commitList(ctx.cli, [`${onto}..HEAD`]),
     commitCount(ctx.cli, [`${onto}..HEAD`]),
@@ -869,12 +956,17 @@ async function planRebase(ctx: PlanContext, request: Request<'rebase'>): Promise
         ? 'No commits to replay: the branch is simply moved.'
         : `${plural(count, 'commit')} will be rewritten and get new ids:`,
       ...replayed.map((line) => `  ${line}`),
-      'If a conflict occurs the rebase is aborted and the repository is left as it was.',
+      onConflict === 'stop'
+        ? 'If a conflict occurs the rebase stops: resolve it and continue, skip the commit, or abort.'
+        : 'If a conflict occurs the rebase is aborted and the repository is left as it was.',
     ],
-    binding: { onto, head: ctx.headOid },
+    binding: { onto, head: ctx.headOid, onConflict },
     run: async () => {
       const result = await ctx.cli.run(['rebase', onto], { timeoutMs: ctx.networkTimeoutMs });
       if (result.exitCode !== 0) {
+        if (onConflict === 'stop') {
+          return finishStepwise(ctx, 'rebase', `Rebase onto ${request.onto} stopped.`, result);
+        }
         await ctx.cli.run(['rebase', '--abort']);
         throw new GitOperationFailedError(
           'The rebase stopped (conflicts?) and was aborted; the repository is unchanged.',
@@ -885,6 +977,7 @@ async function planRebase(ctx: PlanContext, request: Request<'rebase'>): Promise
         operation: 'rebase',
         summary: `Rebased onto ${request.onto}.`,
         output: output(result),
+        repoState: await guarded(readRepoState(ctx.cli)),
       };
     },
   };

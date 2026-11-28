@@ -2,9 +2,12 @@ import type { ApiErrorCode, GitErrorCode } from '@dwp/contracts';
 import { GitNotRepositoryError, GitUnavailableError } from '@dwp/host';
 import {
   ConfirmationRequiredError,
+  ConflictMarkersRemainError,
   DirtyWorkingTreeError,
+  GitConflictsError,
   GitOperationFailedError,
   GitServiceError,
+  RebaseTodoInvalidError,
 } from '@dwp/modules';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { sendApiError } from './errors';
@@ -34,6 +37,15 @@ const API_CODE_BY_GIT_CODE: Record<GitErrorCode, { status: number; code: ApiErro
   REMOTE_REQUIRED: { status: 422, code: 'VALIDATION_FAILED' },
   BRANCH_REQUIRED: { status: 422, code: 'VALIDATION_FAILED' },
   CANCELLED: { status: 409, code: 'CONFLICT' },
+  // Advanced Git (docs/21): the operation stopped half-way or cannot start while one is open.
+  CONFLICTS: { status: 409, code: 'CONFLICT' },
+  OPERATION_IN_PROGRESS: { status: 409, code: 'CONFLICT' },
+  NOTHING_TO_CONTINUE: { status: 409, code: 'CONFLICT' },
+  REBASE_TODO_INVALID: { status: 422, code: 'VALIDATION_FAILED' },
+  NOTHING_TO_STASH: { status: 409, code: 'CONFLICT' },
+  STASH_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  CONFLICT_NOT_FOUND: { status: 404, code: 'NOT_FOUND' },
+  CONFLICT_MARKERS_REMAIN: { status: 422, code: 'VALIDATION_FAILED' },
 };
 
 /**
@@ -74,25 +86,24 @@ export function sendGitOperationError(
       ? 'OPERATION_FAILED'
       : error.code;
   const { status, code } = API_CODE_BY_GIT_CODE[errorCode];
+  const details: Record<string, unknown> = { errorCode };
   if (error instanceof ConfirmationRequiredError) {
-    sendApiError(reply, request, status, code, error.message, {
-      errorCode,
-      reason: error.reason,
-      description: error.description,
-    });
+    details.reason = error.reason;
+    details.description = error.description;
   } else if (error instanceof DirtyWorkingTreeError) {
-    sendApiError(reply, request, status, code, error.message, {
-      errorCode,
-      files: [...error.files],
-    });
+    details.files = [...error.files];
   } else if (error instanceof GitOperationFailedError) {
-    sendApiError(reply, request, status, code, error.message, {
-      errorCode,
-      exitCode: error.exitCode,
-      stderr: error.stderr,
-    });
-  } else {
-    sendApiError(reply, request, status, code, error.message, { errorCode });
+    details.exitCode = error.exitCode;
+    details.stderr = error.stderr;
+  } else if (error instanceof GitConflictsError) {
+    details.conflicts = [...error.conflicts];
+  } else if (error instanceof RebaseTodoInvalidError) {
+    details.problems = [...error.problems];
+  } else if (error instanceof ConflictMarkersRemainError) {
+    details.lines = error.lines;
   }
+  // A failed operation that left a merge, rebase, ... open always says so.
+  if (error.repoState !== undefined) details.repoState = error.repoState;
+  sendApiError(reply, request, status, code, error.message, details);
   return true;
 }

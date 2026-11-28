@@ -36,6 +36,23 @@ export const GIT_OPERATION_IDS = [
   'remoteRemove',
   // `pull` with `mode: 'rebase'` rewrites local commits, so it is reported (and confirmed) as this.
   'pullRebase',
+  // Advanced operations (T078). Safe: they never lose work that git cannot give back.
+  'merge',
+  'cherryPick',
+  'revert',
+  'operationContinue',
+  'operationSkip',
+  'operationAbort',
+  'stashPush',
+  'stashApply',
+  'stashPop',
+  'stashBranch',
+  'resolveConflict',
+  // Destructive or history-rewriting: need a confirmation token.
+  'rebaseInteractive',
+  'resetSoft',
+  'resetMixed',
+  'stashDrop',
 ] as const;
 
 export const GitOperationIdSchema = z.enum(GIT_OPERATION_IDS);
@@ -69,6 +86,19 @@ export const GitErrorCodeSchema = z.enum([
   'REMOTE_REQUIRED',
   'BRANCH_REQUIRED',
   'CANCELLED',
+  /** The operation stopped on conflicts; the repository stays in its in-progress state. */
+  'CONFLICTS',
+  /** The repository is in the middle of a merge, rebase, cherry-pick or revert. */
+  'OPERATION_IN_PROGRESS',
+  /** `continue`, `skip` or `abort` while nothing is in progress. */
+  'NOTHING_TO_CONTINUE',
+  'REBASE_TODO_INVALID',
+  'NOTHING_TO_STASH',
+  'STASH_NOT_FOUND',
+  /** `resolve` on a path that is not (or no longer) conflicted. */
+  'CONFLICT_NOT_FOUND',
+  /** A manual resolution still contains conflict markers. */
+  'CONFLICT_MARKERS_REMAIN',
 ]);
 export type GitErrorCode = z.infer<typeof GitErrorCodeSchema>;
 
@@ -207,6 +237,51 @@ export const GitTagSchema = z.object({
 });
 export type GitTag = z.infer<typeof GitTagSchema>;
 
+export const GitRepoStateKindSchema = z.enum([
+  'idle',
+  'merging',
+  'rebasing',
+  'cherry-picking',
+  'reverting',
+  'bisecting',
+]);
+export type GitRepoStateKind = z.infer<typeof GitRepoStateKindSchema>;
+
+/** What the repository is in the middle of, and which way out exists. */
+export const GitRepoStateSchema = z.object({
+  state: GitRepoStateKindSchema,
+  /** Unresolved conflicts remain. */
+  conflicted: z.boolean(),
+  canContinue: z.boolean(),
+  canSkip: z.boolean(),
+  canAbort: z.boolean(),
+  /** A rebase started with a todo list (`rebase -i`). */
+  interactive: z.boolean(),
+  /** Current / total step of a rebase or a multi-commit cherry-pick. */
+  step: z.number().int().nullable(),
+  total: z.number().int().nullable(),
+  /** The commit being applied (rebase, cherry-pick, revert) or merged (merge). */
+  head: z.string().nullable(),
+  /** The branch being rebased (rebase) or merged into (merge). */
+  branch: z.string().nullable(),
+  onto: z.string().nullable(),
+  /** What "ours" and "theirs" mean for the current operation (they swap meaning while rebasing). */
+  oursLabel: z.string(),
+  theirsLabel: z.string(),
+});
+export type GitRepoState = z.infer<typeof GitRepoStateSchema>;
+
+export const GitConflictKindSchema = z.enum([
+  'both-modified',
+  'both-added',
+  'both-deleted',
+  'added-by-us',
+  'added-by-them',
+  'deleted-by-us',
+  'deleted-by-them',
+]);
+export type GitConflictKind = z.infer<typeof GitConflictKindSchema>;
+
 // ---------------------------------------------------------------------------------------------
 // Requests
 // ---------------------------------------------------------------------------------------------
@@ -226,6 +301,49 @@ const RemoteUrlSchema = z.string().trim().min(1).max(4096);
 /** `ff-only` refuses anything but a fast-forward; `merge` may create a merge commit; `rebase` rewrites local commits. */
 export const GitPullModeSchema = z.enum(['ff-only', 'merge', 'rebase']);
 export type GitPullMode = z.infer<typeof GitPullModeSchema>;
+
+/** `ff-only` refuses anything but a fast-forward; `no-ff` always creates a merge commit. */
+export const GitMergeStrategySchema = z.enum(['default', 'ff-only', 'no-ff']);
+export type GitMergeStrategy = z.infer<typeof GitMergeStrategySchema>;
+
+export const GitResetModeSchema = z.enum(['soft', 'mixed', 'hard']);
+export type GitResetMode = z.infer<typeof GitResetModeSchema>;
+
+/** What a rebase does when a commit conflicts: stay in the rebase (`stop`) or undo it (`abort`). */
+export const GitRebaseOnConflictSchema = z.enum(['stop', 'abort']);
+export type GitRebaseOnConflict = z.infer<typeof GitRebaseOnConflictSchema>;
+
+export const GIT_REBASE_TODO_ACTIONS = [
+  'pick',
+  'reword',
+  'edit',
+  'squash',
+  'fixup',
+  'drop',
+] as const;
+export const GitRebaseTodoActionSchema = z.enum(GIT_REBASE_TODO_ACTIONS);
+export type GitRebaseTodoAction = z.infer<typeof GitRebaseTodoActionSchema>;
+
+/**
+ * One line of an interactive rebase todo list. `message` is the new commit message of `reword`, or
+ * (optionally) the message of the commit a `squash` run produces.
+ */
+export const GitRebaseTodoItemSchema = z.object({
+  action: GitRebaseTodoActionSchema,
+  sha: z
+    .string()
+    .trim()
+    .regex(/^[0-9a-fA-F]{4,64}$/, 'A commit id (hex) is required.'),
+  message: z.string().max(10_000).optional(),
+});
+export type GitRebaseTodoItem = z.infer<typeof GitRebaseTodoItemSchema>;
+export const GitRebaseTodoSchema = z.array(GitRebaseTodoItemSchema).min(1).max(500);
+
+export const GitConflictResolutionSchema = z.enum(['ours', 'theirs', 'manual']);
+export type GitConflictResolution = z.infer<typeof GitConflictResolutionSchema>;
+
+const StashIndexSchema = z.coerce.number().int().min(0).max(10_000);
+const MainlineSchema = z.coerce.number().int().min(1).max(20);
 
 export const GitHistoryQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -248,6 +366,10 @@ export const GitCommitRequestSchema = z
   .object({
     message: z.string().max(10_000).optional(),
     amend: z.boolean().default(false),
+    /** Allow a commit without staged changes (not for amend). */
+    allowEmpty: z.boolean().default(false),
+    /** Add a `Signed-off-by` trailer. */
+    signoff: z.boolean().default(false),
     confirmation: GitConfirmationSchema.optional(),
   })
   .refine((value) => value.amend || (value.message ?? '').trim().length > 0, {
@@ -320,6 +442,7 @@ export type GitForcePushRequest = z.infer<typeof GitForcePushRequestSchema>;
 
 export const GitRebaseRequestSchema = z.object({
   onto: RefSchema,
+  onConflict: GitRebaseOnConflictSchema.optional(),
   confirmation: GitConfirmationSchema.optional(),
 });
 export type GitRebaseRequest = z.infer<typeof GitRebaseRequestSchema>;
@@ -328,7 +451,12 @@ export type GitRebaseRequest = z.infer<typeof GitRebaseRequestSchema>;
 export const GitOperationRequestSchema = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('stage'), paths: PathsSchema }),
   z.object({ operation: z.literal('unstage'), paths: PathsSchema }),
-  z.object({ operation: z.literal('commit'), message: z.string().max(10_000) }),
+  z.object({
+    operation: z.literal('commit'),
+    message: z.string().max(10_000),
+    allowEmpty: z.boolean().optional(),
+    signoff: z.boolean().optional(),
+  }),
   z.object({
     operation: z.literal('createBranch'),
     name: RefSchema,
@@ -401,7 +529,62 @@ export const GitOperationRequestSchema = z.discriminatedUnion('operation', [
   }),
   z.object({ operation: z.literal('deleteBranchForce'), branch: RefSchema }),
   z.object({ operation: z.literal('amend'), message: z.string().max(10_000).optional() }),
-  z.object({ operation: z.literal('rebase'), onto: RefSchema }),
+  z.object({
+    operation: z.literal('rebase'),
+    onto: RefSchema,
+    /** Defaults to `abort` here (the original behaviour); the `/rebase` route defaults to `stop`. */
+    onConflict: GitRebaseOnConflictSchema.optional(),
+  }),
+  z.object({
+    operation: z.literal('merge'),
+    ref: RefSchema,
+    strategy: GitMergeStrategySchema.optional(),
+    message: z.string().max(10_000).optional(),
+    squash: z.boolean().optional(),
+  }),
+  z.object({
+    operation: z.literal('cherryPick'),
+    shas: z.array(RefSchema).min(1).max(50),
+    noCommit: z.boolean().optional(),
+    mainline: MainlineSchema.optional(),
+  }),
+  z.object({
+    operation: z.literal('revert'),
+    sha: RefSchema,
+    noCommit: z.boolean().optional(),
+    mainline: MainlineSchema.optional(),
+  }),
+  z.object({ operation: z.literal('operationContinue') }),
+  z.object({ operation: z.literal('operationSkip') }),
+  z.object({ operation: z.literal('operationAbort') }),
+  z.object({
+    operation: z.literal('stashPush'),
+    message: z.string().max(1000).optional(),
+    includeUntracked: z.boolean().optional(),
+    keepIndex: z.boolean().optional(),
+  }),
+  z.object({ operation: z.literal('stashApply'), index: StashIndexSchema }),
+  z.object({ operation: z.literal('stashPop'), index: StashIndexSchema }),
+  z.object({ operation: z.literal('stashDrop'), index: StashIndexSchema }),
+  z.object({ operation: z.literal('stashBranch'), index: StashIndexSchema, name: RefSchema }),
+  z.object({ operation: z.literal('resetSoft'), ref: RefSchema }),
+  z.object({ operation: z.literal('resetMixed'), ref: RefSchema }),
+  z.object({
+    operation: z.literal('rebaseInteractive'),
+    onto: RefSchema,
+    todo: GitRebaseTodoSchema,
+    onConflict: GitRebaseOnConflictSchema.optional(),
+  }),
+  z.object({
+    operation: z.literal('resolveConflict'),
+    path: PathSchema,
+    resolution: GitConflictResolutionSchema,
+    content: z
+      .string()
+      .max(2 * 1024 * 1024)
+      .optional(),
+    markResolved: z.boolean().optional(),
+  }),
 ]);
 export type GitOperationRequest = z.infer<typeof GitOperationRequestSchema>;
 
@@ -424,6 +607,8 @@ export const GitOperationResultSchema = z.object({
   /** Git's own (credential-masked) output, trimmed. */
   output: z.string(),
   commit: GitCommitSummarySchema.optional(),
+  /** Present for operations that can leave the repository mid-way (merge, rebase, ...). */
+  repoState: GitRepoStateSchema.optional(),
 });
 export type GitOperationResult = z.infer<typeof GitOperationResultSchema>;
 

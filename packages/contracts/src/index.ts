@@ -7,6 +7,7 @@ export * from './environments';
 export * from './processes';
 export * from './ports';
 export * from './git';
+export * from './git-advanced';
 export * from './workflows';
 export * from './workspaces';
 export * from './backup';

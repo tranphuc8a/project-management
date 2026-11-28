@@ -1,13 +1,41 @@
 import { createHash } from 'node:crypto';
 import { lstat, readFile, readlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { GitCli, parseStatusPorcelainV2, type GitCliOptions } from '@dwp/host';
+import {
+  GitCli,
+  GitInvalidCursorError,
+  parseStatusPorcelainV2,
+  readBlame,
+  readCommitDetail,
+  readCompare,
+  readConflicts,
+  readGraph,
+  readRepoState,
+  readReflog,
+  readStashDetail,
+  readStashList,
+  type GitCliOptions,
+} from '@dwp/host';
 import {
   GitOperationRequestSchema,
+  type GitBlame,
   type GitBranchList,
+  type GitCommitDetail,
+  type GitCompare,
   type GitConfirmation,
+  type GitConflicts,
   type GitDiff,
+  type GitGraph,
   type GitHistory,
+  type GitMergeStrategy,
+  type GitRebaseOnConflict,
+  type GitRebaseTodoItem,
+  type GitReflog,
+  type GitRepoState,
+  type GitResetMode,
+  type GitStashDetail,
+  type GitStashEntry,
+  type GitConflictResolution,
   type GitOperationDescription,
   type GitOperationRequest,
   type GitOperationResult,
@@ -27,7 +55,8 @@ import {
 } from './errors';
 import { isDestructiveOperation } from './operations';
 import { resolveRepoPaths } from './paths';
-import { failure, planOperation, type OperationPlan, type PlanContext } from './planners';
+import { assertPlainName, resolveCommit } from './planners';
+import { failure, planOperation, type OperationPlan, type PlanContext } from './plan';
 
 export * from './confirmation';
 export * from './errors';
@@ -126,6 +155,139 @@ export class GitService {
     return this.read(target, (cli) => cli.remotes());
   }
 
+  // --- advanced reads: graph, commit detail, compare, reflog, stash, conflicts, state ---------
+
+  /** Commits in topological order with the lane data needed to draw them (see docs/21). */
+  async graph(
+    target: GitTarget,
+    query: {
+      limit?: number;
+      offset?: number;
+      cursor?: string;
+      branches?: readonly string[];
+      all?: boolean;
+      since?: string;
+    } = {},
+  ): Promise<GitGraph> {
+    return this.read(target, async (cli) => {
+      const revisions: string[] = [];
+      for (const name of query.branches ?? []) revisions.push(await resolveRefName(cli, name));
+      try {
+        return await readGraph(cli, {
+          limit: query.limit ?? 200,
+          offset: query.offset ?? 0,
+          revisions,
+          all: query.all ?? false,
+          ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+          ...(query.since === undefined ? {} : { since: query.since }),
+        });
+      } catch (error) {
+        if (error instanceof GitInvalidCursorError) {
+          throw new GitServiceError('INVALID_ARGUMENT', error.message);
+        }
+        throw error;
+      }
+    });
+  }
+
+  async commitDetail(
+    target: GitTarget,
+    sha: string,
+    query: { path?: string } = {},
+  ): Promise<GitCommitDetail> {
+    return this.read(target, async (cli) => {
+      const full = await resolveCommit(cli, sha);
+      const [spec] = query.path === undefined ? [] : await resolveRepoPaths(cli.root, [query.path]);
+      return readCommitDetail(cli, full, {
+        ...(spec === undefined || spec === '.' ? {} : { path: spec }),
+        ...(this.options.maxDiffBytes === undefined ? {} : { maxBytes: this.options.maxDiffBytes }),
+      });
+    });
+  }
+
+  async compare(
+    target: GitTarget,
+    query: { base: string; head: string; path?: string; threeDot?: boolean },
+  ): Promise<GitCompare> {
+    return this.read(target, async (cli) => {
+      const [baseSha, headSha] = [
+        await resolveCommit(cli, query.base),
+        await resolveCommit(cli, query.head),
+      ];
+      const [spec] = query.path === undefined ? [] : await resolveRepoPaths(cli.root, [query.path]);
+      return readCompare(cli, {
+        base: query.base,
+        head: query.head,
+        baseSha,
+        headSha,
+        threeDot: query.threeDot ?? false,
+        ...(spec === undefined || spec === '.' ? {} : { path: spec }),
+        ...(this.options.maxDiffBytes === undefined ? {} : { maxBytes: this.options.maxDiffBytes }),
+      });
+    });
+  }
+
+  async reflog(
+    target: GitTarget,
+    query: { limit?: number; ref?: string } = {},
+  ): Promise<GitReflog> {
+    return this.read(target, async (cli) => {
+      const ref = query.ref ?? 'HEAD';
+      assertPlainName(ref, 'reference');
+      if (
+        ref !== 'HEAD' &&
+        (await cli.run(['rev-parse', '--verify', '--quiet', ref])).exitCode !== 0
+      ) {
+        throw new GitServiceError('REF_NOT_FOUND', `Reference not found: ${ref}`);
+      }
+      return readReflog(cli, ref, Math.min(Math.max(Math.trunc(query.limit ?? 100), 1), 500));
+    });
+  }
+
+  async stashList(target: GitTarget): Promise<GitStashEntry[]> {
+    return this.read(target, (cli) => readStashList(cli));
+  }
+
+  async stashShow(
+    target: GitTarget,
+    index: number,
+    query: { path?: string } = {},
+  ): Promise<GitStashDetail> {
+    return this.read(target, async (cli) => {
+      const entry = (await readStashList(cli)).find((candidate) => candidate.index === index);
+      if (!entry) {
+        throw new GitServiceError('STASH_NOT_FOUND', `Stash entry not found: stash@{${index}}`);
+      }
+      const [spec] = query.path === undefined ? [] : await resolveRepoPaths(cli.root, [query.path]);
+      return readStashDetail(cli, entry, {
+        ...(spec === undefined || spec === '.' ? {} : { path: spec }),
+        ...(this.options.maxDiffBytes === undefined ? {} : { maxBytes: this.options.maxDiffBytes }),
+      });
+    });
+  }
+
+  /** Unresolved paths with their base / ours / theirs content. */
+  async conflicts(target: GitTarget): Promise<GitConflicts> {
+    return this.read(target, async (cli) => readConflicts(cli, await readRepoState(cli)));
+  }
+
+  async repoState(target: GitTarget): Promise<GitRepoState> {
+    return this.read(target, (cli) => readRepoState(cli));
+  }
+
+  async blame(target: GitTarget, query: { path: string; rev?: string }): Promise<GitBlame> {
+    return this.read(target, async (cli) => {
+      const rev = query.rev ?? 'HEAD';
+      const sha = await resolveCommit(cli, rev);
+      const [spec] = await resolveRepoPaths(cli.root, [query.path]);
+      const path = spec ?? '.';
+      if (path === '.' || (await cli.run(['cat-file', '-e', `${sha}:${path}`])).exitCode !== 0) {
+        throw new GitServiceError('REF_NOT_FOUND', `${query.path} does not exist at ${rev}.`);
+      }
+      return readBlame(cli, { sha, rev, path });
+    });
+  }
+
   // -------------------------------------------------------------------------------------------
   // Safe operations
   // -------------------------------------------------------------------------------------------
@@ -141,7 +303,13 @@ export class GitService {
   /** `amend: true` rewrites history and therefore needs `confirmation`. */
   commit(
     target: GitTarget,
-    input: { message?: string; amend?: boolean; confirmation?: GitConfirmation },
+    input: {
+      message?: string;
+      amend?: boolean;
+      allowEmpty?: boolean;
+      signoff?: boolean;
+      confirmation?: GitConfirmation;
+    },
   ): Promise<GitOperationResult> {
     return input.amend
       ? this.perform(
@@ -152,7 +320,12 @@ export class GitService {
           },
           input.confirmation,
         )
-      : this.perform(target, { operation: 'commit', message: input.message ?? '' });
+      : this.perform(target, {
+          operation: 'commit',
+          message: input.message ?? '',
+          ...(input.allowEmpty === undefined ? {} : { allowEmpty: input.allowEmpty }),
+          ...(input.signoff === undefined ? {} : { signoff: input.signoff }),
+        });
   }
 
   createBranch(
@@ -377,11 +550,162 @@ export class GitService {
     );
   }
 
+  /** `onConflict: 'stop'` keeps a conflicting rebase in progress; the default `abort` undoes it. */
   rebase(
     target: GitTarget,
-    input: { onto: string; confirmation?: GitConfirmation },
+    input: { onto: string; onConflict?: GitRebaseOnConflict; confirmation?: GitConfirmation },
   ): Promise<GitOperationResult> {
-    return this.perform(target, { operation: 'rebase', onto: input.onto }, input.confirmation);
+    return this.perform(
+      target,
+      {
+        operation: 'rebase',
+        onto: input.onto,
+        ...(input.onConflict === undefined ? {} : { onConflict: input.onConflict }),
+      },
+      input.confirmation,
+    );
+  }
+
+  /**
+   * Rewrites the commits of `onto..HEAD` following `todo` (see `docs/21-git-advanced-contract.md`).
+   * Needs `confirmation`; runs without any editor.
+   */
+  rebaseInteractive(
+    target: GitTarget,
+    input: {
+      onto: string;
+      todo: readonly GitRebaseTodoItem[];
+      onConflict?: GitRebaseOnConflict;
+      confirmation?: GitConfirmation;
+    },
+  ): Promise<GitOperationResult> {
+    return this.perform(
+      target,
+      {
+        operation: 'rebaseInteractive',
+        onto: input.onto,
+        todo: [...input.todo],
+        ...(input.onConflict === undefined ? {} : { onConflict: input.onConflict }),
+      },
+      input.confirmation,
+    );
+  }
+
+  /** `mode: 'hard'` also discards uncommitted changes; every mode needs `confirmation`. */
+  reset(
+    target: GitTarget,
+    input: { ref: string; mode: GitResetMode; confirmation?: GitConfirmation },
+  ): Promise<GitOperationResult> {
+    const operation = { soft: 'resetSoft', mixed: 'resetMixed', hard: 'resetHard' }[input.mode] as
+      'resetSoft' | 'resetMixed' | 'resetHard';
+    return this.perform(target, { operation, ref: input.ref }, input.confirmation);
+  }
+
+  stashDrop(
+    target: GitTarget,
+    input: { index: number; confirmation?: GitConfirmation },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'stashDrop', index: input.index }, input.confirmation);
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Advanced safe operations: merge, cherry-pick, revert, stash, conflicts
+  // -------------------------------------------------------------------------------------------
+
+  merge(
+    target: GitTarget,
+    input: { ref: string; strategy?: GitMergeStrategy; message?: string; squash?: boolean },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, {
+      operation: 'merge',
+      ref: input.ref,
+      ...(input.strategy === undefined ? {} : { strategy: input.strategy }),
+      ...(input.message === undefined ? {} : { message: input.message }),
+      ...(input.squash === undefined ? {} : { squash: input.squash }),
+    });
+  }
+
+  cherryPick(
+    target: GitTarget,
+    input: { shas: readonly string[]; noCommit?: boolean; mainline?: number },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, {
+      operation: 'cherryPick',
+      shas: [...input.shas],
+      ...(input.noCommit === undefined ? {} : { noCommit: input.noCommit }),
+      ...(input.mainline === undefined ? {} : { mainline: input.mainline }),
+    });
+  }
+
+  revert(
+    target: GitTarget,
+    input: { sha: string; noCommit?: boolean; mainline?: number },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, {
+      operation: 'revert',
+      sha: input.sha,
+      ...(input.noCommit === undefined ? {} : { noCommit: input.noCommit }),
+      ...(input.mainline === undefined ? {} : { mainline: input.mainline }),
+    });
+  }
+
+  /** Continues the merge, rebase, cherry-pick or revert in progress. */
+  continueOperation(target: GitTarget): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'operationContinue' });
+  }
+
+  skipOperation(target: GitTarget): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'operationSkip' });
+  }
+
+  abortOperation(target: GitTarget): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'operationAbort' });
+  }
+
+  stash(
+    target: GitTarget,
+    input: { message?: string; includeUntracked?: boolean; keepIndex?: boolean } = {},
+  ): Promise<GitOperationResult> {
+    return this.perform(target, {
+      operation: 'stashPush',
+      ...(input.message === undefined ? {} : { message: input.message }),
+      ...(input.includeUntracked === undefined ? {} : { includeUntracked: input.includeUntracked }),
+      ...(input.keepIndex === undefined ? {} : { keepIndex: input.keepIndex }),
+    });
+  }
+
+  stashApply(target: GitTarget, input: { index: number }): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'stashApply', index: input.index });
+  }
+
+  stashPop(target: GitTarget, input: { index: number }): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'stashPop', index: input.index });
+  }
+
+  stashBranch(
+    target: GitTarget,
+    input: { index: number; name: string },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, { operation: 'stashBranch', ...input });
+  }
+
+  /** `manual` needs `content`; unless `markResolved` is false it must be free of conflict markers. */
+  resolveConflict(
+    target: GitTarget,
+    input: {
+      path: string;
+      resolution: GitConflictResolution;
+      content?: string;
+      markResolved?: boolean;
+    },
+  ): Promise<GitOperationResult> {
+    return this.perform(target, {
+      operation: 'resolveConflict',
+      path: input.path,
+      resolution: input.resolution,
+      ...(input.content === undefined ? {} : { content: input.content }),
+      ...(input.markResolved === undefined ? {} : { markResolved: input.markResolved }),
+    });
   }
 
   // -------------------------------------------------------------------------------------------
@@ -488,14 +812,32 @@ export class GitService {
           statusRaw,
           status: parseStatusPorcelainV2(statusRaw),
           headOid: await cli.headOid(),
+          repoState: await readRepoState(cli),
           networkTimeoutMs: this.options.networkTimeoutMs ?? DEFAULT_NETWORK_TIMEOUT_MS,
           strict: resolved.strict,
         };
         return await work(ctx, resolved.key);
       } catch (error) {
-        return failure(error);
+        try {
+          return failure(error);
+        } catch (converted) {
+          await this.attachRepoState(cli, converted);
+          throw converted;
+        }
       }
     });
+  }
+
+  /** Tells the client when a failed operation left the repository mid-way (merge, rebase, ...). */
+  private async attachRepoState(cli: GitCli, error: unknown): Promise<void> {
+    if (!(error instanceof GitServiceError) || error.repoState !== undefined) return;
+    if (error instanceof ConfirmationRequiredError) return;
+    try {
+      const state = await readRepoState(cli);
+      if (state.state !== 'idle') error.repoState = state;
+    } catch {
+      // The state is extra information; never hide the original error.
+    }
   }
 
   /**
@@ -505,6 +847,8 @@ export class GitService {
   private async fingerprint(ctx: PlanContext): Promise<string> {
     const hash = createHash('sha256');
     hash.update(ctx.statusRaw);
+    hash.update('\0');
+    hash.update(JSON.stringify([ctx.repoState.state, ctx.repoState.step, ctx.repoState.head]));
     hash.update('\0');
     hash.update(await ctx.cli.refsSnapshot());
     const paths = new Set<string>([
@@ -565,4 +909,14 @@ export class GitService {
       throw new ConfirmationRequiredError(reason, this.describe(key, plan, fingerprint));
     });
   }
+}
+
+/** `refs/heads/x`, `refs/remotes/o/x` or `refs/tags/x` for a user-supplied branch/tag name. */
+async function resolveRefName(cli: GitCli, name: string): Promise<string> {
+  assertPlainName(name, 'branch name');
+  for (const prefix of ['refs/heads/', 'refs/remotes/', 'refs/tags/']) {
+    const found = await cli.run(['rev-parse', '--verify', '--quiet', `${prefix}${name}`]);
+    if (found.exitCode === 0) return `${prefix}${name}`;
+  }
+  throw new GitServiceError('REF_NOT_FOUND', `Branch not found: ${name}`);
 }

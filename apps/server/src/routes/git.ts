@@ -96,6 +96,8 @@ export function registerGitRoutes(server: FastifyInstance): void {
     return handle(request, reply, (projectId) =>
       git.commit(projectId, {
         amend: body.amend,
+        allowEmpty: body.allowEmpty,
+        signoff: body.signoff,
         ...(body.message === undefined ? {} : { message: body.message }),
         ...(body.confirmation === undefined ? {} : { confirmation: body.confirmation }),
       }),

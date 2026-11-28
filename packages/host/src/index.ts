@@ -6,6 +6,8 @@ export * from './ports/inspector';
 export * from './git/cli';
 export * from './git/failures';
 export * from './git/runner';
+export * from './git/graph';
+export * from './git/repo-state';
 export * from './git/urls';
 export * from './files/file-system-guard';
 export * from './terminal';

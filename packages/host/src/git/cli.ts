@@ -98,6 +98,8 @@ export interface GitRunOptions {
   signal?: AbortSignal;
   /** Stderr text as it arrives, credential-masked (progress output of fetch/clone). */
   onStderr?: (text: string) => void;
+  /** Extra environment for this one command (for example `GIT_SEQUENCE_EDITOR`), over the clean base. */
+  env?: Readonly<Record<string, string>>;
 }
 
 export interface GitRunResult {
@@ -164,7 +166,9 @@ export class GitCli {
       maxOutputBytes:
         options.maxOutputBytes ?? this.options.maxOutputBytes ?? DEFAULT_GIT_MAX_OUTPUT_BYTES,
       ...(this.options.executable === undefined ? {} : { executable: this.options.executable }),
-      ...(this.options.env === undefined ? {} : { env: this.options.env }),
+      ...(this.options.env === undefined && options.env === undefined
+        ? {}
+        : { env: { ...this.options.env, ...options.env } }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       ...(options.onStderr === undefined
         ? {}

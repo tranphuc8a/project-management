@@ -124,8 +124,12 @@ describe('operation classification table', () => {
         'forcePush',
         'pullRebase',
         'rebase',
+        'rebaseInteractive',
         'remoteRemove',
         'resetHard',
+        'resetMixed',
+        'resetSoft',
+        'stashDrop',
       ].sort(),
     );
     for (const operation of [

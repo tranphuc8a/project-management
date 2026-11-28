@@ -270,6 +270,8 @@ export function registerRepoRoutes(server: FastifyInstance): void {
     return onRepo(request, reply, (target) =>
       git.commit(target, {
         amend: body.amend,
+        allowEmpty: body.allowEmpty,
+        signoff: body.signoff,
         ...(body.message === undefined ? {} : { message: body.message }),
         ...(body.confirmation === undefined ? {} : { confirmation: body.confirmation }),
       }),
