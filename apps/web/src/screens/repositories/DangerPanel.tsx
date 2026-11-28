@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Alert, Button, Input, Select, Typography } from 'antd';
 import type { GitOperationRequest, GitStatus } from '@dwp/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { gitKeys, listGitBranches } from '../../api/git';
+import { gitKeys, listGitBranches, listGitRemotes, type GitOwner } from '../../api/git';
 import { groupStatus } from './git-model';
+import { localBranchNames } from './repo-model';
 import './repositories.css';
 
 /**
@@ -11,21 +12,28 @@ import './repositories.css';
  * flow: it describes the exact files/commits affected and asks for an explicit confirmation.
  */
 export function DangerPanel({
-  projectId,
+  target,
   status,
   disabled,
   onDestructive,
 }: {
-  projectId: string;
+  target: GitOwner;
   status: GitStatus;
   disabled: boolean;
   onDestructive: (request: GitOperationRequest) => void;
 }) {
   const [resetRef, setResetRef] = useState('HEAD');
   const [rebaseOnto, setRebaseOnto] = useState<string | null>(null);
+  // A force push always names its remote and branch: nothing is chosen for the user.
+  const [forceRemote, setForceRemote] = useState<string | null>(null);
+  const [forceBranch, setForceBranch] = useState<string | null>(null);
   const branches = useQuery({
-    queryKey: gitKeys.branches(projectId),
-    queryFn: () => listGitBranches(projectId),
+    queryKey: gitKeys.branches(target),
+    queryFn: () => listGitBranches(target),
+  });
+  const remotes = useQuery({
+    queryKey: gitKeys.remotes(target),
+    queryFn: () => listGitRemotes(target),
   });
   const grouped = groupStatus(status);
   const discardable = [...grouped.unstaged].map((entry) => entry.path);
@@ -116,15 +124,46 @@ export function DangerPanel({
         </li>
         <li className="dwp-git-danger">
           <div>
-            <strong>Force push nhánh hiện tại</strong>
+            <strong>Force push một nhánh</strong>
             <Typography.Text type="secondary" className="dwp-git-danger-note">
-              Ghi đè lịch sử trên remote; commit người khác đã push có thể bị mất.
+              Ghi đè lịch sử trên remote; commit người khác đã push có thể bị mất. Phải chọn remote
+              và nhánh cụ thể.
             </Typography.Text>
+            <div className="dwp-project-form-row">
+              <Select
+                id="git-force-remote"
+                className="dwp-git-select"
+                aria-label="Remote để force push"
+                placeholder="Chọn remote"
+                value={forceRemote}
+                options={(remotes.data ?? []).map((remote) => ({
+                  value: remote.name,
+                  label: remote.name,
+                }))}
+                onChange={(value: string) => setForceRemote(value)}
+              />
+              <Select
+                id="git-force-branch"
+                className="dwp-git-select"
+                aria-label="Nhánh để force push"
+                placeholder="Chọn nhánh"
+                value={forceBranch}
+                options={localBranchNames(branches.data?.branches ?? []).map((name) => ({
+                  value: name,
+                  label: name,
+                }))}
+                onChange={(value: string) => setForceBranch(value)}
+              />
+            </div>
           </div>
           <Button
             danger
-            disabled={disabled}
-            onClick={() => onDestructive({ operation: 'forcePush' })}
+            disabled={disabled || forceRemote === null || forceBranch === null}
+            onClick={() =>
+              forceRemote &&
+              forceBranch &&
+              onDestructive({ operation: 'forcePush', remote: forceRemote, branch: forceBranch })
+            }
           >
             Force push…
           </Button>

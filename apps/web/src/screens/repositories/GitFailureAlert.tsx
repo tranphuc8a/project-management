@@ -11,7 +11,14 @@ export function GitFailureAlert({
 }) {
   return (
     <Alert
-      type={failure.kind === 'dirty' || failure.kind === 'nothing_to_commit' ? 'warning' : 'error'}
+      type={
+        failure.kind === 'dirty' ||
+        failure.kind === 'nothing_to_commit' ||
+        failure.kind === 'conflicts' ||
+        failure.kind === 'in_progress'
+          ? 'warning'
+          : 'error'
+      }
       showIcon
       closable={onClose ? { onClose } : false}
       title={failure.title}
@@ -20,7 +27,16 @@ export function GitFailureAlert({
         <>
           <p className="dwp-git-alert-text">{failure.description}</p>
           {failure.files.length > 0 ? (
-            <ul className="dwp-git-file-list" aria-label="File có thay đổi chưa commit">
+            <ul
+              className="dwp-git-file-list"
+              aria-label={
+                failure.kind === 'todo_invalid'
+                  ? 'Các điểm không hợp lệ'
+                  : failure.kind === 'conflicts'
+                    ? 'File xung đột'
+                    : 'File có thay đổi chưa commit'
+              }
+            >
               {failure.files.map((file) => (
                 <li key={file}>
                   <code>{file}</code>

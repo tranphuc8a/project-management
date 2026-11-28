@@ -1,23 +1,25 @@
 import { useState } from 'react';
 import { Button, Checkbox, Input, Typography } from 'antd';
 import type { GitOperationRequest, GitStatus } from '@dwp/contracts';
-import { commitGit } from '../../api/git';
+import { commitGit, type GitCommitInput, type GitOwner } from '../../api/git';
 import { commitCheck, subjectLength, SUBJECT_SOFT_LIMIT } from './git-model';
 import type { GitActions } from './useGitAction';
 import './repositories.css';
 
 type Props = {
-  projectId: string;
+  target: GitOwner;
   status: GitStatus;
   actions: GitActions;
   onDestructive: (request: GitOperationRequest) => void;
 };
 
 /** Commit message + Commit. Amend rewrites history, so it goes through describe → confirm. */
-export function CommitPanel({ projectId, status, actions, onDestructive }: Props) {
+export function CommitPanel({ target, status, actions, onDestructive }: Props) {
   const [message, setMessage] = useState('');
   const [amend, setAmend] = useState(false);
-  const check = commitCheck(status, message);
+  const [allowEmpty, setAllowEmpty] = useState(false);
+  const [signoff, setSignoff] = useState(false);
+  const check = commitCheck(status, message, { allowEmpty });
   const length = subjectLength(message);
   const blocked = amend
     ? status.branch.oid === null
@@ -35,7 +37,14 @@ export function CommitPanel({ projectId, status, actions, onDestructive }: Props
       );
       return;
     }
-    const done = await actions.run('commit', () => commitGit(projectId, { message, amend: false }));
+    // Flags are sent only when switched on: the server defaults them to false.
+    const request: GitCommitInput = {
+      message,
+      amend: false,
+      ...(allowEmpty ? { allowEmpty: true } : {}),
+      ...(signoff ? { signoff: true } : {}),
+    };
+    const done = await actions.run('commit', () => commitGit(target, request));
     if (done) setMessage('');
   };
 
@@ -63,9 +72,25 @@ export function CommitPanel({ projectId, status, actions, onDestructive }: Props
         {length > SUBJECT_SOFT_LIMIT ? ' (dài hơn gợi ý, vẫn commit được)' : ''}. Ctrl+Enter để
         commit.
       </Typography.Text>
-      <Checkbox checked={amend} onChange={(event) => setAmend(event.target.checked)}>
-        Sửa commit cuối thay vì tạo commit mới (amend, viết lại lịch sử)
-      </Checkbox>
+      <div className="dwp-git-options">
+        <Checkbox
+          checked={allowEmpty}
+          disabled={amend}
+          onChange={(event) => setAllowEmpty(event.target.checked)}
+        >
+          Cho phép commit rỗng (không có file nào được stage)
+        </Checkbox>
+        <Checkbox
+          checked={signoff}
+          disabled={amend}
+          onChange={(event) => setSignoff(event.target.checked)}
+        >
+          Thêm dòng Signed-off-by
+        </Checkbox>
+        <Checkbox checked={amend} onChange={(event) => setAmend(event.target.checked)}>
+          Sửa commit cuối thay vì tạo commit mới (amend, viết lại lịch sử)
+        </Checkbox>
+      </div>
       <div className="dwp-project-form-row">
         <Button
           type="primary"

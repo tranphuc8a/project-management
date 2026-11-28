@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Alert, Button, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { getGitDiff, gitKeys } from '../../api/git';
+import { getGitDiff, gitKeys, type GitOwner } from '../../api/git';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
 import {
   DIFF_ROW_LIMIT,
@@ -80,12 +80,12 @@ export function DiffView({ file }: { file: ParsedDiffFile }) {
 }
 
 /** Loads and shows the diff of the selected change. */
-export function DiffPanel({ projectId, entry }: { projectId: string; entry: ChangeEntry | null }) {
+export function DiffPanel({ target, entry }: { target: GitOwner; entry: ChangeEntry | null }) {
   const staged = entry?.area === 'staged';
   const path = entry?.path ?? null;
   const diff = useQuery({
-    queryKey: gitKeys.diff(projectId, path, staged),
-    queryFn: () => getGitDiff(projectId, path, staged),
+    queryKey: gitKeys.diff(target, path, staged),
+    queryFn: () => getGitDiff(target, path, staged),
     enabled: path !== null,
   });
   const files = useMemo(() => (diff.data ? parseUnifiedDiff(diff.data.patch) : []), [diff.data]);

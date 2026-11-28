@@ -1,6 +1,6 @@
 import { Button, Typography } from 'antd';
 import type { GitStatus } from '@dwp/contracts';
-import { stageGitPaths, unstageGitPaths } from '../../api/git';
+import { stageGitPaths, unstageGitPaths, type GitOwner } from '../../api/git';
 import {
   areaTitles,
   changeKindLabels,
@@ -16,25 +16,28 @@ import type { GitActions } from './useGitAction';
 import './repositories.css';
 
 type Props = {
-  projectId: string;
+  target: GitOwner;
   status: GitStatus;
   selectedKey: string | null;
   onSelect: (entry: ChangeEntry) => void;
   actions: GitActions;
   /** Opens the describe → confirm flow for a destructive operation. */
   onDestructive: (request: import('@dwp/contracts').GitOperationRequest) => void;
+  /** Opens the conflict tab (advanced Git); without it conflicts are only reported. */
+  onOpenConflicts?: (() => void) | undefined;
 };
 
 const AREA_ORDER: ChangeArea[] = ['conflict', 'staged', 'unstaged', 'untracked'];
 
 /** Changed files by area with stage/unstage per file and for all; discards go through confirmation. */
 export function ChangesPanel({
-  projectId,
+  target,
   status,
   selectedKey,
   onSelect,
   actions,
   onDestructive,
+  onOpenConflicts,
 }: Props) {
   const grouped = groupStatus(status);
   const toStage = pathsToStage(grouped);
@@ -43,7 +46,17 @@ export function ChangesPanel({
 
   const fileActions = (entry: ChangeEntry) => {
     if (entry.area === 'conflict') {
-      return <Typography.Text type="secondary">Giải quyết xung đột bên ngoài</Typography.Text>;
+      return onOpenConflicts ? (
+        <Button
+          size="small"
+          onClick={onOpenConflicts}
+          aria-label={`Giải quyết xung đột ${entry.path}`}
+        >
+          Giải quyết…
+        </Button>
+      ) : (
+        <Typography.Text type="secondary">Giải quyết xung đột bên ngoài</Typography.Text>
+      );
     }
     return (
       <span className="dwp-pp-actions">
@@ -52,9 +65,7 @@ export function ChangesPanel({
             size="small"
             disabled={busy}
             aria-label={`Bỏ stage ${entry.path}`}
-            onClick={() =>
-              void actions.run('unstage', () => unstageGitPaths(projectId, [entry.path]))
-            }
+            onClick={() => void actions.run('unstage', () => unstageGitPaths(target, [entry.path]))}
           >
             Bỏ stage
           </Button>
@@ -63,7 +74,7 @@ export function ChangesPanel({
             size="small"
             disabled={busy}
             aria-label={`Stage ${entry.path}`}
-            onClick={() => void actions.run('stage', () => stageGitPaths(projectId, [entry.path]))}
+            onClick={() => void actions.run('stage', () => stageGitPaths(target, [entry.path]))}
           >
             Stage
           </Button>
@@ -105,16 +116,14 @@ export function ChangesPanel({
           type="primary"
           disabled={busy || toStage.length === 0}
           loading={actions.pending === 'stage-all'}
-          onClick={() => void actions.run('stage-all', () => stageGitPaths(projectId, toStage))}
+          onClick={() => void actions.run('stage-all', () => stageGitPaths(target, toStage))}
         >
           Stage tất cả ({toStage.length})
         </Button>
         <Button
           disabled={busy || toUnstage.length === 0}
           loading={actions.pending === 'unstage-all'}
-          onClick={() =>
-            void actions.run('unstage-all', () => unstageGitPaths(projectId, toUnstage))
-          }
+          onClick={() => void actions.run('unstage-all', () => unstageGitPaths(target, toUnstage))}
         >
           Bỏ stage tất cả ({toUnstage.length})
         </Button>
@@ -165,7 +174,9 @@ export function ChangesPanel({
       )}
       {grouped.conflict.length > 0 ? (
         <Typography.Text type="secondary">
-          File xung đột chặn commit cho đến khi bạn sửa chúng ngoài portal rồi stage lại.
+          {onOpenConflicts
+            ? 'File xung đột chặn commit cho đến khi bạn giải quyết chúng ở tab Xung đột.'
+            : 'File xung đột chặn commit cho đến khi bạn sửa chúng ngoài portal rồi stage lại.'}
         </Typography.Text>
       ) : null}
     </section>

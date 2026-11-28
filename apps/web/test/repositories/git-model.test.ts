@@ -182,6 +182,9 @@ describe('commit rules', () => {
       { ok: false },
     );
     expect(commitCheck(staged, 'feat: x')).toEqual({ ok: true });
+    // An empty commit is allowed on request, but a message and a clean index of conflicts stay required.
+    expect(commitCheck(status(), 'msg', { allowEmpty: true })).toEqual({ ok: true });
+    expect(commitCheck(status(), '  ', { allowEmpty: true })).toMatchObject({ ok: false });
   });
 
   it('measures the first line only', () => {
@@ -203,7 +206,7 @@ describe('destructive operations', () => {
     ...overrides,
   });
 
-  it('classifies the eight destructive operations and names their buttons', () => {
+  it('classifies the destructive operations (incl. remote removal, pull by rebase) and names their buttons', () => {
     expect([...DESTRUCTIVE_OPERATIONS].sort()).toEqual(
       [
         'amend',
@@ -212,8 +215,14 @@ describe('destructive operations', () => {
         'deleteBranchForce',
         'discardChanges',
         'forcePush',
+        'pullRebase',
         'rebase',
+        'rebaseInteractive',
+        'remoteRemove',
         'resetHard',
+        'resetMixed',
+        'resetSoft',
+        'stashDrop',
       ].sort(),
     );
     expect(isDestructiveOperation('discardChanges')).toBe(true);
@@ -308,6 +317,26 @@ describe('error mapping', () => {
       'git_unavailable',
     ]);
     expect(describeGitError(new ApiClientError(404, 'NOT_FOUND', 'x')).kind).toBe('not_found');
+
+    const network: Array<[string, number, ApiClientError['code'], string]> = [
+      ['AUTH_FAILED', 502, 'INTERNAL_ERROR', 'auth_failed'],
+      ['REMOTE_UNREACHABLE', 502, 'INTERNAL_ERROR', 'remote_unreachable'],
+      ['INVALID_URL', 422, 'VALIDATION_FAILED', 'invalid_url'],
+      ['REMOTE_REQUIRED', 422, 'VALIDATION_FAILED', 'remote_required'],
+      ['BRANCH_REQUIRED', 422, 'VALIDATION_FAILED', 'branch_required'],
+      ['BRANCH_NOT_FOUND', 404, 'NOT_FOUND', 'branch_not_found'],
+      ['TAG_NOT_FOUND', 404, 'NOT_FOUND', 'tag_not_found'],
+      ['ALREADY_EXISTS', 409, 'CONFLICT', 'already_exists'],
+    ];
+    for (const [code, status, api, kind] of network) {
+      expect(describeGitError(failure(status, api, { errorCode: code })).kind).toBe(kind);
+    }
+    const auth = describeGitError(
+      failure(502, 'INTERNAL_ERROR', { errorCode: 'AUTH_FAILED', stderr: ' denied \n' }),
+    );
+    expect(auth.description).toContain('ssh key');
+    expect(auth.description).toContain('không lưu');
+    expect(auth.stderr).toBe('denied');
     expect(describeGitError(new Error('boom'))).toMatchObject({
       kind: 'other',
       description: 'boom',

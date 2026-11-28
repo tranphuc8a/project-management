@@ -290,11 +290,15 @@ export function syncText(branch: GitBranchStatus): string {
 export type CommitCheck = { ok: true } | { ok: false; reason: string };
 
 /** Why a commit cannot be made yet; the reason is shown next to the disabled button. */
-export function commitCheck(status: GitStatus, message: string): CommitCheck {
+export function commitCheck(
+  status: GitStatus,
+  message: string,
+  options: { allowEmpty?: boolean } = {},
+): CommitCheck {
   if (status.conflicts.length > 0) {
     return { ok: false, reason: 'Còn file xung đột: giải quyết rồi stage trước khi commit.' };
   }
-  if (status.staged.length === 0) {
+  if (status.staged.length === 0 && !options.allowEmpty) {
     return { ok: false, reason: 'Chưa có file nào được stage.' };
   }
   if (message.trim() === '') return { ok: false, reason: 'Nhập thông điệp commit.' };
@@ -319,6 +323,12 @@ export const DESTRUCTIVE_OPERATIONS: readonly GitOperationId[] = [
   'deleteBranchForce',
   'amend',
   'rebase',
+  'remoteRemove',
+  'pullRebase',
+  'rebaseInteractive',
+  'resetSoft',
+  'resetMixed',
+  'stashDrop',
 ];
 
 export function isDestructiveOperation(operation: GitOperationId): boolean {
@@ -334,6 +344,12 @@ export const destructiveLabels: Partial<Record<GitOperationId, string>> = {
   deleteBranchForce: 'Xóa nhánh (force)',
   amend: 'Sửa commit cuối (amend)',
   rebase: 'Rebase',
+  remoteRemove: 'Xóa remote',
+  pullRebase: 'Pull bằng rebase',
+  rebaseInteractive: 'Rebase tương tác (rebase -i)',
+  resetSoft: 'Reset mềm (reset --soft)',
+  resetMixed: 'Reset (reset --mixed)',
+  stashDrop: 'Xóa stash',
   checkoutForce: 'Checkout và bỏ thay đổi',
 };
 
@@ -422,6 +438,21 @@ export type GitFailureKind =
   | 'invalid'
   | 'confirmation'
   | 'not_found'
+  | 'auth_failed'
+  | 'remote_unreachable'
+  | 'invalid_url'
+  | 'remote_required'
+  | 'branch_required'
+  | 'branch_not_found'
+  | 'tag_not_found'
+  | 'already_exists'
+  | 'cancelled'
+  | 'conflicts'
+  | 'in_progress'
+  | 'nothing_to_continue'
+  | 'todo_invalid'
+  | 'nothing_to_stash'
+  | 'markers_remain'
   | 'other';
 
 export type GitFailure = {
@@ -434,10 +465,30 @@ export type GitFailure = {
   stderr: string | null;
 };
 
+function conflictPaths(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) =>
+    typeof item === 'object' &&
+    item !== null &&
+    typeof (item as { path?: unknown }).path === 'string'
+      ? [(item as { path: string }).path]
+      : [],
+  );
+}
+
 function strings(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
     : [];
+}
+
+/** What to do when a remote refuses the credentials the machine has. */
+export const AUTH_HINT =
+  'Xác thực dùng ssh key hoặc credential helper của máy chạy portal; portal không lưu và không hỏi mật khẩu.';
+
+function stderrOf(error: ApiClientError): string | null {
+  const stderr = typeof error.details?.stderr === 'string' ? error.details.stderr.trim() : '';
+  return stderr || null;
 }
 
 export function describeGitError(error: unknown): GitFailure {
@@ -451,9 +502,9 @@ export function describeGitError(error: unknown): GitFailure {
     case 'NOT_A_REPOSITORY':
       return {
         kind: 'not_repository',
-        title: 'Project này không phải repository Git',
+        title: 'Thư mục này chưa phải repository Git',
         description:
-          'Thư mục gốc của project không phải gốc của một working tree Git (hoặc thư mục không còn tồn tại). Chạy git init ở thư mục gốc hoặc chọn project khác.',
+          'Thư mục không phải gốc của một working tree Git (hoặc không còn tồn tại). Khởi tạo git (git init) cho thư mục hoặc làm mới trạng thái repository.',
         ...base,
       };
     case 'GIT_UNAVAILABLE':
@@ -520,6 +571,74 @@ export function describeGitError(error: unknown): GitFailure {
         description: 'Thao tác chạy quá lâu và đã bị dừng. Kiểm tra mạng/remote rồi thử lại.',
         ...base,
       };
+    case 'AUTH_FAILED':
+      return {
+        kind: 'auth_failed',
+        title: 'Remote từ chối xác thực',
+        description: `${AUTH_HINT} Chưa có gì bị thay đổi.`,
+        files: [],
+        stderr: stderrOf(error),
+      };
+    case 'REMOTE_UNREACHABLE':
+      return {
+        kind: 'remote_unreachable',
+        title: 'Không kết nối được remote',
+        description:
+          'Không phân giải được máy chủ, không kết nối được, remote không tồn tại hoặc lỗi TLS. Kiểm tra URL của remote và mạng rồi thử lại.',
+        files: [],
+        stderr: stderrOf(error),
+      };
+    case 'INVALID_URL':
+      return {
+        kind: 'invalid_url',
+        title: 'URL không hợp lệ hoặc không an toàn',
+        description:
+          'Chỉ nhận https://, ssh://, user@host:đường-dẫn, file:// hoặc đường dẫn cục bộ tuyệt đối. URL không được chứa mật khẩu/token (portal không lưu thông tin xác thực).',
+        ...base,
+      };
+    case 'REMOTE_REQUIRED':
+      return {
+        kind: 'remote_required',
+        title: 'Cần chọn remote',
+        description: 'Portal không đoán remote: chọn remote cụ thể trước khi chạy.',
+        ...base,
+      };
+    case 'BRANCH_REQUIRED':
+      return {
+        kind: 'branch_required',
+        title: 'Cần chọn nhánh',
+        description: 'Portal không đoán nhánh: chọn nhánh cụ thể trước khi pull hoặc push.',
+        ...base,
+      };
+    case 'BRANCH_NOT_FOUND':
+      return {
+        kind: 'branch_not_found',
+        title: 'Không tìm thấy nhánh',
+        description:
+          'Nhánh này không có trên remote (hoặc chưa có tracking ref: fetch nhánh đó trước). Kiểm tra tên nhánh.',
+        ...base,
+      };
+    case 'TAG_NOT_FOUND':
+      return {
+        kind: 'tag_not_found',
+        title: 'Không tìm thấy tag',
+        description: 'Tag này không tồn tại trong repository. Làm mới danh sách tag.',
+        ...base,
+      };
+    case 'ALREADY_EXISTS':
+      return {
+        kind: 'already_exists',
+        title: 'Tên đã được dùng',
+        description: 'Remote, nhánh hoặc tag với tên này đã tồn tại. Chọn tên khác.',
+        ...base,
+      };
+    case 'CANCELLED':
+      return {
+        kind: 'cancelled',
+        title: 'Đã hủy',
+        description: 'Thao tác đã bị hủy; không có thay đổi nào được giữ lại.',
+        ...base,
+      };
     case 'INVALID_ARGUMENT':
       return { kind: 'invalid', title: 'Tham số không hợp lệ', description: message, ...base };
     case 'CONFIRMATION_REQUIRED':
@@ -529,6 +648,68 @@ export function describeGitError(error: unknown): GitFailure {
         description: 'Thao tác cần xác nhận mới. Xem mô tả mới và xác nhận lại.',
         ...base,
       };
+    case 'CONFLICTS':
+      return {
+        kind: 'conflicts',
+        title: 'Thao tác dừng vì xung đột',
+        description:
+          'Repository ở lại giữa thao tác để bạn giải quyết: mở tab Xung đột, chọn cách giải quyết từng file rồi Tiếp tục (hoặc Bỏ qua / Hủy thao tác). Portal không tự hủy.',
+        ...base,
+        files: conflictPaths(error.details?.conflicts),
+      };
+    case 'OPERATION_IN_PROGRESS':
+      return {
+        kind: 'in_progress',
+        title: 'Repository đang ở giữa một thao tác',
+        description:
+          'Thao tác ghi bị chặn cho tới khi thao tác đang dở kết thúc. Tiếp tục, bỏ qua hoặc hủy thao tác đang dở trước.',
+        ...base,
+      };
+    case 'NOTHING_TO_CONTINUE':
+      return {
+        kind: 'nothing_to_continue',
+        title: 'Không có thao tác nào đang dở',
+        description: 'Repository đang ở trạng thái bình thường nên không có gì để tiếp tục.',
+        ...base,
+      };
+    case 'REBASE_TODO_INVALID':
+      return {
+        kind: 'todo_invalid',
+        title: 'Danh sách rebase không hợp lệ',
+        description:
+          'Máy chủ từ chối danh sách commit. Chưa có gì bị thay đổi. Sửa các điểm dưới đây rồi thử lại.',
+        ...base,
+        files: strings(error.details?.problems),
+      };
+    case 'NOTHING_TO_STASH':
+      return {
+        kind: 'nothing_to_stash',
+        title: 'Không có gì để cất vào stash',
+        description: 'Không có thay đổi nào đang theo dõi (hoặc chưa theo dõi nếu bật tùy chọn).',
+        ...base,
+      };
+    case 'STASH_NOT_FOUND':
+      return {
+        kind: 'not_found',
+        title: 'Không tìm thấy stash',
+        description: 'Stash này không còn tồn tại. Làm mới danh sách stash.',
+        ...base,
+      };
+    case 'CONFLICT_NOT_FOUND':
+      return {
+        kind: 'not_found',
+        title: 'File không còn xung đột',
+        description: 'File này không nằm trong danh sách xung đột. Làm mới danh sách xung đột.',
+        ...base,
+      };
+    case 'CONFLICT_MARKERS_REMAIN':
+      return {
+        kind: 'markers_remain',
+        title: 'Nội dung còn dấu xung đột',
+        description:
+          'File vẫn còn dòng <<<<<<<, ======= hoặc >>>>>>>. File chưa được ghi. Xóa các dòng này hoặc chọn Lấy ours / Lấy theirs.',
+        ...base,
+      };
     default:
       break;
   }
@@ -536,7 +717,7 @@ export function describeGitError(error: unknown): GitFailure {
     return {
       kind: 'not_found',
       title: 'Không còn tồn tại',
-      description: 'Project này không còn tồn tại. Làm mới danh sách project.',
+      description: 'Repository hoặc đối tượng này không còn tồn tại. Làm mới danh sách.',
       ...base,
     };
   }

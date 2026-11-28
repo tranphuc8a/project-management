@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Button, Modal, Typography } from 'antd';
 import type {
   GitOperationDescription,
@@ -6,6 +6,8 @@ import type {
   GitOperationResult,
 } from '@dwp/contracts';
 import { describeGitOperation, executeGitOperation } from '../../api/git';
+import { describeOperation, executeOperation } from '../../api/git-advanced';
+import type { GitTarget } from '../../api/git-target';
 import {
   confirmationReasonText,
   confirmGate,
@@ -25,6 +27,8 @@ type Flow = {
   failure: GitFailure | null;
   /** Why the description changed under the user's eyes: they must read it and confirm again. */
   notice: string | null;
+  /** Caller-supplied context shown above the server's description (e.g. a rebase todo summary). */
+  extra?: ReactNode;
 };
 
 /**
@@ -34,9 +38,28 @@ type Flow = {
  * description is shown and the user confirms again. There is no one-click destructive button.
  */
 export function useDestructiveFlow(
-  projectId: string,
+  /** A project id (legacy `/projects/:id/git`) or any `GitTarget` (`/repos/:id/git`). */
+  owner: string | GitTarget,
   onExecuted: (result: GitOperationResult) => void | Promise<void>,
+  /** Called when execution fails for a reason other than a refused confirmation. */
+  onFailure?: (error: unknown) => void,
 ) {
+  const ownerKind = typeof owner === 'string' ? 'project-id' : owner.kind;
+  const ownerId = typeof owner === 'string' ? owner : owner.id;
+  const describeRequest = useCallback(
+    (request: GitOperationRequest) =>
+      ownerKind === 'project-id'
+        ? describeGitOperation(ownerId, request)
+        : describeOperation({ kind: ownerKind, id: ownerId }, request),
+    [ownerKind, ownerId],
+  );
+  const executeRequest = useCallback(
+    (request: GitOperationRequest, token?: string) =>
+      ownerKind === 'project-id'
+        ? executeGitOperation(ownerId, request, token)
+        : executeOperation({ kind: ownerKind, id: ownerId }, request, token),
+    [ownerKind, ownerId],
+  );
   const [flow, setFlow] = useState<Flow | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -47,12 +70,12 @@ export function useDestructiveFlow(
   }, [flow?.description?.expiresAt]);
 
   const describe = useCallback(
-    async (request: GitOperationRequest, notice: string | null = null) => {
-      setFlow({ request, description: null, phase: 'describing', failure: null, notice });
+    async (request: GitOperationRequest, notice: string | null = null, extra: ReactNode = null) => {
+      setFlow({ request, description: null, phase: 'describing', failure: null, notice, extra });
       try {
-        const description = await describeGitOperation(projectId, request);
+        const description = await describeRequest(request);
         setNow(Date.now());
-        setFlow({ request, description, phase: 'ready', failure: null, notice });
+        setFlow({ request, description, phase: 'ready', failure: null, notice, extra });
       } catch (error) {
         setFlow({
           request,
@@ -60,13 +83,17 @@ export function useDestructiveFlow(
           phase: 'ready',
           failure: describeGitError(error),
           notice,
+          extra,
         });
       }
     },
-    [projectId],
+    [describeRequest],
   );
 
-  const start = useCallback((request: GitOperationRequest) => void describe(request), [describe]);
+  const start = useCallback(
+    (request: GitOperationRequest, extra?: ReactNode) => void describe(request, null, extra),
+    [describe],
+  );
   const close = useCallback(() => setFlow(null), []);
 
   const confirm = async () => {
@@ -74,11 +101,7 @@ export function useDestructiveFlow(
     const { request, description } = flow;
     setFlow({ ...flow, phase: 'executing', failure: null });
     try {
-      const result = await executeGitOperation(
-        projectId,
-        request,
-        description.confirmationToken ?? undefined,
-      );
+      const result = await executeRequest(request, description.confirmationToken ?? undefined);
       setFlow(null);
       await onExecuted(result);
     } catch (error) {
@@ -96,10 +119,19 @@ export function useDestructiveFlow(
             phase: 'ready',
             failure: null,
             notice,
+            extra: flow.extra,
           });
         } else {
-          await describe(request, notice);
+          await describe(request, notice, flow.extra);
         }
+        return;
+      }
+      onFailure?.(error);
+      const failure = describeGitError(error);
+      if (failure.kind === 'conflicts') {
+        // The operation started and stopped on conflicts: the repository is mid-way, so the
+        // dialog (whose confirm would now be refused) gives way to the state banner.
+        setFlow(null);
         return;
       }
       setFlow({
@@ -108,6 +140,7 @@ export function useDestructiveFlow(
         phase: 'ready',
         failure: describeGitError(error),
         notice: null,
+        extra: flow.extra,
       });
     }
   };
@@ -118,7 +151,7 @@ export function useDestructiveFlow(
       now={now}
       onConfirm={() => void confirm()}
       onRefresh={() =>
-        void describe(flow.request, 'Mô tả đã được làm mới; xác nhận lại để tiếp tục.')
+        void describe(flow.request, 'Mô tả đã được làm mới; xác nhận lại để tiếp tục.', flow.extra)
       }
       onClose={close}
     />
@@ -141,7 +174,8 @@ function DestructiveDialog({
   onClose: () => void;
 }) {
   const { description } = flow;
-  const operation = flow.request.operation;
+  // The server names what it classified (a `pull` by rebase is described as `pullRebase`).
+  const operation = description?.operation ?? flow.request.operation;
   const label = destructiveLabel(operation);
   const gate = description ? confirmGate(description, now) : null;
   const seconds = description ? secondsUntilExpiry(description, now) : null;
@@ -191,6 +225,7 @@ function DestructiveDialog({
           role="alert"
         />
       ) : null}
+      {flow.extra ? <div className="dwp-git-dialog-block">{flow.extra}</div> : null}
       {description ? (
         <>
           <Alert

@@ -1,38 +1,46 @@
 import type {
   ApiDataResponse,
   GitBranchList,
-  GitCheckoutRequest,
-  GitCommitRequest,
+  GitConfirmation,
   GitCreateBranchRequest,
   GitDiff,
-  GitFetchRequest,
   GitHistory,
   GitOperationDescription,
   GitOperationRequest,
   GitOperationResult,
-  GitPullRequest,
-  GitPushRequest,
   GitRemote,
   GitStatus,
 } from '@dwp/contracts';
 import { apiRequest } from './client';
 import { toQueryString } from './executions';
+import { gitBasePath, gitKeyPrefix, type GitTarget } from './git-target';
 
-// Client of docs/16-environments-git-contract.md (Git). The repository is always the project's
-// root: the client never sends a repository path, only paths relative to it.
+// Client of the common Git routes (docs/16, docs/20). Every call addresses a repository through a
+// `GitTarget`; a bare string is a project id (the legacy `/projects/:id/git/*` routes) so older
+// callers keep working. Fetch, pull and push live in `./repos` because the repository routes
+// require an explicit remote and branch.
+
+export type GitOwner = GitTarget | string;
+
+export function toGitTarget(owner: GitOwner): GitTarget {
+  return typeof owner === 'string' ? { kind: 'project', id: owner } : owner;
+}
 
 export const gitKeys = {
   all: ['git'] as const,
-  project: (projectId: string) => ['git', projectId] as const,
-  status: (projectId: string) => ['git', projectId, 'status'] as const,
-  history: (projectId: string) => ['git', projectId, 'history'] as const,
-  diff: (projectId: string, path: string | null, staged: boolean) =>
-    ['git', projectId, 'diff', path, staged] as const,
-  branches: (projectId: string) => ['git', projectId, 'branches'] as const,
-  remotes: (projectId: string) => ['git', projectId, 'remotes'] as const,
+  /** Everything of one repository (status, diffs, history, branches, remotes, tags...). */
+  target: (owner: GitOwner) => gitKeyPrefix(toGitTarget(owner)),
+  project: (projectId: string) => gitKeyPrefix({ kind: 'project', id: projectId }),
+  status: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'status'] as const,
+  history: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'history'] as const,
+  diff: (owner: GitOwner, path: string | null, staged: boolean) =>
+    [...gitKeyPrefix(toGitTarget(owner)), 'diff', path, staged] as const,
+  branches: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'branches'] as const,
+  remotes: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'remotes'] as const,
+  tags: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'tags'] as const,
 };
 
-const seg = encodeURIComponent;
+const base = (owner: GitOwner) => gitBasePath(toGitTarget(owner));
 
 async function unwrap<T>(request: Promise<ApiDataResponse<T>>): Promise<T> {
   return (await request).data;
@@ -41,88 +49,83 @@ async function unwrap<T>(request: Promise<ApiDataResponse<T>>): Promise<T> {
 const post = (body?: unknown): RequestInit =>
   body === undefined ? { method: 'POST' } : { method: 'POST', body: JSON.stringify(body) };
 
-const base = (projectId: string) => `/projects/${seg(projectId)}/git`;
+export const getGitStatus = (owner: GitOwner) =>
+  unwrap(apiRequest<ApiDataResponse<GitStatus>>(`${base(owner)}/status`));
 
-export const getGitStatus = (projectId: string) =>
-  unwrap(apiRequest<ApiDataResponse<GitStatus>>(`${base(projectId)}/status`));
-
-export const getGitHistory = (projectId: string, limit = 50, offset = 0) =>
+export const getGitHistory = (owner: GitOwner, limit = 50, offset = 0) =>
   unwrap(
     apiRequest<ApiDataResponse<GitHistory>>(
-      `${base(projectId)}/history${toQueryString({ limit, offset })}`,
+      `${base(owner)}/history${toQueryString({ limit, offset })}`,
     ),
   );
 
-export const getGitDiff = (projectId: string, path: string | null, staged: boolean) =>
+export const getGitDiff = (owner: GitOwner, path: string | null, staged: boolean) =>
   unwrap(
     apiRequest<ApiDataResponse<GitDiff>>(
-      `${base(projectId)}/diff${toQueryString({
+      `${base(owner)}/diff${toQueryString({
         path: path ?? undefined,
         staged: staged ? 'true' : 'false',
       })}`,
     ),
   );
 
-export const listGitBranches = (projectId: string) =>
-  unwrap(apiRequest<ApiDataResponse<GitBranchList>>(`${base(projectId)}/branches`));
+export const listGitBranches = (owner: GitOwner) =>
+  unwrap(apiRequest<ApiDataResponse<GitBranchList>>(`${base(owner)}/branches`));
 
-export const listGitRemotes = (projectId: string) =>
-  unwrap(apiRequest<ApiDataResponse<GitRemote[]>>(`${base(projectId)}/remotes`));
+export const listGitRemotes = (owner: GitOwner) =>
+  unwrap(apiRequest<ApiDataResponse<GitRemote[]>>(`${base(owner)}/remotes`));
 
-export const stageGitPaths = (projectId: string, paths: string[]) =>
+export const stageGitPaths = (owner: GitOwner, paths: string[]) =>
+  unwrap(apiRequest<ApiDataResponse<GitOperationResult>>(`${base(owner)}/stage`, post({ paths })));
+
+export const unstageGitPaths = (owner: GitOwner, paths: string[]) =>
   unwrap(
-    apiRequest<ApiDataResponse<GitOperationResult>>(`${base(projectId)}/stage`, post({ paths })),
+    apiRequest<ApiDataResponse<GitOperationResult>>(`${base(owner)}/unstage`, post({ paths })),
   );
 
-export const unstageGitPaths = (projectId: string, paths: string[]) =>
-  unwrap(
-    apiRequest<ApiDataResponse<GitOperationResult>>(`${base(projectId)}/unstage`, post({ paths })),
-  );
+/** Body of a commit; the server defaults every flag to `false`. */
+export type GitCommitInput = {
+  message?: string;
+  amend?: boolean;
+  /** Allow a commit without staged changes (not for amend). */
+  allowEmpty?: boolean;
+  /** Add a `Signed-off-by` trailer. */
+  signoff?: boolean;
+  confirmation?: GitConfirmation;
+};
 
-export const commitGit = (projectId: string, request: GitCommitRequest) =>
-  unwrap(
-    apiRequest<ApiDataResponse<GitOperationResult>>(`${base(projectId)}/commit`, post(request)),
-  );
+export const commitGit = (owner: GitOwner, request: GitCommitInput) =>
+  unwrap(apiRequest<ApiDataResponse<GitOperationResult>>(`${base(owner)}/commit`, post(request)));
 
-export const createGitBranch = (projectId: string, request: GitCreateBranchRequest) =>
-  unwrap(
-    apiRequest<ApiDataResponse<GitOperationResult>>(`${base(projectId)}/branch`, post(request)),
-  );
+export type GitCreateBranchInput = Pick<GitCreateBranchRequest, 'name'> &
+  Partial<Pick<GitCreateBranchRequest, 'from' | 'checkout'>>;
 
-export const checkoutGit = (projectId: string, request: GitCheckoutRequest) =>
-  unwrap(
-    apiRequest<ApiDataResponse<GitOperationResult>>(`${base(projectId)}/checkout`, post(request)),
-  );
+export const createGitBranch = (owner: GitOwner, request: GitCreateBranchInput) =>
+  unwrap(apiRequest<ApiDataResponse<GitOperationResult>>(`${base(owner)}/branch`, post(request)));
 
-export const fetchGit = (projectId: string, request: GitFetchRequest = { prune: false }) =>
-  unwrap(
-    apiRequest<ApiDataResponse<GitOperationResult>>(`${base(projectId)}/fetch`, post(request)),
-  );
+export type GitCheckoutInput = { ref: string; force?: boolean; confirmation?: GitConfirmation };
 
-export const pullGit = (projectId: string, request: GitPullRequest = {}) =>
-  unwrap(apiRequest<ApiDataResponse<GitOperationResult>>(`${base(projectId)}/pull`, post(request)));
-
-export const pushGit = (projectId: string, request: GitPushRequest = { setUpstream: false }) =>
-  unwrap(apiRequest<ApiDataResponse<GitOperationResult>>(`${base(projectId)}/push`, post(request)));
+export const checkoutGit = (owner: GitOwner, request: GitCheckoutInput) =>
+  unwrap(apiRequest<ApiDataResponse<GitOperationResult>>(`${base(owner)}/checkout`, post(request)));
 
 /** Step 1 of a destructive operation: what would it do, and which token confirms it? */
-export const describeGitOperation = (projectId: string, request: GitOperationRequest) =>
+export const describeGitOperation = (owner: GitOwner, request: GitOperationRequest) =>
   unwrap(
     apiRequest<ApiDataResponse<GitOperationDescription>>(
-      `${base(projectId)}/operations/describe`,
+      `${base(owner)}/operations/describe`,
       post(request),
     ),
   );
 
 /** Step 2: the same request plus the token from `describeGitOperation`. */
 export const executeGitOperation = (
-  projectId: string,
+  owner: GitOwner,
   request: GitOperationRequest,
   confirmationToken?: string,
 ) =>
   unwrap(
     apiRequest<ApiDataResponse<GitOperationResult>>(
-      `${base(projectId)}/operations/execute`,
+      `${base(owner)}/operations/execute`,
       post(
         confirmationToken ? { ...request, confirmation: { token: confirmationToken } } : request,
       ),

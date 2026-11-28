@@ -8,6 +8,7 @@ import {
   patchFor,
   SECRET_PLAINTEXT,
 } from './environments-git-support';
+import { ReposApi } from './repos-support';
 import {
   alpha,
   beta,
@@ -24,31 +25,32 @@ import {
 // ---------------------------------------------------------------------------
 
 function seeded() {
-  const api = new EnvGitApi([
-    structuredClone(alpha),
-    structuredClone(beta),
-    structuredClone(gamma),
-  ]);
+  const api = new ReposApi([structuredClone(alpha), structuredClone(beta), structuredClone(gamma)]);
   api.seedProfiles(envFixtures.base, envFixtures.staging, envFixtures.empty);
   api.actionProfiles.set('a-alpha-run', 'env-staging');
-  api.seedRepo('p-alpha');
-  api.seedRepo('p-beta', {
-    ...makeGitFixture(),
-    staged: [],
-    unstaged: [],
-    untracked: [],
-    commits: [],
-    branch: { name: 'main', upstream: null, ahead: 0, behind: 0 },
-  });
-  // gamma has no repository on purpose.
+  // The repositories of the three projects' folders (independent records, same directories).
+  api.addRepo({ id: 'r-alpha', name: 'alpha-web', path: alpha.path });
+  api.addRepo(
+    { id: 'r-beta', name: 'beta-api', path: beta.path },
+    {
+      ...makeGitFixture(),
+      staged: [],
+      unstaged: [],
+      untracked: [],
+      commits: [],
+      branch: { name: 'main', upstream: null, ahead: 0, behind: 0 },
+    },
+  );
+  // gamma's folder is registered but is not a Git repository on purpose.
+  api.addRepo({ id: 'r-gamma', name: 'gamma-notes', path: gamma.path, isGit: false });
   return api;
 }
 
 const envCalls = (api: EnvGitApi, method: string, pattern: RegExp) => api.calls(method, pattern);
 const executeCalls = (api: EnvGitApi) =>
-  api.calls('POST', /^\/projects\/p-alpha\/git\/operations\/execute$/);
+  api.calls('POST', /^\/repos\/r-alpha\/git\/operations\/execute$/);
 const describeCalls = (api: EnvGitApi) =>
-  api.calls('POST', /^\/projects\/p-alpha\/git\/operations\/describe$/);
+  api.calls('POST', /^\/repos\/r-alpha\/git\/operations\/describe$/);
 
 async function openProfile(page: Page, name: string) {
   await page
@@ -73,18 +75,18 @@ async function chooseOption(page: Page, selectId: string, option: string | RegEx
 }
 
 /** The repository view is mounted (status loaded): its tabs exist from here on. */
-async function expectRepoLoaded(page: Page, project = 'alpha-web') {
-  await expect(page.getByRole('heading', { level: 2, name: project, exact: true })).toBeVisible();
-  await expect(page.getByRole('tablist').last()).toBeVisible();
-  // Every tab stays a real tab, reachable by keyboard: no overflow "…" menu even at 390px.
-  await expect(
-    page.locator('.dwp-git-tabs .ant-tabs-nav-operations:not(.ant-tabs-nav-operations-hidden)'),
-  ).toHaveCount(0);
+async function expectRepoLoaded(page: Page, repo = 'alpha-web') {
+  await expect(page.getByRole('heading', { level: 2, name: repo, exact: true })).toBeVisible();
+  await expect(page.getByRole('tablist', { name: /^Git của / })).toBeVisible();
+  // Every tab stays a real, visible tab reachable by keyboard: the strip wraps, nothing hides in a menu.
+  for (const name of ['Thay đổi', 'Lịch sử', 'Nhánh', 'Remote', 'Tag', 'Đồng bộ', 'Nguy hiểm']) {
+    await expect(page.getByRole('tab', { name, exact: true })).toBeVisible();
+  }
 }
 
-async function openRepo(page: Page, project = 'alpha-web') {
-  await chooseOption(page, '#git-project-select', project);
-  await expect(page.getByRole('heading', { level: 2, name: project, exact: true })).toBeVisible();
+async function openRepo(page: Page, repoId = 'r-alpha', repo = 'alpha-web') {
+  await page.goto(`/repositories/${repoId}`);
+  await expectRepoLoaded(page, repo);
 }
 
 // ---------------------------------------------------------------------------
@@ -532,16 +534,16 @@ test.describe('environments screen (mocked API)', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('repositories screen (mocked API)', () => {
-  test('SC-006: select project, stage all, type message, commit - four operations', async ({
+  test('SC-006: open the project repository, stage all, type message, commit - four operations', async ({
     page,
   }) => {
     const errors = captureRuntimeErrors(page);
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories');
-
     let operations = 0;
-    await chooseOption(page, '#git-project-select', 'alpha-web');
+    // The older "?project=" link opens the repository of that project (one step).
+    await page.goto('/repositories?project=p-alpha');
+    await expectRepoLoaded(page);
     operations += 1;
     await page.getByRole('button', { name: /^Stage tất cả/ }).click();
     operations += 1;
@@ -553,32 +555,37 @@ test.describe('repositories screen (mocked API)', () => {
 
     await expect(page.getByRole('status').filter({ hasText: 'Đã commit' })).toBeVisible();
     await expect(page.getByText('Working tree sạch: không có thay đổi nào.')).toBeVisible();
-    expect(api.calls('POST', /^\/projects\/p-alpha\/git\/stage$/)[0]?.body).toEqual({
+    expect(api.calls('POST', /^\/repos\/r-alpha\/git\/stage$/)[0]?.body).toEqual({
       paths: ['src/app.ts', 'src/old.ts', 'notes.txt'],
     });
-    expect(api.calls('POST', /^\/projects\/p-alpha\/git\/commit$/)[0]?.body).toEqual({
+    expect(api.calls('POST', /^\/repos\/r-alpha\/git\/commit$/)[0]?.body).toEqual({
       message: 'feat: demo',
       amend: false,
     });
+    await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
     await expect(
       page.getByRole('list', { name: 'Lịch sử commit' }).getByText('feat: demo'),
     ).toBeVisible();
     expect(errors).toEqual([]);
   });
 
-  test('remembers the project, and opens straight onto it next time', async ({ page }) => {
+  test('the older ?project= link redirects to the repository of that project (no redirect loop on Back)', async ({
+    page,
+  }) => {
     const api = seeded();
     await installMock(page, api);
     await page.goto('/repositories');
-    await openRepo(page);
-    await page.goto('/repositories');
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'alpha-web', exact: true }),
-    ).toBeVisible();
     await page.goto('/repositories?project=p-beta');
     await expect(
       page.getByRole('heading', { level: 2, name: 'beta-api', exact: true }),
     ).toBeVisible();
+    await expect(page).toHaveURL(/\/repositories\/r-beta$/);
+    expect(api.calls('GET', /^\/projects\/p-beta\/repo$/)).toHaveLength(1);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/repositories$/);
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'beta-api', exact: true }),
+    ).toHaveCount(0);
   });
 
   test('shows staged/unstaged/untracked files and a unified diff with +/- symbols', async ({
@@ -586,7 +593,7 @@ test.describe('repositories screen (mocked API)', () => {
   }) => {
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await openRepo(page);
 
     await expect(
       page.getByText('1 đã stage · 2 chưa stage · 1 chưa theo dõi · 0 xung đột'),
@@ -612,7 +619,7 @@ test.describe('repositories screen (mocked API)', () => {
     page,
   }) => {
     const api = seeded();
-    const repo = api.repo('p-alpha');
+    const repo = api.repo('r-alpha');
     const many = Array.from({ length: 1600 }, (_, index) => `line ${index}`);
     repo.patches['u:src/app.ts'] = patchFor('src/app.ts', [], many);
     repo.unstaged.push({ path: 'logo.png', kind: 'modified' });
@@ -620,7 +627,7 @@ test.describe('repositories screen (mocked API)', () => {
       'diff --git a/logo.png b/logo.png\nindex 1..2 100644\nBinary files a/logo.png and b/logo.png differ\n';
     api.diffTruncated.add('src/app.ts');
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await openRepo(page);
 
     await page.getByRole('button', { name: /^Xem diff src\/app\.ts/ }).click();
     await expect(page.getByText('Diff quá lớn nên đã bị cắt')).toBeVisible();
@@ -642,7 +649,7 @@ test.describe('repositories screen (mocked API)', () => {
   test('stage and unstage one file and all files', async ({ page }) => {
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await openRepo(page);
     await page.getByRole('button', { name: 'Stage src/app.ts', exact: true }).click();
     await expect(page.getByText('2 đã stage · 1 chưa stage · 1 chưa theo dõi')).toBeVisible();
     await page.getByRole('button', { name: 'Bỏ stage README.md', exact: true }).click();
@@ -660,7 +667,7 @@ test.describe('repositories screen (mocked API)', () => {
   }) => {
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await openRepo(page);
 
     await page.getByRole('button', { name: 'Bỏ thay đổi của src/app.ts', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Xác nhận: Bỏ thay đổi' });
@@ -696,12 +703,12 @@ test.describe('repositories screen (mocked API)', () => {
   }) => {
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await openRepo(page);
 
     await page.getByRole('button', { name: 'Bỏ thay đổi của src/app.ts', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Xác nhận: Bỏ thay đổi' });
     await expect(dialog).toContainText('Bỏ thay đổi chưa commit của 1 file');
-    api.touchRepo('p-alpha');
+    api.touchRepo('r-alpha');
     const confirm = dialog.getByRole('button', { name: 'Bỏ thay đổi', exact: true });
     await confirm.click();
 
@@ -727,8 +734,12 @@ test.describe('repositories screen (mocked API)', () => {
   }) => {
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await openRepo(page);
     await page.getByRole('tab', { name: 'Nguy hiểm' }).click();
+    // A force push names its remote and branch: the button waits for both.
+    await expect(page.getByRole('button', { name: 'Force push…' })).toBeDisabled();
+    await chooseOption(page, '#git-force-remote', 'origin');
+    await chooseOption(page, '#git-force-branch', 'main');
     await page.getByRole('button', { name: 'Force push…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Xác nhận: Force push' });
     await expect(dialog).toContainText('Lịch sử trên origin bị ghi đè');
@@ -739,7 +750,12 @@ test.describe('repositories screen (mocked API)', () => {
     await dialog.getByRole('button', { name: 'Force push', exact: true }).click();
     await expect(dialog).toBeHidden();
     expect(executeCalls(api)).toHaveLength(2);
-    expect(api.repo('p-alpha').branch.ahead).toBe(0);
+    expect(executeCalls(api)[1]?.body).toMatchObject({
+      operation: 'forcePush',
+      remote: 'origin',
+      branch: 'main',
+    });
+    expect(api.repo('r-alpha').branch.ahead).toBe(0);
   });
 
   test('no dangerous operation runs from one click: every starter only opens a description', async ({
@@ -747,9 +763,11 @@ test.describe('repositories screen (mocked API)', () => {
   }) => {
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await openRepo(page);
     await page.getByRole('tab', { name: 'Nguy hiểm' }).click();
 
+    await chooseOption(page, '#git-force-remote', 'origin');
+    await chooseOption(page, '#git-force-branch', 'main');
     const starters: Array<[string, string]> = [
       ['Bỏ tất cả thay đổi…', 'Xác nhận: Bỏ thay đổi'],
       ['Xóa file chưa theo dõi…', 'Xác nhận: Xóa file chưa theo dõi'],
@@ -771,6 +789,7 @@ test.describe('repositories screen (mocked API)', () => {
     await page.getByRole('button', { name: 'Hủy, giữ nguyên' }).click();
 
     // Amend rewrites history: same protocol.
+    await page.getByRole('tab', { name: 'Thay đổi', exact: true }).click();
     await page.getByRole('checkbox', { name: /Sửa commit cuối thay vì tạo commit mới/ }).check();
     await page.getByRole('button', { name: 'Sửa commit cuối…' }).click();
     const amend = page.getByRole('dialog', { name: 'Xác nhận: Sửa commit cuối (amend)' });
@@ -779,7 +798,7 @@ test.describe('repositories screen (mocked API)', () => {
 
     expect(describeCalls(api)).toHaveLength(6);
     expect(executeCalls(api)).toHaveLength(0);
-    expect(api.calls('POST', /^\/projects\/p-alpha\/git\/commit$/)).toHaveLength(0);
+    expect(api.calls('POST', /^\/repos\/r-alpha\/git\/commit$/)).toHaveLength(0);
   });
 
   test('checkout of a dirty tree reports DirtyWorkingTree with the files, then force needs confirmation', async ({
@@ -787,7 +806,7 @@ test.describe('repositories screen (mocked API)', () => {
   }) => {
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await openRepo(page);
     await page.getByRole('tab', { name: 'Nhánh' }).click();
     await page.getByRole('button', { name: 'Checkout feature/login', exact: true }).click();
 
@@ -814,18 +833,18 @@ test.describe('repositories screen (mocked API)', () => {
     await expect(page.getByText('feature/login', { exact: true }).first()).toBeVisible();
   });
 
-  test('branches: create and switch, remote credentials never show, pull on a dirty tree', async ({
+  test('branches: create and switch; remotes never show credentials; pull on a dirty tree names the files', async ({
     page,
   }) => {
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
-    await page.getByRole('tab', { name: 'Nhánh' }).click();
-
+    await openRepo(page);
+    await page.getByRole('tab', { name: 'Remote', exact: true }).click();
     await expect(page.getByText('https://***@github.com/acme/alpha.git').first()).toBeVisible();
     expect(await page.content()).not.toContain('ghp_secrettoken');
 
-    await page.getByLabel('Tạo nhánh mới từ HEAD').fill('feat/x');
+    await page.getByRole('tab', { name: 'Nhánh', exact: true }).click();
+    await page.getByLabel('Tạo nhánh mới', { exact: true }).fill('feat/x');
     await page.getByRole('button', { name: 'Tạo nhánh' }).click();
     expect(api.calls('POST', /\/git\/branch$/)[0]?.body).toEqual({
       name: 'feat/x',
@@ -834,6 +853,9 @@ test.describe('repositories screen (mocked API)', () => {
     await expect(page.getByText('feat/x', { exact: true }).first()).toBeVisible();
 
     api.pullDirty = true;
+    await page.getByRole('tab', { name: 'Đồng bộ', exact: true }).click();
+    await chooseOption(page, '#sync-remote', 'origin');
+    await chooseOption(page, '#sync-pull-branch', 'main');
     await page.getByRole('button', { name: 'Pull', exact: true }).click();
     const alert = page
       .getByRole('alert')
@@ -844,7 +866,8 @@ test.describe('repositories screen (mocked API)', () => {
   test('history loads page by page', async ({ page }) => {
     const api = seeded();
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await openRepo(page);
+    await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
     const list = page.getByRole('list', { name: 'Lịch sử commit' });
     await expect(list.getByRole('listitem')).toHaveCount(50);
     await page.getByRole('button', { name: 'Tải thêm commit' }).click();
@@ -854,30 +877,31 @@ test.describe('repositories screen (mocked API)', () => {
     await expect(page.getByText('Đã tải toàn bộ 120 commit.')).toBeVisible();
   });
 
-  test('a project that is not a repository, a clean repository, loading and error states', async ({
+  test('a folder that is not a repository, a clean repository, loading and error states', async ({
     page,
   }) => {
     const api = seeded();
     api.gitLatencyMs = 500;
     api.statusFailures = 1;
     await installMock(page, api);
-    await page.goto('/repositories?project=p-alpha');
+    await page.goto('/repositories/r-alpha');
     await expect(page.getByText('Đang đọc trạng thái repository')).toBeAttached();
     await expect(
       page.getByRole('alert').filter({ hasText: 'Không đọc được trạng thái repository' }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Thử lại' }).click();
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'alpha-web', exact: true }),
-    ).toBeVisible();
+    await expectRepoLoaded(page);
 
-    await chooseOption(page, '#git-project-select', 'gamma-notes');
-    await expect(page.getByText('Project này không phải repository Git')).toBeVisible();
+    api.gitLatencyMs = 0;
+    await page.goto('/repositories/r-gamma');
+    await expect(page.getByText('Thư mục này chưa phải repository Git').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Khởi tạo git/ })).toBeVisible();
 
-    await chooseOption(page, '#git-project-select', 'beta-api');
+    await page.goto('/repositories/r-beta');
     await expect(page.getByText('Working tree sạch: không có thay đổi nào.')).toBeVisible();
-    await expect(page.getByText('Chưa có commit nào')).toBeVisible();
     await expect(page.getByText('Chọn một file để xem diff')).toBeVisible();
+    await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
+    await expect(page.getByText('Chưa có commit nào')).toBeVisible();
   });
 });
 
@@ -944,7 +968,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       },
       {
         name: 'repo-changes',
-        path: '/repositories?project=p-alpha',
+        path: '/repositories/r-alpha',
         ready: async () => {
           await page.getByRole('button', { name: /^Xem diff src\/app\.ts/ }).click();
           await expect(page.getByRole('region', { name: 'Diff của src/app.ts' })).toBeVisible();
@@ -952,7 +976,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       },
       {
         name: 'repo-destructive-dialog',
-        path: '/repositories?project=p-alpha',
+        path: '/repositories/r-alpha',
         ready: async () => {
           await page
             .getByRole('button', { name: 'Bỏ thay đổi của src/app.ts', exact: true })
@@ -964,10 +988,19 @@ for (const colorScheme of ['dark', 'light'] as const) {
       },
       {
         name: 'repo-branches',
-        path: '/repositories?project=p-alpha',
+        path: '/repositories/r-alpha',
         ready: async () => {
           await expectRepoLoaded(page);
           await page.getByRole('tab', { name: 'Nhánh' }).click();
+          await expect(page.getByRole('list', { name: /^Nhánh local/ })).toBeVisible();
+        },
+      },
+      {
+        name: 'repo-remotes',
+        path: '/repositories/r-alpha',
+        ready: async () => {
+          await expectRepoLoaded(page);
+          await page.getByRole('tab', { name: 'Remote', exact: true }).click();
           await expect(
             page.getByText('https://***@github.com/acme/alpha.git').first(),
           ).toBeVisible();
@@ -975,7 +1008,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       },
       {
         name: 'repo-danger',
-        path: '/repositories?project=p-alpha',
+        path: '/repositories/r-alpha',
         ready: async () => {
           await expectRepoLoaded(page);
           await page.getByRole('tab', { name: 'Nguy hiểm' }).click();

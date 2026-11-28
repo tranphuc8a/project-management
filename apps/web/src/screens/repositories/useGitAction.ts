@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { GitOperationResult } from '@dwp/contracts';
-import { gitKeys } from '../../api/git';
+import { gitKeys, toGitTarget, type GitOwner } from '../../api/git';
 import { describeGitError, type GitFailure } from './git-model';
 
 export type GitRunOptions = {
@@ -10,18 +10,20 @@ export type GitRunOptions = {
 };
 
 /**
- * Runs one safe Git operation, then refreshes everything of the project (status, diffs, history,
- * branches). The last result and failure are kept for the screen to show; nothing retries.
+ * Runs one safe Git operation, then refreshes everything of the repository (status, diffs,
+ * history, branches, remotes, tags, state). The last result and failure are kept for the screen to
+ * show; nothing retries.
  */
-export function useGitAction(projectId: string) {
+export function useGitAction(owner: GitOwner) {
   const queryClient = useQueryClient();
+  const { kind, id } = toGitTarget(owner);
   const [result, setResult] = useState<GitOperationResult | null>(null);
   const [failure, setFailure] = useState<GitFailure | null>(null);
   const [pending, setPending] = useState<string | null>(null);
 
   const refresh = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: gitKeys.project(projectId) }),
-    [queryClient, projectId],
+    () => queryClient.invalidateQueries({ queryKey: gitKeys.target({ kind, id }) }),
+    [queryClient, kind, id],
   );
 
   const run = useCallback(

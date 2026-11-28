@@ -313,3 +313,184 @@
 .dwp-git-tabs .ant-tabs-tab + .ant-tabs-tab {
   margin-inline-start: var(--dwp-space-2);
 }
+
+/* --- Independent repositories: forms, tabs, sync, clone ----------------------------------- */
+.dwp-repo-form,
+.dwp-repo-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-repo-tag-filter.ant-input-affix-wrapper {
+  width: 160px;
+  max-width: 100%;
+}
+
+.dwp-repo-tag-missing.ant-tag {
+  border-color: var(--dwp-caution);
+  color: var(--dwp-text);
+  font-weight: 600;
+}
+
+.dwp-repo-missing-note.ant-typography {
+  color: var(--dwp-text);
+  font-weight: 600;
+}
+
+.dwp-repo-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  min-width: 0;
+}
+
+.dwp-repo-help {
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-repo-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-repo-effects {
+  margin: var(--dwp-space-1) 0 0;
+  padding-inline-start: var(--dwp-space-4);
+}
+
+.dwp-repo-inline-editor {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+  padding: var(--dwp-space-2);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-git-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-repo-urls {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dwp-repo-branch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-repo-radios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-repo-sync-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-2) var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  min-width: 0;
+}
+
+/* Clone job */
+.dwp-clone-job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-clone-job + .dwp-clone-job {
+  padding-top: var(--dwp-space-2);
+  border-top: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-clone-job-head {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dwp-clone-job-url {
+  overflow-wrap: anywhere;
+}
+
+/* Tabs: a real tablist that wraps instead of hiding tabs behind an overflow menu. */
+.dwp-repo-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-repo-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--dwp-space-1);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-repo-tab {
+  padding: var(--dwp-space-1) var(--dwp-space-3);
+  border: 0;
+  border-bottom: var(--dwp-active-bar-width) solid transparent;
+  background: transparent;
+  color: var(--dwp-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dwp-repo-tab:hover {
+  color: var(--dwp-text);
+  background: var(--dwp-hover);
+}
+
+.dwp-repo-tab.is-active {
+  color: var(--dwp-text);
+  border-bottom-color: var(--dwp-primary);
+  font-weight: 600;
+}
+
+.dwp-repo-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--dwp-focus-ring);
+}
+
+.dwp-repo-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-repo-tabpanel[hidden] {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .dwp-repo-form-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dwp-git-select {
+    min-width: 0;
+    width: 100%;
+  }
+}

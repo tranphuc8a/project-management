@@ -1,6 +1,6 @@
 import { Button, Tag, Typography } from 'antd';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { getGitHistory, gitKeys } from '../../api/git';
+import { getGitHistory, gitKeys, type GitOwner } from '../../api/git';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
 import { describeGitError, formatCommitTime } from './git-model';
 import './repositories.css';
@@ -8,11 +8,11 @@ import './repositories.css';
 const PAGE = 50;
 
 /** Commit history, newest first, loaded a page at a time. */
-export function HistoryPanel({ projectId }: { projectId: string }) {
+export function HistoryPanel({ target }: { target: GitOwner }) {
   const history = useInfiniteQuery({
-    queryKey: gitKeys.history(projectId),
+    queryKey: gitKeys.history(target),
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => getGitHistory(projectId, PAGE, pageParam),
+    queryFn: ({ pageParam }) => getGitHistory(target, PAGE, pageParam),
     getNextPageParam: (last) => (last.hasMore ? last.offset + last.commits.length : undefined),
   });
   const commits = history.data?.pages.flatMap((page) => page.commits) ?? [];

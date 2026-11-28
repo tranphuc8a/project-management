@@ -76,6 +76,9 @@ export type GitFixture = {
   commits: Array<{ sha: string; subject: string; author: string; refs: string[] }>;
   branches: string[];
   remotes: Array<{ name: string; url: string }>;
+  /** Branches the remotes know (`origin/main`): what fetch and pull may name. */
+  remoteBranches: string[];
+  tags: Array<{ name: string; annotated: boolean; subject: string }>;
   patches: Record<string, string>;
   version: number;
 };
@@ -113,6 +116,11 @@ export function makeGitFixture(): GitFixture {
     commits,
     branches: ['main', 'feature/login'],
     remotes: [{ name: 'origin', url: 'https://ghp_secrettoken:x@github.com/acme/alpha.git' }],
+    remoteBranches: ['origin/main', 'origin/develop'],
+    tags: [
+      { name: 'v1.0.0', annotated: true, subject: 'Phát hành 1.0.0' },
+      { name: 'v0.9.0', annotated: false, subject: '' },
+    ],
     patches: {
       's:README.md': patchFor('README.md', ['# Old title'], ['# New title']),
       'u:src/app.ts': patchFor('src/app.ts', ['const a = 1;'], ['const a = 2;', 'const b = 3;']),
@@ -131,7 +139,16 @@ const DESTRUCTIVE = new Set([
   'deleteBranchForce',
   'amend',
   'rebase',
+  'remoteRemove',
+  'pullRebase',
 ]);
+
+/** `pull` with `mode: 'rebase'` is reported (and confirmed) as its own destructive operation. */
+function effectiveOperation(request: { operation: string; mode?: string }): string {
+  return request.operation === 'pull' && request.mode === 'rebase'
+    ? 'pullRebase'
+    : request.operation;
+}
 
 type Described = {
   operation: string;
@@ -179,6 +196,12 @@ export class EnvGitApi extends MockApi {
   /** Pull answers a dirty working tree. */
   pullDirty = false;
   diffTruncated = new Set<string>();
+  /** The next network operation (fetch, pull, push, tag push) fails the way a remote would. */
+  networkFailure: 'AUTH_FAILED' | 'REMOTE_UNREACHABLE' | null = null;
+  /** The next push is rejected as a non-fast-forward. */
+  pushRejected = false;
+  /** What `GET .../state` answers per repository (default: idle). */
+  repoStates = new Map<string, unknown>();
   private tokens = new Map<string, TokenRecord>();
   private tokenCounter = 0;
 
@@ -599,14 +622,24 @@ export class EnvGitApi extends MockApi {
 
   private describe(
     repo: GitFixture,
-    request: { operation: string; paths?: string[]; ref?: string; branch?: string; onto?: string },
+    request: {
+      operation: string;
+      paths?: string[];
+      ref?: string;
+      branch?: string;
+      onto?: string;
+      name?: string;
+      remote?: string;
+      mode?: string;
+    },
   ): Described {
-    const destructive = DESTRUCTIVE.has(request.operation);
+    const operation = effectiveOperation(request);
+    const destructive = DESTRUCTIVE.has(operation);
     const files = [...repo.staged.map((f) => f.path), ...repo.unstaged.map((f) => f.path)];
     let summary = `Thực hiện ${request.operation}`;
     let affected: string[] = [];
     let consequences: string[] = [];
-    switch (request.operation) {
+    switch (operation) {
       case 'discardChanges':
         affected = request.paths ?? [];
         summary = `Bỏ thay đổi chưa commit của ${affected.length} file`;
@@ -633,8 +666,23 @@ export class EnvGitApi extends MockApi {
         consequences = ['Thay đổi chưa commit của các file này bị ghi đè.'];
         break;
       case 'forcePush':
-        summary = 'Force push nhánh hiện tại lên origin';
-        consequences = ['Lịch sử trên origin bị ghi đè; commit người khác đã push có thể mất.'];
+        summary = request.remote
+          ? `Force push ${request.branch} lên ${request.remote}`
+          : 'Force push nhánh hiện tại lên origin';
+        consequences = [
+          `Lịch sử trên ${request.remote ?? 'origin'} bị ghi đè; commit người khác đã push có thể mất.`,
+        ];
+        break;
+      case 'remoteRemove':
+        summary = `Xóa remote ${request.name}`;
+        consequences = [
+          'URL của remote và mọi tracking branch của nó bị xóa khỏi repository này.',
+          'Dữ liệu trên máy chủ remote không bị ảnh hưởng.',
+        ];
+        break;
+      case 'pullRebase':
+        summary = `Pull ${request.remote}/${request.branch} bằng rebase`;
+        consequences = ['Các commit local được viết lại với mã băm mới.'];
         break;
       case 'deleteBranchForce':
         summary = `Xóa nhánh ${request.branch} bất kể đã merge hay chưa`;
@@ -660,7 +708,7 @@ export class EnvGitApi extends MockApi {
       this.tokens.set(token, { key: JSON.stringify(request), version: repo.version, used: false });
     }
     return {
-      operation: request.operation,
+      operation,
       destructive,
       summary,
       affectedFiles: affected,
@@ -678,6 +726,9 @@ export class EnvGitApi extends MockApi {
       ref?: string;
       branch?: string;
       message?: string;
+      name?: string;
+      remote?: string;
+      mode?: string;
     },
   ) {
     repo.version += 1;
@@ -700,7 +751,16 @@ export class EnvGitApi extends MockApi {
         return `Đã chuyển sang ${request.ref}`;
       case 'forcePush':
         repo.branch.ahead = 0;
-        return 'Đã force push';
+        return `Đã force push ${request.branch ?? ''}`.trim();
+      case 'remoteRemove':
+        repo.remotes = repo.remotes.filter((remote) => remote.name !== request.name);
+        repo.remoteBranches = repo.remoteBranches.filter(
+          (name) => !name.startsWith(`${request.name}/`),
+        );
+        return `Đã xóa remote ${request.name}`;
+      case 'pull':
+        repo.branch.behind = 0;
+        return `Đã pull ${request.remote}/${request.branch} (${request.mode ?? 'ff-only'})`;
       case 'deleteBranchForce':
       case 'deleteBranch':
         repo.branches = repo.branches.filter((name) => name !== request.branch);
@@ -715,13 +775,15 @@ export class EnvGitApi extends MockApi {
     }
   }
 
-  private async handleGit(
+  /** `scope: 'repo'` is `/repos/:id/git/*` (remote and branch are never guessed). */
+  protected async handleGit(
     route: Route,
     method: string,
     projectId: string,
     rest: string,
     body: unknown,
     query: URLSearchParams,
+    scope: 'project' | 'repo' = 'project',
   ) {
     const json = (status: number, payload: unknown) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(payload) });
@@ -730,7 +792,7 @@ export class EnvGitApi extends MockApi {
     if (this.gitLatencyMs > 0)
       await new Promise((resolve) => setTimeout(resolve, this.gitLatencyMs));
 
-    if (!this.projects.some((project) => project.id === projectId)) {
+    if (scope === 'project' && !this.projects.some((project) => project.id === projectId)) {
       return error(404, 'NOT_FOUND', 'The project was not found.');
     }
     const repo = this.repos.get(projectId);
@@ -841,9 +903,9 @@ export class EnvGitApi extends MockApi {
               gone: false,
               subject: 'Commit số 120',
             })),
-            {
-              name: 'origin/main',
-              fullName: 'refs/remotes/origin/main',
+            ...repo.remoteBranches.map((name) => ({
+              name,
+              fullName: `refs/remotes/${name}`,
               kind: 'remote',
               current: false,
               sha: 'a'.repeat(40),
@@ -852,7 +914,7 @@ export class EnvGitApi extends MockApi {
               behind: 0,
               gone: false,
               subject: 'Commit số 120',
-            },
+            })),
           ],
         },
       });
@@ -864,6 +926,38 @@ export class EnvGitApi extends MockApi {
           fetchUrl: remote.url,
           pushUrl: remote.url,
         })),
+      });
+    }
+
+    if (method === 'GET' && rest === 'tags') {
+      return json(200, {
+        data: repo.tags.map((tag, index) => ({
+          name: tag.name,
+          annotated: tag.annotated,
+          sha: `${(9000 + index).toString(16).padStart(40, '0')}`,
+          targetSha: `${(1000 + index).toString(16).padStart(40, '0')}`,
+          subject: tag.subject,
+          taggedAt: '2024-01-02T03:04:05Z',
+        })),
+      });
+    }
+    if (method === 'GET' && rest === 'state') {
+      return json(200, {
+        data: this.repoStates.get(projectId) ?? {
+          state: 'idle',
+          conflicted: false,
+          canContinue: false,
+          canSkip: false,
+          canAbort: false,
+          interactive: false,
+          step: null,
+          total: null,
+          head: null,
+          branch: null,
+          onto: null,
+          oursLabel: 'ours',
+          theirsLabel: 'theirs',
+        },
       });
     }
 
@@ -895,7 +989,7 @@ export class EnvGitApi extends MockApi {
       return result('unstage', `Đã bỏ stage ${paths.length} file`);
     }
     if (method === 'POST' && rest === 'commit') {
-      if (repo.staged.length === 0) {
+      if (repo.staged.length === 0 && input.allowEmpty !== true) {
         return error(409, 'CONFLICT', 'Nothing to commit.', { errorCode: 'NOTHING_TO_COMMIT' });
       }
       const message = String(input.message ?? '').trim();
@@ -937,19 +1031,224 @@ export class EnvGitApi extends MockApi {
       repo.version += 1;
       return result('checkout', `Đã chuyển sang ${String(input.ref)}`);
     }
-    if (method === 'POST' && rest === 'fetch') return result('fetch', 'Đã fetch từ origin');
+    const validation = (errorCode: string, message: string) =>
+      error(422, 'VALIDATION_FAILED', message, { errorCode });
+    const networkError = () => {
+      const code = this.networkFailure;
+      this.networkFailure = null;
+      return code
+        ? error(502, 'INTERNAL_ERROR', 'Remote operation failed.', {
+            errorCode: code,
+            stderr:
+              code === 'AUTH_FAILED'
+                ? 'git@github.com: Permission denied (publickey).'
+                : 'ssh: Could not resolve hostname github.com',
+          })
+        : null;
+    };
+    /** Network routes of a repository: the remote (and branch) must be named and must exist. */
+    const checkRemote = (remote: unknown, branchRequired: boolean, branch: unknown) => {
+      if (scope !== 'repo') return null;
+      if (typeof remote !== 'string' || remote === '') {
+        return validation('REMOTE_REQUIRED', 'A remote is required.');
+      }
+      if (branchRequired && (typeof branch !== 'string' || branch === '')) {
+        return validation('BRANCH_REQUIRED', 'A branch is required.');
+      }
+      if (!repo.remotes.some((item) => item.name === remote)) {
+        return error(404, 'NOT_FOUND', 'The remote was not found.', {
+          errorCode: 'REMOTE_NOT_FOUND',
+        });
+      }
+      return null;
+    };
+    if (method === 'POST' && rest === 'fetch') {
+      const refused = checkRemote(input.remote, false, input.branch);
+      if (refused) return refused;
+      if (
+        scope === 'repo' &&
+        typeof input.branch === 'string' &&
+        !repo.remoteBranches.includes(`${String(input.remote)}/${input.branch}`)
+      ) {
+        return error(404, 'NOT_FOUND', 'The branch was not found on the remote.', {
+          errorCode: 'BRANCH_NOT_FOUND',
+        });
+      }
+      const failure = networkError();
+      if (failure) return failure;
+      return result(
+        'fetch',
+        scope === 'repo'
+          ? `Đã fetch ${String(input.remote)}${input.branch ? `/${String(input.branch)}` : ''}`
+          : 'Đã fetch từ origin',
+      );
+    }
     if (method === 'POST' && rest === 'pull') {
+      const refused = checkRemote(input.remote, true, input.branch);
+      if (refused) return refused;
+      if (scope === 'repo' && input.mode === 'rebase') {
+        return error(412, 'CONFIRMATION_REQUIRED', 'Confirmation required.', {
+          errorCode: 'CONFIRMATION_REQUIRED',
+          reason: 'missing',
+        });
+      }
+      if (
+        scope === 'repo' &&
+        !repo.remoteBranches.includes(`${String(input.remote)}/${String(input.branch)}`)
+      ) {
+        return error(404, 'NOT_FOUND', 'The branch was not found on the remote.', {
+          errorCode: 'BRANCH_NOT_FOUND',
+        });
+      }
+      const failure = networkError();
+      if (failure) return failure;
       if (this.pullDirty) {
         return error(409, 'CONFLICT', 'Working tree has uncommitted changes.', {
           errorCode: 'DIRTY_WORKING_TREE',
           files: repo.unstaged.map((file) => file.path),
         });
       }
-      return result('pull', 'Đã pull (fast-forward)');
+      repo.branch.behind = 0;
+      return result(
+        'pull',
+        scope === 'repo'
+          ? `Đã pull ${String(input.remote)}/${String(input.branch)} (${String(input.mode ?? 'ff-only')})`
+          : 'Đã pull (fast-forward)',
+      );
     }
     if (method === 'POST' && rest === 'push') {
+      const refused = checkRemote(input.remote, true, input.branch);
+      if (refused) return refused;
+      if (scope === 'repo' && !repo.branches.includes(String(input.branch))) {
+        return error(404, 'NOT_FOUND', 'The branch was not found.', { errorCode: 'REF_NOT_FOUND' });
+      }
+      const failure = networkError();
+      if (failure) return failure;
+      if (this.pushRejected) {
+        this.pushRejected = false;
+        return error(409, 'CONFLICT', 'The push was rejected.', {
+          errorCode: 'OPERATION_FAILED',
+          stderr: '! [rejected] main -> main (non-fast-forward)',
+        });
+      }
       repo.branch.ahead = 0;
-      return result('push', 'Đã push lên origin');
+      repo.version += 1;
+      if (input.setUpstream === true) {
+        repo.branch.upstream = `${String(input.remote)}/${String(input.branch)}`;
+      }
+      return result(
+        'push',
+        scope === 'repo'
+          ? `Đã push ${String(input.branch)} lên ${String(input.remote)}`
+          : 'Đã push lên origin',
+      );
+    }
+
+    // Remotes, branch rename/upstream and tags (docs/20).
+    const remoteRoute = rest.match(/^remotes\/([^/]+)\/(rename|url)$/);
+    if (method === 'POST' && rest === 'remotes') {
+      const name = String(input.name);
+      const url = String(input.url);
+      if (/^(ext|fd)::/.test(url)) {
+        return error(422, 'VALIDATION_FAILED', 'Dangerous URL.', { errorCode: 'INVALID_URL' });
+      }
+      if (repo.remotes.some((remote) => remote.name === name)) {
+        return error(409, 'CONFLICT', 'The remote already exists.', {
+          errorCode: 'ALREADY_EXISTS',
+        });
+      }
+      repo.remotes.push({ name, url });
+      repo.version += 1;
+      return json(201, {
+        data: { operation: 'remoteAdd', summary: `Đã thêm remote ${name}`, output: '' },
+      });
+    }
+    if (method === 'POST' && remoteRoute) {
+      const name = decodeURIComponent(remoteRoute[1] as string);
+      const remote = repo.remotes.find((item) => item.name === name);
+      if (!remote) {
+        return error(404, 'NOT_FOUND', 'The remote was not found.', {
+          errorCode: 'REMOTE_NOT_FOUND',
+        });
+      }
+      repo.version += 1;
+      if (remoteRoute[2] === 'rename') {
+        const newName = String(input.newName);
+        if (repo.remotes.some((item) => item.name === newName)) {
+          return error(409, 'CONFLICT', 'The remote already exists.', {
+            errorCode: 'ALREADY_EXISTS',
+          });
+        }
+        remote.name = newName;
+        repo.remoteBranches = repo.remoteBranches.map((item) =>
+          item.startsWith(`${name}/`) ? `${newName}/${item.slice(name.length + 1)}` : item,
+        );
+        return result('remoteRename', `Đã đổi tên remote ${name} thành ${newName}`);
+      }
+      if (/^(ext|fd)::/.test(String(input.url))) {
+        return error(422, 'VALIDATION_FAILED', 'Dangerous URL.', { errorCode: 'INVALID_URL' });
+      }
+      remote.url = String(input.url);
+      return result('remoteSetUrl', `Đã đổi URL của remote ${name}`);
+    }
+    if (method === 'POST' && rest === 'branches/rename') {
+      const from = String(input.from);
+      const to = String(input.to);
+      if (!repo.branches.includes(from)) {
+        return error(404, 'NOT_FOUND', 'The branch was not found.', { errorCode: 'REF_NOT_FOUND' });
+      }
+      if (repo.branches.includes(to)) {
+        return error(409, 'CONFLICT', 'The branch already exists.', {
+          errorCode: 'ALREADY_EXISTS',
+        });
+      }
+      repo.branches = repo.branches.map((name) => (name === from ? to : name));
+      if (repo.branch.name === from) repo.branch.name = to;
+      repo.version += 1;
+      return result('renameBranch', `Đã đổi tên nhánh ${from} thành ${to}`);
+    }
+    if (method === 'POST' && rest === 'branches/upstream') {
+      const branch = String(input.branch);
+      if (typeof input.remote === 'string' && typeof input.remoteBranch === 'string') {
+        const tracking = `${input.remote}/${input.remoteBranch}`;
+        if (!repo.remoteBranches.includes(tracking)) {
+          return error(404, 'NOT_FOUND', 'No tracking branch.', { errorCode: 'BRANCH_NOT_FOUND' });
+        }
+        if (branch === repo.branch.name) repo.branch.upstream = tracking;
+        repo.version += 1;
+        return result('setUpstream', `Đã đặt upstream của ${branch} là ${tracking}`);
+      }
+      if (branch === repo.branch.name) repo.branch.upstream = null;
+      repo.version += 1;
+      return result('setUpstream', `Đã bỏ upstream của ${branch}`);
+    }
+    if (method === 'POST' && rest === 'tags') {
+      const name = String(input.name);
+      if (repo.tags.some((tag) => tag.name === name)) {
+        return error(409, 'CONFLICT', 'The tag already exists.', { errorCode: 'ALREADY_EXISTS' });
+      }
+      const message = typeof input.message === 'string' ? input.message : '';
+      repo.tags.unshift({ name, annotated: message !== '', subject: message });
+      repo.version += 1;
+      return json(201, {
+        data: { operation: 'tagCreate', summary: `Đã tạo tag ${name}`, output: '' },
+      });
+    }
+    if (method === 'POST' && rest === 'tags/delete') {
+      const name = String(input.name);
+      if (!repo.tags.some((tag) => tag.name === name)) {
+        return error(404, 'NOT_FOUND', 'The tag was not found.', { errorCode: 'TAG_NOT_FOUND' });
+      }
+      repo.tags = repo.tags.filter((tag) => tag.name !== name);
+      repo.version += 1;
+      return result('tagDelete', `Đã xóa tag ${name}`);
+    }
+    if (method === 'POST' && rest === 'tags/push') {
+      const refused = checkRemote(input.remote, false, null);
+      if (refused) return refused;
+      const failure = networkError();
+      if (failure) return failure;
+      return result('tagPush', `Đã push tag ${String(input.name)} lên ${String(input.remote)}`);
     }
 
     if (method === 'POST' && rest === 'operations/describe') {
@@ -959,7 +1258,12 @@ export class EnvGitApi extends MockApi {
       const request = { ...input } as { operation: string; confirmation?: { token: string } };
       const confirmation = request.confirmation;
       delete request.confirmation;
-      const operation = String(request.operation);
+      const operation = effectiveOperation(request as { operation: string; mode?: string });
+      if (scope === 'repo' && (operation === 'forcePush' || operation === 'pullRebase')) {
+        const named = request as { remote?: string; branch?: string };
+        if (!named.remote) return validation('REMOTE_REQUIRED', 'A remote is required.');
+        if (!named.branch) return validation('BRANCH_REQUIRED', 'A branch is required.');
+      }
       if (DESTRUCTIVE.has(operation)) {
         const record = confirmation ? this.tokens.get(confirmation.token) : undefined;
         let reason: string | null = null;
@@ -990,15 +1294,27 @@ export class EnvGitApi extends MockApi {
     const url = new URL(request.url());
     const path = url.pathname.replace('/api/v1', '');
     const gitMatch = path.match(/^\/projects\/([^/]+)\/git\/(.+)$/);
+    const repoGitMatch = path.match(/^\/repos\/([^/]+)\/git\/(.+)$/);
     const envPath =
       path.startsWith('/env-profiles') || /^\/actions\/[^/]+\/env-(profile|preview)$/.test(path);
     const runMatch = path.match(/^\/actions\/([^/]+)\/run$/);
 
-    if (!gitMatch && !envPath && !runMatch) return super.handle(route);
+    if (!gitMatch && !repoGitMatch && !envPath && !runMatch) return super.handle(route);
 
     const method = request.method();
     const body = request.postData() ? (JSON.parse(request.postData() as string) as unknown) : null;
     this.requests.push({ method, path, search: url.search, body });
+    if (repoGitMatch) {
+      return this.handleGit(
+        route,
+        method,
+        decodeURIComponent(repoGitMatch[1] as string),
+        repoGitMatch[2] as string,
+        body,
+        url.searchParams,
+        'repo',
+      );
+    }
     if (gitMatch) {
       return this.handleGit(
         route,
