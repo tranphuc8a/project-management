@@ -237,7 +237,7 @@ test.describe('clone from a bare remote', () => {
     expect(git(target, 'rev-parse', '--abbrev-ref', '@{upstream}').trim()).toBe('origin/main');
 
     // The repository appears in the list (the page refreshes by itself once the job succeeded).
-    await dialog.getByRole('button', { name: 'Đóng' }).click();
+    await dialog.locator('.ant-modal-footer').getByRole('button', { name: 'Đóng' }).click();
     await page.getByRole('searchbox', { name: 'Tìm repository' }).fill(name);
     const row = page.getByRole('button', { name, exact: true });
     await expect(row).toBeVisible();

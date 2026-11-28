@@ -296,7 +296,11 @@ test.describe('processes screen (mocked API)', () => {
         ).toBeDisabled();
         await expect.poll(() => api.calls('GET', /^\/processes$/).length).toBeGreaterThan(before);
       }
-      await dialog.getByRole('button', { name: /Đóng|Không dừng/ }).click();
+      // The modal's own close icon is named "Đóng" by the antd locale too: use the footer button.
+      await dialog
+        .locator('.ant-modal-footer')
+        .getByRole('button', { name: /Đóng|Không dừng/ })
+        .click();
       await expect(dialog).toBeHidden();
     });
   }
