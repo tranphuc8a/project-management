@@ -109,6 +109,14 @@ Chạy: `npx vitest run --project packages packages/modules/test/performance` (n
 4. SC-008 thật sự khi **backend restart** chưa đạt nghĩa "vẫn thấy đang chạy": backend mới đóng execution dở dang thành `failed`/`INTERRUPTED`; process cũ sống và hiện là `orphan` (không re-adopt thành execution). SC-008 theo nghĩa refresh trình duyệt (backend sống) **đạt** trên bundle production.
 5. Phần web đo bằng Chrome trên máy 2 nhân; trên bundle production. Số đo trên Vite dev chậm hơn rõ rệt (xem bảng).
 
+## Kiểm cuối trên Ubuntu (2026-11-28, T070 phần Ubuntu)
+
+- `typecheck` 0 lỗi; `eslint`, `prettier` sạch; `vitest` 1850 test: 1849 đạt, 1 test PTY (`pty.test.ts`, UTF-8/ANSI qua ranh giới chunk) flaky khi máy bận, chạy riêng 21/21 đạt.
+- Playwright đầy đủ (config chuẩn, `workers: 1`): 397/406 ở lượt đầu. 9 lỗi: 1 test cũ dùng ô chọn project của màn Git trước Repositories mới (đã sửa), 4 selector/timing (đã làm bền), 1 lỗi UI thật (top-bar tràn 2px ở 390px — đã sửa CSS), phần còn lại chạy riêng đạt (tải máy). Sau đó C2 (nút nhanh ở thẻ Nhỏ) cũng đã sửa. Chưa chạy lại TOÀN BỘ bộ e2e sau các sửa này; chỉ các test bị ảnh hưởng.
+- **Windows: chưa kiểm** (CI `windows-latest` chưa từng chạy; ConPTY, taskkill, symlink/mkfifo, Processes/Ports 501 chưa xác minh). Một số test Linux-only chưa có guard `process.platform` — xem `docs/13-ci-and-platform-notes.md`.
+- T071 (SC-010) cần ≥3 lập trình viên thật: kế hoạch ở `docs/ux-reviews/usability-test-plan.md`, kết quả trống.
+- Điều kiện còn mở của T068: C1 chụp lại ảnh bằng chứng (`UX_EVIDENCE_DIR`), C3 (mã DS WP-F ghi trong tài liệu cũ nhưng không có trong checkout).
+
 ## Phase 9 — Phản hồi dùng thử vòng 1 (T072–T080) hoàn tất; UX gate nhóm A PASS có điều kiện (đã sửa), nhóm B FAIL lần 1 → sửa → PASS có điều kiện (2026-11-28)
 Nguồn: góp ý người dùng sau khi chạy thử demo. Quyết định đã chốt: "clone project" gồm clone repo từ remote **và** nhân bản record cấu hình; xác thực remote dùng cấu hình sẵn của máy (ssh-agent, credential helper), portal không lưu mật khẩu/token, git không tương tác. Báo cáo: `docs/ux-reviews/phase9.md`.
 - **A (giao diện):** T072 bảng dưới nối dữ liệu thật (Output, Executions, Tasks, Terminals) + status bar dùng `/health` và realtime; T074 khung `ListView` dùng chung (lưới/danh sách/chi tiết, 4 cỡ, phân trang, tìm kiếm, bộ lọc, lưu tùy chọn theo màn); T073 Projects sửa metadata, quản lý module, **nhân bản record** (API `POST /projects/:id/duplicate`: project + module + action sang thư mục khác) và "Clone từ remote".
