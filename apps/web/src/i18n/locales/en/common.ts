@@ -13,6 +13,4 @@ export const common: Dictionary<typeof viCommon> = {
 
   'language.label': 'Language',
   'language.system': 'Follow system',
-  'language.description':
-    'Interface language. “Follow system” uses the browser language (Vietnamese or English).',
 };

@@ -25,8 +25,7 @@ const EXCLUDED = [
   `${sep}component-specs.ts`,
 ];
 
-const VIETNAMESE =
-  /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
 
 function collect(directory, files = []) {
   for (const name of readdirSync(directory)) {
@@ -128,7 +127,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const [file, found] of Object.entries(lines)) {
       for (const { line, text } of found) console.log(`${file}:${line}: ${text.trim()}`);
     }
-    console.log(`\n${total} line(s) with hard-coded Vietnamese in ${Object.keys(counts).length} file(s).`);
+    console.log(
+      `\n${total} line(s) with hard-coded Vietnamese in ${Object.keys(counts).length} file(s).`,
+    );
     process.exit(0);
   }
 
@@ -153,7 +154,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ([file, count]) => count > (baseline.files?.[file] ?? 0),
   );
   if (regressions.length > 0) {
-    console.error('check-i18n: hard-coded Vietnamese text grew. Put the text in the dictionary instead.');
+    console.error(
+      'check-i18n: hard-coded Vietnamese text grew. Put the text in the dictionary instead.',
+    );
     for (const [file, count] of regressions) {
       const allowed = baseline.files?.[file] ?? 0;
       console.error(`  ${file}: ${count} line(s), baseline ${allowed}`);
@@ -167,6 +170,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const below = Number.isFinite(baseline.total) ? baseline.total - total : 0;
   console.log(
     `check-i18n: ${total} line(s) with hard-coded Vietnamese (baseline ${baseline.total})` +
-      (below > 0 ? ` - ${below} below the baseline, run "npm run check:i18n -- --update" to lock it in.` : '.'),
+      (below > 0
+        ? ` - ${below} below the baseline, run "npm run check:i18n -- --update" to lock it in.`
+        : '.'),
   );
 }

@@ -43,12 +43,12 @@ export default tseslint.config(
         'warn',
         {
           selector: 'JSXText[value=/[A-Za-zÀ-ỹ]{2}/]',
-          message: 'Hard-coded UI text: use t(\'key\') from apps/web/src/i18n.',
+          message: "Hard-coded UI text: use t('key') from apps/web/src/i18n.",
         },
         {
           selector:
-            "JSXAttribute[name.name=/^(label|title|placeholder|aria-label|okText|cancelText|description|alt|subTitle)$/] > Literal[value=/[A-Za-zÀ-ỹ]{2}/]",
-          message: 'Hard-coded UI text in an attribute: use t(\'key\') from apps/web/src/i18n.',
+            'JSXAttribute[name.name=/^(label|title|placeholder|aria-label|okText|cancelText|description|alt|subTitle)$/] > Literal[value=/[A-Za-zÀ-ỹ]{2}/]',
+          message: "Hard-coded UI text in an attribute: use t('key') from apps/web/src/i18n.",
         },
       ],
     },

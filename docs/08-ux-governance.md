@@ -61,6 +61,7 @@
 
 ## 5. Rubric UX nghiệm thu (điểm 1–5, mỗi tiêu chí ≥ 4, không tiêu chí nào ≤ 2)
 1. Visual hierarchy · 2. Consistency với DS (không custom lệch) · 3. Task efficiency (số click/đường đi) · 4. Feedback & states (loading/empty/error/success/disabled) · 5. Prevention & recovery (confirm, undo, validate) · 6. Keyboard & a11y (focus, aria, contrast, axe 0 critical) · 7. Responsive/density (1280, 1024, 768) · 8. Performance cảm nhận (không freeze, skeleton, optimistic).
+9. **i18n** (từ LR-I0): mọi chữ hiển thị qua từ điển `apps/web/src/i18n` (không hard-code), có bản `en` đủ khóa, thuật ngữ theo `docs/design/12-glossary.md`, ngày/số/dung lượng qua `i18n/format.ts`, `npm run check:i18n` không tăng.
 Bằng chứng bắt buộc: screenshot dark+light, kết quả chạy luồng bằng Playwright, báo cáo axe, bảng điểm trong `docs/ux-reviews/<screen>.md`.
 
 ## 6. Ảnh hưởng tới Definition of Done

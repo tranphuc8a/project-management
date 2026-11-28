@@ -11,6 +11,4 @@ export const common = {
 
   'language.label': 'Ngôn ngữ',
   'language.system': 'Theo hệ thống',
-  'language.description':
-    'Ngôn ngữ giao diện. “Theo hệ thống” dùng ngôn ngữ của trình duyệt (Tiếng Việt hoặc English).',
 } as const;
