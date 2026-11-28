@@ -1,5 +1,8 @@
 # UX gate — Wave 2b (tổng hợp 4 màn hình) + WP-F (trả nợ design system & shell)
 
+> **Đính chính 2026-11-28:** các thành phần WP-F (`SecretField`, `ConfirmDialog`, `GuardedButton`, `keyChord.ts`, `shell/breadcrumbs.ts`, `shell-debt.spec.ts`, phím tắt Environments) nêu trong báo cáo này **không có trong mã** và chưa từng được commit. Chủ dự án đã quyết định chấp nhận cách làm hiện tại (antd trực tiếp). Điểm "Nhất quán DS" và mục WP-F ở đây không phải bằng chứng; xem `phase-acceptance.md` (C3).
+
+
 > Người duyệt: `ui-ux-owner`. Rubric: `docs/08-ux-governance.md` §5 (mỗi tiêu chí ≥ 4, không tiêu chí nào ≤ 2). Bằng chứng: chạy thật bằng Playwright + Chrome hệ thống với **server thật** (cổng 7806, web 5186, dữ liệu tạm), axe wcag2a/aa/21a/21aa/22aa, screenshot dark+light × 1280/1024/768 (`apps/web/e2e/screenshots/wp-f/`, gitignored).
 > Review chi tiết từng màn: `projects.md`, `actions.md`, `environments.md`, `settings.md` (tự chấm của agent) — file này là bản duyệt cuối và điểm tổng hợp.
 
