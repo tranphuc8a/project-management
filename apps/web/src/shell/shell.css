@@ -277,6 +277,14 @@
     border: 0;
   }
 
+  /* Icon-only on phones: the same square as the other top-bar buttons so the row never overflows. */
+  .dwp-panel-toggle {
+    width: var(--dwp-control-height);
+    min-width: var(--dwp-control-height);
+    justify-content: center;
+    padding: 0;
+  }
+
   .dwp-search-trigger {
     width: var(--dwp-search-trigger-compact-width);
     min-width: var(--dwp-search-trigger-compact-width);

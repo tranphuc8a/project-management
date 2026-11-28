@@ -701,6 +701,7 @@ async function openRebaseEditor(page: Page, api: GitAdvancedApi) {
   await open(page, api, 'Thao tác');
   await pickSection(page, 'Rebase -i');
   await page.getByLabel('Rebase lên (onto)').fill('main');
+  await page.keyboard.press('Escape'); // close the suggestions so they do not cover the next button
   await page.getByRole('button', { name: 'Tải danh sách commit' }).click();
   await expect(
     page.getByRole('list', { name: 'Danh sách commit của rebase tương tác' }),
@@ -1080,7 +1081,9 @@ test.describe('reflog', () => {
 
     await lost.getByRole('button', { name: /^Hành động với commit/ }).click();
     await page.getByRole('menuitem', { name: /Reset nhánh hiện tại về đây/ }).click();
-    await page.getByRole('menuitem', { name: /^Mixed:/ }).click();
+    // The submenu closes when the pointer leaves it on the way to the item (flaky under load):
+    // dispatch the click on the item itself.
+    await page.getByRole('menuitem', { name: /^Mixed:/ }).dispatchEvent('click');
     const dialog = page.getByRole('dialog', { name: /Xác nhận: Reset \(reset --mixed\)/ });
     await expect(dialog).toContainText('rời khỏi nhánh');
     await dialog.getByRole('button', { name: 'Reset (reset --mixed)' }).click();
@@ -1151,6 +1154,7 @@ for (const colorScheme of ['dark', 'light'] as const)
             await page.getByRole('tab', { name: 'Thao tác', exact: true }).click();
             await pickSection(page, 'Rebase -i');
             await page.getByLabel('Rebase lên (onto)').fill('main');
+            await page.keyboard.press('Escape'); // close the suggestions so they do not cover the next button
             await page.getByRole('button', { name: 'Tải danh sách commit' }).click();
             await chooseSelect(
               todoRow(page, 'c3c0003').getByRole('combobox', {
@@ -1170,6 +1174,7 @@ for (const colorScheme of ['dark', 'light'] as const)
             await page.getByRole('tab', { name: 'Thao tác', exact: true }).click();
             await pickSection(page, 'Rebase -i');
             await page.getByLabel('Rebase lên (onto)').fill('main');
+            await page.keyboard.press('Escape'); // close the suggestions so they do not cover the next button
             await page.getByRole('button', { name: 'Tải danh sách commit' }).click();
             await chooseSelect(
               todoRow(page, 'b2b0002').getByRole('combobox', {

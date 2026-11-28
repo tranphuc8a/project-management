@@ -68,3 +68,15 @@ These are implementation/validation tasks, not unresolved product choices:
 - Measure output responsiveness, refresh recovery, accessibility, and responsive layouts against the success criteria.
 
 No unresolved user clarification is required before planning.
+
+## 6. PTY (US3, T037) — kết quả xác minh thực tế (2026-11-28)
+
+**Decision (đã triển khai):** `@lydell/node-pty@1.1.0` (host), nạp lười bằng dynamic import khi mở phiên đầu tiên; không nạp được thì API trả `TERMINAL_PTY_UNAVAILABLE` thay vì làm sập backend. Giao diện dùng xterm.js 6 + addon fit/search, chỉ tải ở route Terminals.
+
+**Đã xác minh trên Ubuntu 26.04 (Node 22.22.1, Chrome hệ thống):** PTY thật qua vitest (`packages/host/test/terminal/pty.test.ts`) và Playwright server thật (`apps/web/e2e/terminals-real.spec.ts`, 10 test): nhập/xuất, tiếng Việt + ANSI + tìm kiếm + tải log, resize khớp cols/rows, Ctrl+C, REPL (node, python3), nhiều phiên/split, reload không mất/trùng dòng, shell thiếu không bị thay thế, `cwd` ngoài project bị chặn, đóng phiên dọn cả cây tiến trình. Báo cáo UX: `docs/ux-reviews/terminals.md`.
+
+**Giới hạn còn lại (không che giấu):**
+- **Windows/ConPTY chưa kiểm**; prebuild native của `@lydell/node-pty` trên `windows-latest` chưa được chạy (CI mới có file, chưa chạy thật).
+- PTY chỉ sống trong bộ nhớ backend: backend restart ⇒ phiên `running` chuyển `lost` (không re-adopt).
+- Replay scrollback sau reload không khôi phục màn hình phụ (alt-screen).
+- Chưa kiểm screen reader thật, WebGL renderer, IME.

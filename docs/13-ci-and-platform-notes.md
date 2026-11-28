@@ -23,9 +23,9 @@ Tài liệu này thay thế bản cũ (WP-E của sản phẩm Windows trước 
 | Monitoring (metric hệ thống) | `/proc`, `os` | Nguồn không đọc được → `unavailable`/`last-known` (không bịa số); chưa kiểm |
 | `FileSystemGuard`, Git CLI | Có | Có (code); test dùng symlink/mode POSIX nên chưa kiểm |
 | `secret.key` | `0600` (thư mục `0700`), `chmodSync` | Bỏ `chmod`, dựa vào ACL thư mục `%APPDATA%` |
-| PTY (US3) | **Chưa triển khai** | **Chưa triển khai** |
+| PTY (US3) | Đã triển khai (`@lydell/node-pty`), e2e PTY thật đã chạy | **Chưa kiểm chứng** (ConPTY) |
 
-Ràng buộc PTY: cần `@lydell/node-pty` (native, prebuild theo nền tảng) + `xterm.js`; đang chờ duyệt dependency nên chưa có `packages/host/src/terminal`, route/WebSocket terminal hay job PTY trong CI. Khi triển khai, `npm ci` phải chạy trên chính nền tảng đích và test PTY thật chạy trên Ubuntu (xem `tasks.md` T032–T037).
+Ràng buộc PTY: `@lydell/node-pty` (native, prebuild theo nền tảng) + `xterm.js` đã được duyệt và triển khai (`packages/host/src/terminal`, WS `terminals`, e2e `terminals-real`). `npm ci` phải chạy trên chính nền tảng đích; ConPTY trên Windows chưa kiểm chứng.
 
 ## 3. Khảo sát kill graceful trên Windows (lịch sử, còn đúng về hành vi OS)
 
@@ -74,7 +74,7 @@ Trigger: `push` lên `main`, `pull_request`, `workflow_dispatch`. `permissions: 
 | `verify` (matrix) | `ubuntu-latest`, `windows-latest` (`fail-fast: false`, 30 phút, shell bash) | `npm ci` → `npm run typecheck` → `npm run lint` → Linux: `npm test` (vitest toàn bộ); Windows: vitest bước chặn (core, storage, web, config) + bước tham khảo `continue-on-error` (host, modules, server) → `npm run build` |
 | `e2e` | `ubuntu-latest` (40 phút) | `npm ci`, cache `~/.cache/ms-playwright`, `npx playwright install --with-deps chromium`, `npm run test:e2e -- --reporter=list,html` với `CI=1`. Khi lỗi upload `apps/web/test-results` và `apps/web/playwright-report` (7 ngày) |
 
-E2E không dùng `PLAYWRIGHT_CHANNEL`; config tự dựng API `7806` + Vite `5186` với data dir tạm, `workers: 1`, `forbidOnly`, `retries: 1` khi `CI`, `reuseExistingServer: false` khi `CI`, timeout mỗi server 30 s. Không có e2e Windows và không có job PTY (US3 chưa có).
+E2E không dùng `PLAYWRIGHT_CHANNEL`; config tự dựng API `7806` + Vite `5186` với data dir tạm, `workers: 1`, `forbidOnly`, `retries: 1` khi `CI`, `reuseExistingServer: false` khi `CI`, timeout mỗi server 30 s. Chưa từng chạy CI Windows; e2e PTY thật mới chạy trên Ubuntu.
 
 Rủi ro cần canh ở lần chạy đầu: (1) vitest Windows bước chặn có thể lộ test độc lập tưởng-như-trung-lập nhưng phụ thuộc POSIX (vd. đường dẫn trong `packages/storage`); khi đỏ thì đưa suite đó sang bước tham khảo hoặc thêm guard; (2) thời gian e2e đầy đủ và test nhạy tải trên runner chia sẻ; (3) cổng 7806/5186 phải trống; (4) vitest Windows cần cwd ổ đĩa HOA (runner `D:\a\...` đáp ứng; local thì `cd` đúng chữ hoa); (5) `%TEMP%` dạng 8.3 (`RUNNER~1`) trên Windows có thể làm lệch so sánh đường dẫn.
 
@@ -92,7 +92,7 @@ Chú giải: ✔ đã chạy thật · ◐ chỉ phần độc lập nền tản
 | Foundation: server loopback/session, migration, contracts, web shell | ✔ | ✘ (ra CI mới biết; phần thuần ◐) |
 | US1 Projects/Actions (detect, import, CRUD) | ✔ | ◐ |
 | US2 Executions (spawn, hủy cây, retry, log) | ✔ | ✘ (`taskkill /F`) |
-| US3 Terminal PTY | — chưa triển khai | — chưa triển khai |
+| US3 Terminal PTY | Đã kiểm chứng (e2e PTY thật) | Chưa kiểm chứng (ConPTY) |
 | US4 Processes & Ports | ✔ (`/proc`) | — (`501`) |
 | US5 Environments & Git | ✔ | ◐ (resolver thuần; Git/CLI ✘) |
 | US6 Workspaces & Workflows | ✔ | ◐ (engine/graph thuần) |
@@ -106,5 +106,5 @@ Chú giải: ✔ đã chạy thật · ◐ chỉ phần độc lập nền tản
 
 1. Đẩy repo lên GitHub để chạy CI lần đầu; sửa theo kết quả (đặc biệt bước chặn Windows).
 2. Thêm guard `process.platform`/`skipIf` hoặc tách thư mục cho test Linux-only (bảng §4) rồi nâng bước tham khảo Windows thành bước chặn.
-3. Duyệt dependency `@lydell/node-pty` + `xterm.js` để mở US3; thêm job PTY Ubuntu (và Windows nếu có prebuild).
+3. (Đã xong) US3 PTY; còn cần chạy CI Windows để kiểm ConPTY.
 4. Lặp lại khảo sát §3 với `NodeProcessDriver` hiện tại khi có runner Windows.

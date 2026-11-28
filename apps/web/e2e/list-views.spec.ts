@@ -452,7 +452,8 @@ test.describe('project edit, modules and duplicate (mocked API)', () => {
     await page.goto('/projects');
     await page.getByRole('button', { name: 'Clone từ remote' }).click();
     const clone = page.getByRole('dialog', { name: 'Clone từ remote' });
-    await clone.getByRole('button', { name: 'Clone', exact: true }).click();
+    // antd leaves its "loading" icon in the accessible name for a moment after a request ends.
+    await clone.getByRole('button', { name: /^(loading )?Clone$/ }).click();
     // An empty form is refused before any request.
     await expect(clone.getByLabel('Địa chỉ remote')).toHaveClass(/ant-input-status-error/);
     expect(api.calls('POST', /\/repos\/clone$/)).toHaveLength(0);
@@ -460,7 +461,8 @@ test.describe('project edit, modules and duplicate (mocked API)', () => {
     await clone.getByLabel('Thư mục cha').fill('/work');
     await expect(clone.getByText('Sẽ clone vào /work/tool')).toBeVisible();
     await clone.getByLabel('Tên project').fill('Công cụ');
-    await clone.getByRole('button', { name: 'Clone', exact: true }).click();
+    // antd leaves its "loading" icon in the accessible name for a moment after a request ends.
+    await clone.getByRole('button', { name: /^(loading )?Clone$/ }).click();
     await expect(clone.getByRole('status').first()).toContainText(/Receiving objects|khởi động/);
     await expect(page).toHaveURL(/\/projects\/p-cloned$/, { timeout: 20_000 });
     expect(api.calls('POST', /\/repos\/clone$/)[0]?.body).toEqual({
@@ -485,13 +487,15 @@ test.describe('project edit, modules and duplicate (mocked API)', () => {
 
     // Rejected before a job exists.
     api.cloneStartError = { status: 409, code: 'CONFLICT', message: 'Target exists' };
-    await clone.getByRole('button', { name: 'Clone', exact: true }).click();
+    // antd leaves its "loading" icon in the accessible name for a moment after a request ends.
+    await clone.getByRole('button', { name: /^(loading )?Clone$/ }).click();
     await expect(clone.getByRole('alert')).toBeVisible();
     api.cloneStartError = null;
 
     // The job fails with an authentication error: Vietnamese text plus the ssh/credential hint.
     api.cloneFailure = { code: 'AUTH_FAILED', message: 'Authentication failed' };
-    await clone.getByRole('button', { name: 'Clone', exact: true }).click();
+    // antd leaves its "loading" icon in the accessible name for a moment after a request ends.
+    await clone.getByRole('button', { name: /^(loading )?Clone$/ }).click();
     const alert = clone.getByRole('alert');
     await expect(alert).toContainText('Remote từ chối xác thực', { timeout: 20_000 });
     await expect(alert).toContainText(/ssh|credential/i);
@@ -508,7 +512,8 @@ test.describe('project edit, modules and duplicate (mocked API)', () => {
     const clone = page.getByRole('dialog', { name: 'Clone từ remote' });
     await clone.getByLabel('Địa chỉ remote').fill('git@example.com:org/tool.git');
     await clone.getByLabel('Thư mục cha').fill('/work');
-    await clone.getByRole('button', { name: 'Clone', exact: true }).click();
+    // antd leaves its "loading" icon in the accessible name for a moment after a request ends.
+    await clone.getByRole('button', { name: /^(loading )?Clone$/ }).click();
     await expect(clone.getByText('Clone xong nhưng chưa tạo được project')).toBeVisible({
       timeout: 20_000,
     });
@@ -533,7 +538,8 @@ test.describe('close while cloning, grouping note, shell and gallery (mocked API
       const clone = page.getByRole('dialog', { name: 'Clone từ remote' });
       await clone.getByLabel('Địa chỉ remote').fill('git@example.com:org/tool.git');
       await clone.getByLabel('Thư mục cha').fill('/work');
-      await clone.getByRole('button', { name: 'Clone', exact: true }).click();
+      // antd leaves its "loading" icon in the accessible name for a moment after a request ends.
+      await clone.getByRole('button', { name: /^(loading )?Clone$/ }).click();
 
       // Two different "cancel" meanings are told apart: the footer only closes, the card stops.
       const closeButton = clone.getByRole('button', { name: 'Đóng (clone vẫn chạy nền)' });

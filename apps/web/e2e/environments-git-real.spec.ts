@@ -539,15 +539,14 @@ test.describe('git repositories (real server)', () => {
   }) => {
     test.setTimeout(120_000);
     const name = `git-commit-${suffix}`;
-    await registerProject(page, name);
+    const projectId = await registerProject(page, name);
     await write('README.md', 'readme v1\nreadme line two\n');
     await write('src/app.ts', 'export const answer = 42;\n');
     await write(`notes-${suffix}.txt`, 'a new file\n');
 
-    await page.goto('/repositories');
-    let interactions = 0;
-    await chooseOption(page, '#git-project-select', name, true);
-    interactions += 1;
+    // Opening the repository of a project is one interaction (the list entry / deep link).
+    await page.goto(`/repositories?project=${projectId}`);
+    let interactions = 1;
     await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
 
     // Status is the real one.
@@ -585,6 +584,7 @@ test.describe('git repositories (real server)', () => {
       page.getByRole('status').filter({ hasText: /Created a commit|Đã commit/ }),
     ).toBeVisible();
     await expect(page.getByText('Working tree sạch: không có thay đổi nào.')).toBeVisible();
+    await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
     await expect(
       page.getByRole('list', { name: 'Lịch sử commit' }).getByText(message),
     ).toBeVisible();
