@@ -2,6 +2,7 @@ import type { Dictionary } from '../../types';
 import type { settings as viSettings } from '../vi/settings';
 
 export const settings: Dictionary<typeof viSettings> = {
+  'settings.profile.unset': 'Not set (keep as is)',
   'settings.appearance.heading': 'Appearance',
   'settings.appearance.theme': 'Theme',
   'settings.appearance.theme.system': 'Follow system',

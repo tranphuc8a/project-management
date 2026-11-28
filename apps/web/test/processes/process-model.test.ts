@@ -54,7 +54,7 @@ describe('process status presentation', () => {
       expect(processStatusLabel(status).length).toBeGreaterThan(0);
       expect(processStatusDescription(status).length).toBeGreaterThan(10);
     }
-    expect(processStatusLabel('unmanaged')).toBe('Unmanaged');
+    expect(processStatusLabel('unmanaged')).toBe('Ngoài portal');
     expect(processStatusDescription('unmanaged')).toContain('Không do portal quản lý');
   });
 });

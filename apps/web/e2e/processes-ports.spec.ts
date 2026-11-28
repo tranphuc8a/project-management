@@ -86,21 +86,21 @@ test.describe('processes screen (mocked API)', () => {
     expect(pids.indexOf('pid 4101')).toBeLessThan(pids.indexOf('pid 4102'));
     // Every status is a word plus an icon, not only a color.
     const managedRow = rowOf(page, 'npm').first();
-    await expect(managedRow.getByText('Managed', { exact: true })).toBeVisible();
+    await expect(managedRow.getByText('Do portal quản lý', { exact: true })).toBeVisible();
     await expect(managedRow.locator('.dwp-pp-tag [aria-hidden="true"]').first()).toBeVisible();
-    await expect(rowOf(page, 'worker').getByText('Orphan', { exact: true })).toBeVisible();
-    await expect(rowOf(page, 'old-run').getByText('Lost', { exact: true })).toBeVisible();
+    await expect(rowOf(page, 'worker').getByText('Mất theo dõi', { exact: true })).toBeVisible();
+    await expect(rowOf(page, 'old-run').getByText('Đã mất', { exact: true })).toBeVisible();
     expect(api.calls('GET', /^\/processes$/)[0]?.search).toContain('scope=portal');
 
     // Scope "all" adds every unmanaged process.
     await showAllProcesses(page);
-    await expect(rowOf(page, 'postgres').getByText('Unmanaged', { exact: true })).toBeVisible();
+    await expect(rowOf(page, 'postgres').getByText('Ngoài portal', { exact: true })).toBeVisible();
     expect(
       api.calls('GET', /^\/processes$/).some((call) => call.search.includes('scope=all')),
     ).toBe(true);
 
     // Status filter with counts.
-    await page.getByText('Unmanaged (5)', { exact: true }).click();
+    await page.getByText('Ngoài portal (5)', { exact: true }).click();
     await expect(processRows(page)).toHaveCount(5);
     await page.getByText('Tất cả (10)', { exact: true }).click();
     await expect(processRows(page)).toHaveCount(10);
@@ -321,7 +321,7 @@ test.describe('processes screen (mocked API)', () => {
     await emptyPage.goto('/processes');
     await expect(emptyPage.getByText('Chưa có process nào do portal quản lý')).toBeVisible();
     await emptyPage.getByRole('button', { name: 'Xem tất cả process' }).click();
-    await expect(emptyPage.getByText('Unmanaged', { exact: true }).first()).toBeVisible();
+    await expect(emptyPage.getByText('Ngoài portal', { exact: true }).first()).toBeVisible();
     await emptyPage.close();
   });
 
@@ -369,10 +369,10 @@ test.describe('ports screen (mocked API)', () => {
     const rows = page.locator('.dwp-pp-table-wrap').first().locator('tbody tr.ant-table-row');
     await expect(rows).toHaveCount(5);
     await expect(
-      rows.filter({ hasText: 'vite' }).getByText('Managed', { exact: true }),
+      rows.filter({ hasText: 'vite' }).getByText('Do portal quản lý', { exact: true }),
     ).toBeVisible();
     await expect(
-      rows.filter({ hasText: 'postgres' }).getByText('Unmanaged', { exact: true }),
+      rows.filter({ hasText: 'postgres' }).getByText('Ngoài portal', { exact: true }),
     ).toBeVisible();
     await expect(rows.filter({ hasText: '8080' }).getByText('Không rõ quyền')).toBeVisible();
     await expect(page.getByText('2 process không đọc được')).toBeVisible();
@@ -410,7 +410,7 @@ test.describe('ports screen (mocked API)', () => {
     const occupied = page.locator('.ant-alert', { hasText: 'Cổng 3000 đang được sử dụng' });
     await expect(occupied).toBeVisible();
     await expect(occupied).toContainText('pid 5200 · node server.js');
-    await expect(occupied).toContainText('Unmanaged');
+    await expect(occupied).toContainText('Ngoài portal');
     // 3001 is bound by another binding, so the nearest free suggestions start at 3002.
     await expect(page.getByRole('button', { name: 'Kiểm tra cổng gợi ý 3002' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Kiểm tra cổng gợi ý 3001' })).toHaveCount(0);
@@ -559,7 +559,7 @@ test.describe('port preflight (mocked API)', () => {
     // Action 1: Run.
     await page.getByRole('button', { name: 'Chạy Run', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Cổng 3000 đang được sử dụng' });
-    await expect(dialog).toContainText('Unmanaged');
+    await expect(dialog).toContainText('Ngoài portal');
     await expect(dialog).toContainText('pid 5200 · node server.js');
     await expect(dialog).toContainText('Portal không tự dừng chủ của cổng');
     expect(runCalls(api)).toHaveLength(0);
@@ -694,7 +694,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
         path: '/processes',
         ready: async () => {
           await page.getByText('Tất cả process', { exact: true }).click();
-          await expect(page.getByText('Unmanaged', { exact: true }).first()).toBeVisible();
+          await expect(page.getByText('Ngoài portal', { exact: true }).first()).toBeVisible();
           await expect(page.getByText('Được bảo vệ', { exact: true }).first()).toBeVisible();
         },
       },

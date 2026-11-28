@@ -5,22 +5,23 @@ import type {
   PortPreflightDto,
 } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
+import { labelTable } from '../../i18n';
 
 // Pure logic of the Ports screen and of the run preflight, kept apart for unit tests.
 
 export type OwnerKind = 'managed' | 'unmanaged' | 'unknown';
 
-export const ownerKindLabels: Record<OwnerKind, string> = {
-  managed: 'Managed',
-  unmanaged: 'Unmanaged',
-  unknown: 'Không rõ quyền',
-};
+export const ownerKindLabels: Record<OwnerKind, string> = labelTable({
+  managed: 'port.owner.managed',
+  unmanaged: 'port.owner.unmanaged',
+  unknown: 'port.owner.unknown',
+});
 
-export const ownerKindDescriptions: Record<OwnerKind, string> = {
-  managed: 'Do portal khởi chạy và đang quản lý.',
-  unmanaged: 'Không do portal quản lý.',
-  unknown: 'Backend không đủ quyền đọc chủ của cổng này.',
-};
+export const ownerKindDescriptions: Record<OwnerKind, string> = labelTable({
+  managed: 'port.owner.managed.description',
+  unmanaged: 'port.owner.unmanaged.description',
+  unknown: 'port.owner.unknown.description',
+});
 
 /** `managed` follows process identity (never the port), `unknown` when the owner is hidden. */
 export function ownerKind(owner: PortOwnerDto | null | undefined): OwnerKind {

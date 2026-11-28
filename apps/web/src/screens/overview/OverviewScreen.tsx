@@ -16,6 +16,8 @@ import { AppLink } from '../../shell/AppLink';
 import { formatTimestamp } from '../environments/env-model';
 import { formatDuration } from '../executions/execution-state';
 import { ExecutionStatus } from '../projects/ExecutionStatus';
+import { ownerKindLabels } from '../ports/port-model';
+import { processStatusLabels } from '../processes/process-model';
 import { SeverityTag } from '../notifications/SeverityTag';
 import { MetricCard } from './MetricCard';
 import {
@@ -361,9 +363,9 @@ export function OverviewScreen() {
           <dl className="dwp-ov-stats">
             {(
               [
-                ['Managed', data.processes.managed],
-                ['Orphan', data.processes.orphan],
-                ['Mất theo dõi', data.processes.lost],
+                [processStatusLabels.managed, data.processes.managed],
+                [processStatusLabels.orphan, data.processes.orphan],
+                [processStatusLabels.lost, data.processes.lost],
               ] as const
             ).map(([label, value]) => {
               const stat = sourceStat(
@@ -427,7 +429,7 @@ export function OverviewScreen() {
                     <strong>Cổng {conflict.port}</strong>
                     <span className="dwp-exec-row-meta">
                       {conflict.owner
-                        ? `${conflict.owner.managed ? 'Managed' : 'Ngoài portal'} · ${conflict.owner.command} (PID ${conflict.owner.pid})`
+                        ? `${conflict.owner.managed ? ownerKindLabels.managed : ownerKindLabels.unmanaged} · ${conflict.owner.command} (PID ${conflict.owner.pid})`
                         : 'Không xác định được process đang giữ cổng'}
                     </span>
                     <span className="dwp-exec-row-meta">

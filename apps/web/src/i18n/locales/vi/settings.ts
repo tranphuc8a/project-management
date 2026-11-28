@@ -1,5 +1,6 @@
 /** Settings screens (only the Appearance tab so far; the rest follows in LR-I1). */
 export const settings = {
+  'settings.profile.unset': 'Không đặt (giữ nguyên)',
   'settings.appearance.heading': 'Giao diện',
   'settings.appearance.theme': 'Chủ đề',
   'settings.appearance.theme.system': 'Theo hệ thống',

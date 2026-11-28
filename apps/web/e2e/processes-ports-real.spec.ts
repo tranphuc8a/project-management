@@ -174,8 +174,8 @@ test.describe('processes & ports (real server)', () => {
       .locator('.dwp-pp-table-wrap tbody tr.ant-table-row')
       .filter({ has: page.locator('.dwp-pp-pid', { hasText: new RegExp(`^pid ${pid}$`) }) });
     await expect(row).toHaveCount(1);
-    await expect(row.getByText('Managed', { exact: true })).toBeVisible();
-    await expect(row.getByText('Unmanaged', { exact: true })).toHaveCount(0);
+    await expect(row.getByText('Do portal quản lý', { exact: true })).toBeVisible();
+    await expect(row.getByText('Ngoài portal', { exact: true })).toHaveCount(0);
     await expect(
       row.getByRole('button', { name: `Mở execution của process ${pid}` }),
     ).toBeVisible();
@@ -192,7 +192,7 @@ test.describe('processes & ports (real server)', () => {
       .locator('tbody tr.ant-table-row')
       .filter({ has: page.locator('.dwp-pp-port-number', { hasText: new RegExp(`^${port}$`) }) });
     await expect(portRow).toHaveCount(1);
-    await expect(portRow.getByText('Managed', { exact: true })).toBeVisible();
+    await expect(portRow.getByText('Do portal quản lý', { exact: true })).toBeVisible();
     await expect(portRow).toContainText(`pid ${pid}`);
     await portRow
       .getByRole('button', { name: `Xem trong Processes (process ${pid}, cổng ${port})` })
@@ -234,7 +234,7 @@ test.describe('processes & ports (real server)', () => {
     // The warning names the owner (unmanaged, our pid) and the choices; nothing was started.
     const dialog = page.getByRole('dialog', { name: `Cổng ${occupied} đang được sử dụng` });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('Unmanaged', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Ngoài portal', { exact: true })).toBeVisible();
     await expect(dialog).toContainText(`pid ${foreign.pid}`);
     await expect(dialog).toContainText('Portal không tự dừng chủ của cổng');
     await expect(dialog.getByRole('button', { name: 'Chạy vẫn' })).toBeVisible();
@@ -301,7 +301,7 @@ test.describe('processes & ports (real server)', () => {
     await expect(row).toHaveCount(0);
     await page.getByText('Tất cả process', { exact: true }).click();
     await expect(row).toHaveCount(1);
-    await expect(row.getByText('Unmanaged', { exact: true })).toBeVisible();
+    await expect(row.getByText('Ngoài portal', { exact: true })).toBeVisible();
 
     await row.getByRole('button', { name: new RegExp(`^Dừng process ${pid} `) }).click();
     const dialog = page.getByRole('dialog', { name: `Dừng process ${pid}?` });

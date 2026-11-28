@@ -6,6 +6,7 @@ import type {
   StopProcessResultDto,
 } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
+import { formatBytes as formatBytesShared, labelTable } from '../../i18n';
 
 // Pure logic of the Processes screen (labels, grouping, stop decisions) so it can be unit-tested.
 
@@ -17,19 +18,19 @@ export const PROCESS_STATUSES: readonly ProcessStatusDto[] = [
 ];
 
 /** Status is always shown as text plus an icon, never as color alone (NFR-007). */
-export const processStatusLabels: Record<ProcessStatusDto, string> = {
-  managed: 'Managed',
-  orphan: 'Orphan',
-  lost: 'Lost',
-  unmanaged: 'Unmanaged',
-};
+export const processStatusLabels: Record<ProcessStatusDto, string> = labelTable({
+  managed: 'process.status.managed',
+  orphan: 'process.status.orphan',
+  lost: 'process.status.lost',
+  unmanaged: 'process.status.unmanaged',
+});
 
-export const processStatusDescriptions: Record<ProcessStatusDto, string> = {
-  managed: 'Do portal khởi chạy và đang được portal điều khiển.',
-  orphan: 'Do portal khởi chạy, còn sống nhưng không còn execution nào của portal điều khiển nó.',
-  lost: 'Portal từng ghi nhận process này đang chạy nhưng nó đã thoát hoặc pid đã bị tái sử dụng.',
-  unmanaged: 'Không do portal quản lý. Dừng nó có thể làm mất dữ liệu của chương trình khác.',
-};
+export const processStatusDescriptions: Record<ProcessStatusDto, string> = labelTable({
+  managed: 'process.status.managed.description',
+  orphan: 'process.status.orphan.description',
+  lost: 'process.status.lost.description',
+  unmanaged: 'process.status.unmanaged.description',
+});
 
 export function processStatusLabel(status: ProcessStatusDto): string {
   return processStatusLabels[status] ?? status;
@@ -164,18 +165,7 @@ export function scopeLabel(scope: ProcessScope): string {
   return scope === 'all' ? 'Tất cả process' : 'Của portal';
 }
 
-export function formatBytes(bytes: number | null | undefined): string {
-  if (bytes === null || bytes === undefined) return '—';
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
-}
+export const formatBytes = formatBytesShared;
 
 /** What the confirmation dialog tells the user about the consequence of stopping. */
 export function stopConsequence(process: Pick<ProcessDto, 'managed' | 'status'>): string {
