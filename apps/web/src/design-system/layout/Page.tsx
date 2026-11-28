@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { InfoCircleOutlined, ToolOutlined } from '@ant-design/icons';
 import { Button, Tooltip } from 'antd';
 import { useT } from '../../i18n';
@@ -21,7 +22,23 @@ import './layout.css';
 
 // --- Page kind override ----------------------------------------------------------------------
 
-type PageContextValue = { setKind: (kind: PageKind | null) => void };
+/** What a screen tells its Page about the Tray it puts into the PageBar's tools slot. */
+export type PageTrayInfo = {
+  /** Accessible name of the tools row. */
+  label?: string;
+  /** Applied filters/options, shown in the "Tools (n)" button. */
+  count?: number;
+  /** Remembers the open/closed state per screen (`dwp.layout.v1`). */
+  stateKey?: string;
+};
+
+type PageContextValue = {
+  setKind: (kind: PageKind | null) => void;
+  setTray: (info: PageTrayInfo | null) => void;
+  trayEl: HTMLElement | null;
+  actionsEl: HTMLElement | null;
+  summaryEl: HTMLElement | null;
+};
 const PageContext = createContext<PageContextValue | null>(null);
 
 /**
@@ -36,6 +53,39 @@ export function usePageKind(kind: PageKind): void {
     context.setKind(kind);
     return () => context.setKind(null);
   }, [context, kind]);
+}
+
+/**
+ * Screens do not render the Page (the shell does), so they hand content to it through slots:
+ * `PageTray` (the tools row), `PageActions` (right side of the bar) and `PageSummary` (muted line
+ * after the title). The children are portalled into the bar, so they keep the screen's React
+ * context and state while living in the Page's DOM.
+ */
+export function PageActions({ children }: { children: ReactNode }) {
+  const context = useContext(PageContext);
+  return context?.actionsEl ? createPortal(children, context.actionsEl) : null;
+}
+
+export function PageSummary({ children }: { children: ReactNode }) {
+  const context = useContext(PageContext);
+  return context?.summaryEl ? createPortal(children, context.summaryEl) : null;
+}
+
+export type PageTrayProps = PageTrayInfo & { children: ReactNode };
+
+export function PageTray({ label, count, stateKey, children }: PageTrayProps) {
+  const context = useContext(PageContext);
+  const setTray = context?.setTray;
+  useLayoutEffect(() => {
+    if (!setTray) return undefined;
+    setTray({
+      ...(label !== undefined ? { label } : {}),
+      ...(count !== undefined ? { count } : {}),
+      ...(stateKey !== undefined ? { stateKey } : {}),
+    });
+    return () => setTray(null);
+  }, [setTray, label, count, stateKey]);
+  return context?.trayEl ? createPortal(children, context.trayEl) : null;
 }
 
 // --- PageBar -----------------------------------------------------------------------------------
@@ -186,10 +236,18 @@ export function Page({
   const { t } = useT();
   const [override, setOverride] = useState<PageKind | null>(null);
   const effectiveKind = override ?? kind;
-  const context = useMemo<PageContextValue>(() => ({ setKind: setOverride }), []);
+  const [slotTray, setSlotTray] = useState<PageTrayInfo | null>(null);
+  const [trayEl, setTrayEl] = useState<HTMLElement | null>(null);
+  const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
+  const [summaryEl, setSummaryEl] = useState<HTMLElement | null>(null);
+  const context = useMemo<PageContextValue>(
+    () => ({ setKind: setOverride, setTray: setSlotTray, trayEl, actionsEl, summaryEl }),
+    [trayEl, actionsEl, summaryEl],
+  );
   const trayId = useId();
-  const [trayOpen, setTrayOpen] = useTrayState(trayKey);
-  const hasTray = tray !== undefined && tray !== null;
+  const [trayOpen, setTrayOpen] = useTrayState(slotTray?.stateKey ?? trayKey);
+  const hasTray = (tray !== undefined && tray !== null) || slotTray !== null;
+  const shownTrayCount = trayCount ?? slotTray?.count;
   const bodyRef = useRef<HTMLDivElement>(null);
   useScrollFocusable(bodyRef);
 
@@ -218,24 +276,34 @@ export function Page({
           <PageBar
             title={title}
             description={description}
-            summary={summary}
+            summary={summary ?? <span ref={setSummaryEl} className="dwp-slot" />}
             leading={leading}
-            actions={actions}
+            actions={
+              <>
+                {actions}
+                <span ref={setActionsEl} className="dwp-slot" />
+              </>
+            }
             {...(hasTray
               ? {
                   tools: {
                     open: trayOpen,
                     onToggle: toggleTray,
                     controls: trayId,
-                    ...(trayCount !== undefined ? { count: trayCount } : {}),
+                    ...(shownTrayCount !== undefined ? { count: shownTrayCount } : {}),
                   },
                 }
               : {})}
           />
         ) : null}
         {hasTray ? (
-          <Tray open={trayOpen} label={trayLabel ?? t('page.trayLabel')} id={trayId}>
+          <Tray
+            open={trayOpen}
+            label={trayLabel ?? slotTray?.label ?? t('page.trayLabel')}
+            id={trayId}
+          >
             {tray}
+            <span ref={setTrayEl} className="dwp-slot" />
           </Tray>
         ) : null}
         <div

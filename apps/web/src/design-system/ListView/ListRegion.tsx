@@ -1,0 +1,39 @@
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useContainerSize, type ContainerSize } from '../layout/useContainerSize';
+import './list-view.css';
+
+type RegionValue = { element: HTMLElement | null; size: ContainerSize };
+const RegionContext = createContext<RegionValue | null>(null);
+
+/** The scroll area a `ListView` lives in (or null in a plain page): its size drives virtualisation. */
+export function useListRegion(): RegionValue | null {
+  return useContext(RegionContext);
+}
+
+export type ListRegionProps = {
+  children: ReactNode;
+  /** Fixed strip under the list (pagination); it never scrolls away. */
+  footer?: ReactNode;
+  className?: string;
+};
+
+/**
+ * Fills the height of a `workbench` page: ONE scroll area for the list (the table header sticks
+ * to its top) and a footer that stays at the bottom of the region instead of the end of the page.
+ */
+export function ListRegion({ children, footer, className }: ListRegionProps) {
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const ref = useMemo(() => ({ current: element }), [element]);
+  const size = useContainerSize(ref);
+  const value = useMemo(() => ({ element, size }), [element, size]);
+  return (
+    <div className={['dwp-region', className].filter(Boolean).join(' ')}>
+      <RegionContext.Provider value={value}>
+        <div ref={setElement} className="dwp-region-scroll dwp-scroll">
+          {children}
+        </div>
+      </RegionContext.Provider>
+      {footer}
+    </div>
+  );
+}

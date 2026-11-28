@@ -1,11 +1,16 @@
 export {
   Page,
+  PageActions,
   PageBar,
+  PageSummary,
+  PageTray,
   Tray,
   usePageKind,
   type PageBarProps,
   type PageBarTools,
   type PageProps,
+  type PageTrayInfo,
+  type PageTrayProps,
   type TrayProps,
 } from './Page';
 export { Panel, type PanelProps } from './Panel';

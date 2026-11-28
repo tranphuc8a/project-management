@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Tag, Typography, type TableColumnsType } from 'antd';
+import { Button, Segmented, Tag, Typography, type TableColumnsType } from 'antd';
 import { PanelResizeHandle } from '../panels/PanelResizeHandle';
 import {
   clampPanelHeight,
@@ -7,7 +7,19 @@ import {
   PANEL_DEFAULT_RATIO,
   ratioToHeight,
 } from '../panels/panel-model';
-import { ListPagination, ListToolbar, ListView, useListView, usePagedItems } from './ListView';
+import {
+  ColumnManager,
+  ListPagination,
+  ListToolbar,
+  ListView,
+  LIST_SIZES,
+  listSizeLabels,
+  useListColumns,
+  useListView,
+  usePagedItems,
+  type ListField,
+  type ListSize,
+} from './ListView';
 
 type DemoItem = { id: number; name: string; kind: string; note: string };
 
@@ -78,6 +90,95 @@ export function ListViewDemo() {
         onPageChange={list.setPage}
         onPageSizeChange={list.setPageSize}
       />
+    </div>
+  );
+}
+
+const demoFields: ListField<DemoItem>[] = [
+  {
+    id: 'name',
+    label: 'Tên',
+    minTier: 1,
+    priority: 5,
+    required: true,
+    role: 'primary',
+    render: (item) => <strong>{item.name}</strong>,
+  },
+  {
+    id: 'kind',
+    label: 'Loại',
+    minTier: 2,
+    priority: 4,
+    role: 'meta',
+    width: 120,
+    render: (item) => <Tag>{item.kind}</Tag>,
+  },
+  {
+    id: 'note',
+    label: 'Ghi chú',
+    minTier: 3,
+    priority: 2,
+    role: 'block',
+    width: 280,
+    render: (item) => item.note,
+  },
+  {
+    id: 'id',
+    label: 'Mã',
+    minTier: 4,
+    priority: 1,
+    role: 'fact',
+    width: 80,
+    render: (item) => `#${item.id}`,
+  },
+  {
+    id: 'open',
+    label: 'Thao tác',
+    minTier: 1,
+    priority: 5,
+    required: true,
+    role: 'actions',
+    width: 110,
+    render: (item) => (
+      <Button size="small" aria-label={`Mở ${item.name}`}>
+        Mở
+      </Button>
+    ),
+  },
+];
+
+/** Gallery demo of the field registry: the size decides how many fields show; columns are managed. */
+export function ListFieldsDemo() {
+  const [size, setSize] = useState<ListSize>('normal');
+  const columns = useListColumns('gallery.fields', demoFields, size);
+  return (
+    <div className="dwp-gallery-example">
+      <Typography.Title level={3}>Registry trường · 4 tầng thông tin · chọn cột</Typography.Title>
+      <Typography.Text type="secondary">
+        Cỡ càng lớn càng hiện nhiều trường (tầng tích lũy); ở dạng bảng, hộp bên phải chọn cột, đổi
+        thứ tự bằng nút ↑/↓ và lưu bền.
+      </Typography.Text>
+      <Segmented<ListSize>
+        aria-label="Cỡ của ví dụ registry"
+        value={size}
+        options={LIST_SIZES.map((value) => ({ value, label: listSizeLabels[value] }))}
+        onChange={setSize}
+      />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--dwp-space-4)' }}>
+        <div style={{ flex: '1 1 360px', minWidth: 0 }}>
+          <ListView
+            items={items.slice(0, 4)}
+            getKey={(item) => item.id}
+            mode="detail"
+            size={size}
+            label="Bảng registry mẫu"
+            fields={columns}
+          />
+        </div>
+        <div style={{ flex: '0 1 320px' }}>
+          <ColumnManager columns={columns} />
+        </div>
+      </div>
     </div>
   );
 }

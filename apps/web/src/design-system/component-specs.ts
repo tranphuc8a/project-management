@@ -152,17 +152,17 @@ export const componentSpecs: ComponentSpec[] = [
     gallery: true,
   },
   {
-    name: 'ListView · ListToolbar · ListPagination',
+    name: 'ListView v2 · ListTools · ListRegion · ListPagination · ColumnManager',
     purpose:
-      'Khung danh sách dùng chung: tìm kiếm, bộ lọc, chế độ lưới/danh sách/chi tiết, 4 cỡ, phân trang; lưu lựa chọn theo màn và ghi vào URL.',
+      'Khung danh sách dùng chung (docs/design/10 §C): một hàng công cụ mỏng trong Tray (tìm, Bộ lọc, chế độ, Hiển thị), một vùng cuộn có header bảng sticky, phân trang cố định đáy vùng, bảng >60 dòng ảo hóa; một registry trường nuôi cả thẻ, hàng và cột bảng, cỡ nhỏ→rất lớn là 4 tầng thông tin tích lũy; chọn/ẩn/đổi thứ tự cột và lưu bền.',
     props:
-      'useListView(key, defaults, {url?}) → state/setters; ListToolbar: label, search?, filters?, onReset?, activeFilters?, actions?, mode, effectiveMode, onModeChange, size, onSizeChange; ListView: items, getKey, mode, size, label, renderRow, renderCard?, columns, rowClassName?, tableWrapClassName?, itemProps?; ListPagination: label, page, pageSize, onPageChange, onPageSizeChange, total? | hasMore?.',
+      'useListView(key, defaults, {url?}); useListColumns(key, fields, size) → {columns, tierFields, custom, setVisible, move, moveTo, reset}; ListField<T> {id, label, minTier 1-4, priority 1-5, width?, required?, sortKey?, role primary|meta|block|fact|actions, render(item, {tier,size,mode})}; ListView: items, getKey, mode, size, label, fields?, sort?, virtualize?, (cũ: renderRow, renderCard?, columns); ListTools (trong <PageTray>): label, search?, filters?, chips?, activeFilters?, filterCount?, onReset?, mode, effectiveMode, onModeChange, size, onSizeChange, columns?, onResetDisplay?; ListRegion: footer?; ListPagination: label, page, pageSize, onPageChange, onPageSizeChange, total? | hasMore?; PageTray/PageSummary/PageActions: màn đưa nội dung vào PageBar/Tray qua portal. ListToolbar cũ còn cho các màn chưa migrate (LR-4d).',
     states:
-      'loading/empty/error do StatePanel đảm nhiệm; grid/list/detail × nhỏ/vừa/lớn/rất lớn; trang 1..N; phân trang client (có tổng, nhảy trang) hoặc server (Trước/Sau); ≤768px chế độ Chi tiết đổi sang Danh sách và có chú thích; bộ lọc đang bật có nút "Bỏ lọc (N)".',
+      'loading/empty/error do StatePanel; grid/list/detail × 4 cỡ; Tray mở mặc định từ 1280px; chip bộ lọc (tối đa 3, +n) và "Bỏ lọc (n)"; trang 1..N (client có tổng, hoặc server Trước/Sau); bảng ≤60 dòng/trang: thường + header sticky, >60: antd `virtual` với scroll.y đo bằng ResizeObserver; bảng chưa tùy chỉnh tự ẩn cột theo priority khi hẹp (đã tùy chỉnh thì cuộn ngang); ≤768px Chi tiết đổi sang Danh sách và có chú thích.',
     variants:
-      'Cỡ chỉ đổi biến --dwp-lv-* dựng từ token --dwp-* (độ rộng thẻ, chiều cao hàng, icon, padding, gap, cỡ chữ). Kích thước trang 10/25/50/100. URL chỉ chứa giá trị khác mặc định (view, size, page, pageSize, search, f_*).',
+      'Cỡ đổi mật độ (biến --dwp-lv-*) VÀ lượng thông tin: tầng 1 (nhỏ) chỉ định danh + hành động chính dạng icon, tầng 2 thêm stack/tag/nút đánh dấu, tầng 3 thêm đường dẫn rút gọn/cổng/cập nhật tương đối/mô tả 1 dòng/số action, tầng 4 thêm đường dẫn đầy đủ/ngày tuyệt đối + ngày tạo/mô tả 3 dòng/tên action. Mỗi trường trong DOM có data-field. Cột lưu ở dwp.list.<key>.cols.v1 {order, hidden, custom}.',
     accessibility:
-      'Thanh công cụ role=toolbar có tên; nhóm "Chế độ xem" và "Cỡ hiển thị" là role=group với nút aria-pressed; chế độ bị ép ở màn hẹp được mô tả bằng aria-describedby; danh sách là ul/table có tên; phân trang là nav có tên; Back trả về trang trước.',
+      'Tray là role=toolbar có tên (đóng thì inert); Bộ lọc và Hiển thị mở hộp thoại role=dialog có tên: focus vào trong, Tab xoay vòng, Esc đóng và trả focus; nhóm "Chế độ xem"/"Cỡ hiển thị" là role=group với nút aria-pressed; ColumnManager: checkbox + nút ↑/↓ có tên "Chuyển cột X lên vị trí n" (aria-disabled ở hai đầu, giữ focus), Alt+↑/↓ trên dòng, vùng aria-live báo vị trí, kéo-thả chỉ là phụ; cột bắt buộc bị khóa; tiêu đề cột sắp xếp được bằng bàn phím; danh sách là ul/table có tên; phân trang là nav có tên.',
     gallery: true,
   },
   {

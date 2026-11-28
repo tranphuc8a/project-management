@@ -1,7 +1,39 @@
+export { ColumnManager } from './ColumnManager';
 export { ListPagination, type ListPaginationProps } from './ListPagination';
+export { ListRegion, useListRegion, type ListRegionProps } from './ListRegion';
 export { ListToolbar, type ListToolbarProps } from './ListToolbar';
-export { ListView, type ListItemContext, type ListViewProps } from './ListView';
+export { ListTools, type FilterChip, type ListToolsProps } from './ListTools';
+export {
+  ListView,
+  VIRTUAL_MIN_ROWS,
+  type ListItemContext,
+  type ListSort,
+  type ListViewProps,
+} from './ListView';
+export { ToolPopover, type ToolPopoverProps } from './ToolPopover';
+export { useListColumns, type ListColumns } from './useListColumns';
 export { useListView, usePagedItems, type ListViewController } from './useListView';
+export {
+  COLUMNS_STORAGE_SUFFIX,
+  TIERS,
+  columnsStorageKey,
+  fieldsForTier,
+  fitColumns,
+  moveColumn,
+  moveColumnTo,
+  parseColumnPrefs,
+  readColumnPrefs,
+  resolveColumns,
+  sizeTier,
+  toggleColumn,
+  writeColumnPrefs,
+  type ColumnPrefs,
+  type FieldContext,
+  type FieldRole,
+  type ListField,
+  type ResolvedColumn,
+  type Tier,
+} from './list-fields';
 export {
   isCompactSize,
   listSizeLabels,

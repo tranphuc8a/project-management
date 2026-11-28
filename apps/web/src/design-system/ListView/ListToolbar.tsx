@@ -103,7 +103,6 @@ export function ListToolbar({
             return (
               <Button
                 key={item}
-                size="small"
                 icon={modeIcons[item]}
                 aria-label={viewModeLabels[item]}
                 aria-pressed={shown === item}
@@ -129,7 +128,6 @@ export function ListToolbar({
           {LIST_SIZES.map((item) => (
             <Button
               key={item}
-              size="small"
               aria-pressed={size === item}
               type={size === item ? 'primary' : 'default'}
               onClick={() => onSizeChange(item)}

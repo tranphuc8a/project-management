@@ -100,6 +100,15 @@
   white-space: nowrap;
 }
 
+/* Slots a screen fills through PageSummary / PageActions / PageTray (portals). */
+.dwp-slot {
+  display: contents;
+}
+
+.dwp-page-summary:has(> .dwp-slot:empty) {
+  display: none;
+}
+
 .dwp-page-bar-actions {
   display: flex;
   flex: 0 0 auto;

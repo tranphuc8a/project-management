@@ -17,9 +17,9 @@
 }
 
 .dwp-lv-search {
-  flex: 1 1 240px;
-  max-width: 360px;
-  min-width: 160px;
+  flex: 1 1 200px;
+  max-width: 320px;
+  min-width: 140px;
 }
 
 .dwp-lv-actions,
@@ -106,6 +106,11 @@
   overflow-x: auto;
 }
 
+/* Inside a region the region scrolls (both ways), so the header can stick to its top edge. */
+.dwp-region .dwp-lv-table-wrap {
+  overflow: visible;
+}
+
 .dwp-lv .ant-table-wrapper .ant-table .ant-table-cell {
   padding-block: var(--dwp-lv-pad);
   font-size: var(--dwp-lv-font);
@@ -165,4 +170,349 @@
   flex: 1 1 100%;
   color: var(--dwp-text-secondary);
   font-size: var(--dwp-font-size-caption);
+}
+
+/* --- Tools row (Tray) ---------------------------------------------------------------------- */
+
+.dwp-lv-search input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
+
+.dwp-lv-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.dwp-tray-row .dwp-lv-group {
+  flex-wrap: nowrap;
+}
+
+.dwp-lv-caret {
+  margin-inline-start: var(--dwp-space-1);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-lv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-space-1);
+  height: var(--dwp-control-height-sm);
+  max-width: 220px;
+  padding-inline: var(--dwp-space-2);
+  border: var(--dwp-border-width) solid var(--dwp-control-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-hover);
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-meta);
+  white-space: nowrap;
+}
+
+.dwp-lv-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dwp-lv-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dwp-text-secondary);
+  cursor: pointer;
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-lv-chip-remove:hover {
+  color: var(--dwp-text);
+}
+
+.dwp-lv-chip-more {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-meta);
+}
+
+/* Dialogs opened by the tools row */
+.dwp-lv-pop-body {
+  max-width: calc(100vw - var(--dwp-space-6));
+  max-height: min(70dvh, 560px);
+  overflow: auto;
+  outline: none;
+}
+
+.dwp-lv-filter-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+}
+
+.dwp-lv-filter-form .ant-select,
+.dwp-lv-filter-form .ant-input {
+  width: 100%;
+}
+
+.dwp-lv-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-lv-filter-field > label,
+.dwp-lv-filter-field > .dwp-lv-filter-label {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-meta);
+}
+
+.dwp-lv-filter-row {
+  display: flex;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-lv-filter-row > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.dwp-lv-display {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+}
+
+.dwp-lv-display-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-lv-display-title {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-meta);
+  font-weight: 600;
+}
+
+.dwp-lv-display-hint {
+  color: var(--dwp-text-tertiary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-lv-size-group {
+  flex-wrap: nowrap;
+}
+
+/* --- Column manager ------------------------------------------------------------------------ */
+
+.dwp-cols {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-cols-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-cols-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+  min-height: var(--dwp-row-height);
+  padding-inline: var(--dwp-space-1);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-cols-row[data-over='true'] {
+  background: var(--dwp-primary-bg);
+  outline: var(--dwp-border-width) dashed var(--dwp-primary);
+}
+
+.dwp-cols-row[data-dragging='true'] {
+  opacity: 0.5;
+}
+
+.dwp-cols-required {
+  color: var(--dwp-text-tertiary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-cols-move {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-space-1);
+  flex: none;
+}
+
+.dwp-cols-move .ant-btn {
+  width: var(--dwp-control-height-sm);
+  height: var(--dwp-control-height-sm);
+  min-width: 0;
+  padding: 0;
+}
+
+.dwp-cols-move .ant-btn[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.dwp-cols-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--dwp-control-height-sm);
+  height: var(--dwp-control-height-sm);
+  color: var(--dwp-text-tertiary);
+  cursor: grab;
+}
+
+.dwp-cols-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-cols-hint {
+  color: var(--dwp-text-tertiary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+/* --- Region: one scroll area + a footer that stays at the bottom ---------------------------- */
+
+.dwp-region {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-region-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  padding-inline: var(--dwp-gutter);
+}
+
+/* A virtual table scrolls inside itself; the region must not add a second scrollbar. */
+.dwp-region-scroll:has(.dwp-lv[data-virtual='true']) {
+  overflow: hidden;
+}
+
+.dwp-region-pad {
+  padding-block: var(--dwp-gap-block);
+}
+
+.dwp-region > .dwp-lv-pager,
+.dwp-region-footer {
+  flex: 0 0 auto;
+  min-height: var(--dwp-menu-height);
+  padding: var(--dwp-gap-tight) var(--dwp-gutter);
+  border-top: var(--dwp-border-width) solid var(--dwp-border);
+  background: var(--dwp-surface);
+}
+
+@container dwp-page (max-width: 899px) {
+  .dwp-region-scroll,
+  .dwp-region > .dwp-lv-pager {
+    --dwp-gutter: var(--dwp-space-3);
+  }
+}
+
+@container dwp-page (max-width: 639px) {
+  .dwp-region-scroll,
+  .dwp-region > .dwp-lv-pager {
+    --dwp-gutter: var(--dwp-space-2);
+  }
+}
+
+/* Table header sticks to the top of the region; its own colour hides rows that pass under it. */
+.dwp-lv .ant-table-wrapper .ant-table .ant-table-thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--dwp-surface);
+}
+
+.dwp-lv[data-mode='detail'] .ant-table-wrapper table {
+  min-width: var(--dwp-lv-table-min, 0);
+}
+
+.dwp-lv[data-virtual='true'] .ant-table-wrapper table {
+  min-width: 0;
+}
+
+/* --- Fields: one registry drawn as card, row or column ------------------------------------- */
+
+.dwp-field {
+  min-width: 0;
+}
+
+.dwp-fl-primary,
+.dwp-fl-meta,
+.dwp-fl-facts,
+.dwp-fl-actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.dwp-fl-primary {
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-fl-primary > .dwp-field:first-child {
+  flex: 1 1 auto;
+}
+
+.dwp-fl-meta {
+  flex-wrap: wrap;
+  gap: var(--dwp-gap-tight) var(--dwp-gap-inline);
+}
+
+.dwp-fl-facts {
+  flex-wrap: wrap;
+  gap: var(--dwp-gap-tight) var(--dwp-space-3);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-meta);
+}
+
+.dwp-fl-actions {
+  flex: none;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-fl-block {
+  min-width: 0;
+}
+
+/* A card is a column: identity, details, then the actions at the bottom. */
+.dwp-lv .dwp-lv-card .dwp-fl-actions {
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+
+/* A row is one line (identity, short facts, actions) with long details underneath. */
+.dwp-lv .dwp-lv-row .dwp-fl-primary {
+  flex: 1 1 calc(var(--dwp-space-8) * 6);
+}
+
+.dwp-lv .dwp-lv-row .dwp-fl-meta {
+  order: 1;
+}
+
+.dwp-lv .dwp-lv-row .dwp-fl-actions {
+  order: 2;
+  margin-inline-start: auto;
+}
+
+.dwp-lv .dwp-lv-row .dwp-fl-block,
+.dwp-lv .dwp-lv-row .dwp-fl-facts {
+  order: 3;
+  flex: 1 1 100%;
 }

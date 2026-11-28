@@ -16,7 +16,7 @@ import { KeyHint } from './KeyHint';
 import { StatusTag } from './StatusTag';
 import { componentSpecs } from './component-specs';
 import { LayoutDemo } from './LayoutDemo';
-import { ListViewDemo, PanelResizeDemo } from './ListViewDemo';
+import { ListFieldsDemo, ListViewDemo, PanelResizeDemo } from './ListViewDemo';
 import '../panels/panels.css';
 import './ListView/list-view.css';
 
@@ -181,6 +181,7 @@ export function DesignSystemGallery() {
           Danh sách và bảng công cụ
         </Typography.Title>
         <ListViewDemo />
+        <ListFieldsDemo />
         <PanelResizeDemo />
       </section>
 
