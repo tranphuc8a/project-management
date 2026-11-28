@@ -19,6 +19,7 @@ import {
   type PageKind,
   type PaletteCommand,
 } from '../design-system';
+import { LANGUAGE_NATIVE_NAMES, LANGUAGE_PREFERENCES, useLanguage, useT } from '../i18n';
 import { useBackendIndicatorState, useRealtimeIndicatorState } from '../api/useBackendStatus';
 import { BottomPanel, PANEL_ID } from '../panels/BottomPanel';
 import { DEFAULT_PANEL_PREFS } from '../panels/panel-model';
@@ -45,6 +46,10 @@ type AppShellProps = {
    */
   bottomPanelHidden?: boolean;
 };
+
+function checked(text: string, selected: boolean): string {
+  return selected ? `${text} ✓` : text;
+}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -97,6 +102,8 @@ export function AppShell({
 }: AppShellProps) {
   const { mobile, narrow, viewportHeight } = useResponsiveShell();
   const { preference, setPreference, density, setDensity } = useDwpTheme();
+  const { t, locale } = useT();
+  const language = useLanguage();
   const [collapsed, setCollapsed] = useState(narrow);
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -182,37 +189,37 @@ export function AppShell({
     () => [
       ...navigationRoutes.map((route) => ({
         id: `go-${route.key}`,
-        title: `Mở ${route.label}`,
+        title: t('palette.go', { name: route.label }),
         description: route.path,
-        keywords: [route.key, route.path, 'điều hướng'],
+        keywords: [route.key, route.path, t('palette.keyword.navigate')],
         ...(route.shortcut ? { shortcut: ['G', route.shortcut.toUpperCase()] } : {}),
         run: () => navigateTo(route.path),
       })),
       {
         id: 'repository-add',
-        title: 'Thêm repository',
-        description: 'Đăng ký thư mục có sẵn (kể cả chưa phải git)',
-        keywords: ['repo', 'repository', 'git', 'thêm', 'đăng ký', 'init'],
+        title: t('palette.repoAdd.title'),
+        description: t('palette.repoAdd.description'),
+        keywords: [t('palette.repoAdd.keywords')],
         run: () => navigateTo('/repositories?add=1'),
       },
       {
         id: 'repository-clone',
-        title: 'Clone repository từ remote',
-        description: 'Clone URL vào một thư mục và đăng ký vào danh sách',
-        keywords: ['repo', 'repository', 'git', 'clone', 'remote'],
+        title: t('palette.repoClone.title'),
+        description: t('palette.repoClone.description'),
+        keywords: [t('palette.repoClone.keywords')],
         run: () => navigateTo('/repositories?clone=1'),
       },
       {
         id: 'toggle-sidebar',
-        title: collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng',
-        keywords: ['sidebar', 'menu'],
+        title: collapsed ? t('palette.sidebar.expand') : t('palette.sidebar.collapse'),
+        keywords: [t('palette.sidebar.keywords')],
         shortcut: ['Ctrl', 'B'],
         run: () => setCollapsed((value) => !value),
       },
       {
         id: 'toggle-bottom-panel',
-        title: bottomPanelOpen ? 'Ẩn bảng dưới' : 'Hiện bảng dưới',
-        keywords: ['terminal', 'output', 'panel'],
+        title: bottomPanelOpen ? t('palette.panel.hide') : t('palette.panel.show'),
+        keywords: [t('palette.panel.keywords')],
         shortcut: ['Ctrl', '`'],
         run: () => togglePanelRef.current(true),
       },
@@ -224,7 +231,7 @@ export function AppShell({
         run: () => togglePanelMaximizedRef.current(),
       },
     ],
-    [bottomPanelOpen, collapsed, panelMaximized],
+    [bottomPanelOpen, collapsed, panelMaximized, t],
   );
 
   useEffect(() => {
@@ -277,27 +284,46 @@ export function AppShell({
   }, [mobile, mobileNavigationOpen, paletteOpen, selectRoute]);
 
   const primaryRoutes = navigationRoutes.filter((route) => route.key !== 'settings');
-  const menuItems = useMemo(() => buildMenuItems(primaryRoutes), []);
+  // `locale` is the dependency: route labels are read through translated getters.
+  const menuItems = useMemo(() => buildMenuItems(primaryRoutes), [locale]);
   const settingsMenuItems: NonNullable<MenuProps['items']> = [
     {
       key: 'settings',
       icon: navigationRoutes.find((route) => route.key === 'settings')?.icon,
-      label: 'Settings',
-      title: 'Settings',
+      label: t('nav.settings'),
+      title: t('nav.settings'),
     },
   ];
   const themeMenuItems = [
-    { key: 'theme:system', label: `Theo hệ thống${preference === 'system' ? ' ✓' : ''}` },
-    { key: 'theme:dark', label: `Giao diện tối${preference === 'dark' ? ' ✓' : ''}` },
-    { key: 'theme:light', label: `Giao diện sáng${preference === 'light' ? ' ✓' : ''}` },
+    { key: 'theme:system', label: checked(t('shell.theme.system'), preference === 'system') },
+    { key: 'theme:dark', label: checked(t('shell.theme.dark'), preference === 'dark') },
+    { key: 'theme:light', label: checked(t('shell.theme.light'), preference === 'light') },
     { type: 'divider' as const },
-    { key: 'density:compact', label: `Mật độ gọn${density === 'compact' ? ' ✓' : ''}` },
-    { key: 'density:comfortable', label: `Mật độ thoáng${density === 'comfortable' ? ' ✓' : ''}` },
+    { key: 'density:compact', label: checked(t('shell.density.compact'), density === 'compact') },
+    {
+      key: 'density:comfortable',
+      label: checked(t('shell.density.comfortable'), density === 'comfortable'),
+    },
+    { type: 'divider' as const },
+    {
+      type: 'group' as const,
+      label: t('language.label'),
+      children: LANGUAGE_PREFERENCES.map((option) => ({
+        key: `language:${option}`,
+        label: checked(
+          option === 'system' ? t('language.system') : LANGUAGE_NATIVE_NAMES[option],
+          language.preference === option,
+        ),
+      })),
+    },
   ];
 
   const onThemeMenuClick: MenuProps['onClick'] = ({ key }) => {
     if (key.startsWith('theme:')) setPreference(key.slice('theme:'.length) as typeof preference);
     if (key.startsWith('density:')) setDensity(key.slice('density:'.length) as typeof density);
+    if (key.startsWith('language:')) {
+      language.setPreference(key.slice('language:'.length) as typeof language.preference);
+    }
   };
 
   const navigationMenu = (inlineCollapsed: boolean) => (
@@ -308,7 +334,7 @@ export function AppShell({
       selectedKeys={[selectedKey]}
       items={menuItems}
       onClick={({ key }) => selectRoute(key)}
-      aria-label="Điều hướng chính"
+      aria-label={t('shell.nav.aria')}
     />
   );
 
@@ -318,17 +344,17 @@ export function AppShell({
   return (
     <Layout className="dwp-app-layout">
       <a className="dwp-skip-link" href="#main-content">
-        Bỏ qua tới nội dung
+        {t('shell.skipLink')}
       </a>
       <Header className="dwp-topbar">
         <div className="dwp-topbar-leading">
           <Tooltip
             title={
               mobile
-                ? 'Mở điều hướng'
+                ? t('shell.nav.open')
                 : collapsed
-                  ? 'Mở rộng thanh điều hướng'
-                  : 'Thu gọn thanh điều hướng'
+                  ? t('shell.nav.expand')
+                  : t('shell.nav.collapse')
             }
           >
             <Button
@@ -336,10 +362,10 @@ export function AppShell({
               className="dwp-icon-button"
               aria-label={
                 mobile
-                  ? 'Mở điều hướng'
+                  ? t('shell.nav.open')
                   : collapsed
-                    ? 'Mở rộng thanh điều hướng'
-                    : 'Thu gọn thanh điều hướng'
+                    ? t('shell.nav.expand')
+                    : t('shell.nav.collapse')
               }
               onClick={() =>
                 mobile ? setMobileNavigationOpen(true) : setCollapsed((value) => !value)
@@ -359,13 +385,13 @@ export function AppShell({
         </div>
 
         <div className="dwp-topbar-actions">
-          <Tooltip title="Tìm màn hình hoặc lệnh">
+          <Tooltip title={t('shell.search.tooltip')}>
             <Button
               className="dwp-search-trigger"
               onClick={() => setPaletteOpen(true)}
               icon={<SearchOutlined aria-hidden="true" />}
             >
-              <span className="dwp-search-label">Tìm / lệnh</span>
+              <span className="dwp-search-label">{t('shell.search.label')}</span>
               <KeyHint keys="mod+k" />
             </Button>
           </Tooltip>
@@ -375,21 +401,21 @@ export function AppShell({
               type="text"
               className="dwp-icon-button"
               icon={<ThemeIcon />}
-              aria-label="Tùy chọn giao diện và mật độ"
-              title="Tùy chọn giao diện và mật độ"
+              aria-label={t('shell.options.label')}
+              title={t('shell.options.label')}
             />
           </Dropdown>
-          <Tooltip title={bottomPanelOpen ? 'Ẩn bảng dưới' : 'Hiện bảng dưới'}>
+          <Tooltip title={bottomPanelOpen ? t('shell.panel.hide') : t('shell.panel.show')}>
             <Button
               type="text"
               className="dwp-panel-toggle"
               ref={panelToggleRef}
               aria-pressed={bottomPanelOpen}
-              {...(mobile ? { 'aria-label': 'Bảng công cụ' } : {})}
+              {...(mobile ? { 'aria-label': t('shell.panel.mobileLabel') } : {})}
               icon={<BorderBottomOutlined aria-hidden="true" />}
               onClick={() => togglePanel(false)}
             >
-              <span className="dwp-panel-toggle-text">Bảng dưới</span>{' '}
+              <span className="dwp-panel-toggle-text">{t('shell.panel.toggleText')}</span>{' '}
               <KeyHint keys={['Ctrl', '`']} />
             </Button>
           </Tooltip>
@@ -405,7 +431,7 @@ export function AppShell({
             collapsed={collapsed}
             trigger={null}
             role="navigation"
-            aria-label="Điều hướng chính"
+            aria-label={t('shell.nav.aria')}
           >
             <div className="dwp-sider-main">{navigationMenu(collapsed)}</div>
             <div className="dwp-sider-footer">
@@ -415,7 +441,7 @@ export function AppShell({
                 inlineCollapsed={collapsed}
                 selectedKeys={[selectedKey]}
                 items={settingsMenuItems}
-                aria-label="Cài đặt"
+                aria-label={t('nav.settings')}
                 onClick={({ key }) => selectRoute(key)}
               />
             </div>
@@ -430,7 +456,7 @@ export function AppShell({
           {mobile ? (
             <Drawer
               className="dwp-mobile-navigation"
-              title="Điều hướng"
+              title={t('shell.nav.drawerTitle')}
               placement="left"
               open={mobileNavigationOpen}
               onClose={() => setMobileNavigationOpen(false)}
@@ -438,7 +464,7 @@ export function AppShell({
               mask={{ closable: true }}
               styles={{ body: { padding: 0 } }}
             >
-              <nav aria-label="Điều hướng chính">{navigationMenu(false)}</nav>
+              <nav aria-label={t('shell.nav.aria')}>{navigationMenu(false)}</nav>
             </Drawer>
           ) : null}
           <Page
@@ -471,17 +497,17 @@ export function AppShell({
         </Content>
       </Layout>
 
-      <Footer className="dwp-statusbar" role="status" aria-label="Trạng thái hệ thống">
+      <Footer className="dwp-statusbar" role="status" aria-label={t('shell.statusbar.aria')}>
         <div className="dwp-statusbar-connections">
-          <ConnectionIndicator state={backendState} label="Backend" />
-          <ConnectionIndicator state={realtimeState} label="Realtime" />
+          <ConnectionIndicator state={backendState} label={t('shell.statusbar.backend')} />
+          <ConnectionIndicator state={realtimeState} label={t('shell.statusbar.realtime')} />
         </div>
       </Footer>
 
       {mobile ? (
         <Drawer
           className="dwp-mobile-bottom-panel"
-          title="Bảng công cụ"
+          title={t('shell.panel.mobileLabel')}
           placement="bottom"
           open={bottomPanelOpen}
           onClose={() => setMobilePanelOpen(false)}
