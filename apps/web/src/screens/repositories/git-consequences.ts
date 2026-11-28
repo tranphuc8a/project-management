@@ -537,3 +537,19 @@ export function translateDescription(
     consequences: description.consequences.map(translateGitText),
   };
 }
+
+const SIDE_LABELS: Record<string, string> = {
+  'Current version': 'phiên bản hiện tại',
+  'Incoming version': 'phiên bản đến',
+  'Current branch': 'nhánh hiện tại',
+  'Branch being merged': 'nhánh đang được merge',
+  'Branch being rebased onto': 'nhánh đang rebase lên',
+  'Commit being replayed': 'commit đang được áp lại',
+  'Cherry-picked commit': 'commit được cherry-pick',
+  'Reverted change': 'thay đổi được revert',
+};
+
+/** Vietnamese name of a conflict side ("ours"/"theirs") as labelled by the server. */
+export function translateSideLabel(label: string): string {
+  return SIDE_LABELS[label] ?? label;
+}

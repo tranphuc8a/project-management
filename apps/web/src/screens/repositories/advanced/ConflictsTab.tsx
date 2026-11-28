@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
+import { translateSideLabel } from '../git-consequences';
 import { App as AntdApp, Alert, Button, Input, Modal, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import type { GitConflictFile, GitConflicts } from '@dwp/contracts';
@@ -216,7 +217,8 @@ function ProgressLine({ data, unresolved }: { data: GitConflicts; unresolved: nu
       Còn {data.count} file xung đột
       {unresolved !== data.count ? ` (hiển thị ${unresolved})` : ''}
       {step ? ` · ${data.repoState.state === 'rebasing' ? 'rebase' : 'thao tác'} ${step}` : ''}.
-      “ours” = {data.repoState.oursLabel}; “theirs” = {data.repoState.theirsLabel}.
+      “ours” = {translateSideLabel(data.repoState.oursLabel)}; “theirs” ={' '}
+      {translateSideLabel(data.repoState.theirsLabel)}.
     </Typography.Text>
   );
 }
@@ -299,8 +301,9 @@ function ConflictResolver({
         {file.path}
       </Typography.Title>
       <Typography.Text type="secondary">
-        {conflictKindText[file.kind]} ({file.code}). “ours” = {data.repoState.oursLabel}; “theirs” ={' '}
-        {data.repoState.theirsLabel}.
+        {conflictKindText[file.kind]} ({file.code}). “ours” ={' '}
+        {translateSideLabel(data.repoState.oursLabel)}; “theirs” ={' '}
+        {translateSideLabel(data.repoState.theirsLabel)}.
       </Typography.Text>
       <div className="dwp-adv-sides">
         <SidePane file={file} sideKey="base" />

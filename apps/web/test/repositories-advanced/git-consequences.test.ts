@@ -4,6 +4,7 @@ import {
   translateDescription,
   translateGitText,
   translateQuantity,
+  translateSideLabel,
 } from '../../src/screens/repositories/git-consequences';
 
 // Every row is a sentence the server really emits (packages/modules/src/git/*), with the Vietnamese
@@ -496,5 +497,14 @@ describe('translateDescription', () => {
     ]);
     expect(translated.affectedFiles).toEqual(description.affectedFiles);
     expect(translated.confirmationToken).toBe('tok-1');
+  });
+});
+
+describe('translateSideLabel', () => {
+  it('translates the labels the server gives to the sides of a conflict', () => {
+    expect(translateSideLabel('Current branch')).toBe('nhánh hiện tại');
+    expect(translateSideLabel('Branch being merged')).toBe('nhánh đang được merge');
+    expect(translateSideLabel('Commit being replayed')).toBe('commit đang được áp lại');
+    expect(translateSideLabel('Something else')).toBe('Something else');
   });
 });

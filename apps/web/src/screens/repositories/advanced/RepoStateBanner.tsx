@@ -16,7 +16,7 @@ import {
 } from './advanced-model';
 import { ConsequenceDialog, useRepoState } from './AdvancedShared';
 import { useAdvancedAction } from './useAdvancedAction';
-import { translateGitText } from '../git-consequences';
+import { translateGitText, translateSideLabel } from '../git-consequences';
 import './advanced.css';
 
 type Pending = 'skip' | 'abort' | null;
@@ -160,7 +160,8 @@ function BannerBody({ state }: { state: GitRepoState }) {
         ) : null}
         {state.conflicted ? <li>Còn xung đột chưa giải quyết.</li> : null}
         <li>
-          “ours” = {state.oursLabel}; “theirs” = {state.theirsLabel}
+          “ours” = {translateSideLabel(state.oursLabel)}; “theirs” ={' '}
+          {translateSideLabel(state.theirsLabel)}
         </li>
       </ul>
     </div>
