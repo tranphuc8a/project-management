@@ -91,6 +91,8 @@ export interface ProjectActionSummaryDto {
   id: string;
   category: ProjectActionCategory;
   name: string;
+  /** Declared port, so the listing can run a port preflight before starting. */
+  port: number | null;
 }
 
 export interface ProjectListItemDto extends ProjectDto {
@@ -123,6 +125,8 @@ export interface ProjectActionDto {
   timeoutMs: number | null;
   /** Total attempts per execution (1 = no retry). */
   maxAttempts: number;
+  /** TCP port the action is expected to listen on; null = none. */
+  port: number | null;
   createdAt: number;
   updatedAt: number;
 }

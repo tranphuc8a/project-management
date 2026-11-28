@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EnvKeySchema, EnvValueSchema } from './environments';
 
 export const ExecutionStateSchema = z.enum([
   'pending',
@@ -16,6 +17,8 @@ export const OutputStreamSchema = z.enum(['stdout', 'stderr']);
 const ActionNumbers = {
   timeoutMs: z.number().int().min(1).max(86_400_000).nullable().optional(),
   maxAttempts: z.number().int().min(1).max(10).optional(),
+  /** TCP port the action listens on; checked by `POST /ports/preflight` before it runs. */
+  port: z.number().int().min(1).max(65_535).nullable().optional(),
 };
 
 export const CreateActionSchema = z.object({
@@ -41,6 +44,8 @@ export const RunActionRequestSchema = z.object({
   mode: z.enum(['concurrent', 'sequential']).optional(),
   /** Sequential jobs sharing a group key run one at a time, in enqueue order. */
   groupKey: z.string().trim().min(1).max(200).optional(),
+  /** One-off environment values for this run (highest precedence). Never echoed back. */
+  envOverrides: z.record(EnvKeySchema, EnvValueSchema).optional(),
 });
 
 export const ExecutionListQuerySchema = z.object({
