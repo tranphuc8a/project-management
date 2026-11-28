@@ -114,12 +114,14 @@ for (const panel of ['closed', 'open'] as const) {
           }
 
           // AC-2 (LR-2): at 1280x720 the default panel (30% of the column) leaves the page body
-          // at least 400px, and 1280x720 is where the old fixed 280px left only 340.
+          // at least 400px, and 1280x720 is where the old fixed 280px left only 340. A page whose
+          // tools row (Tray, 37px) is open by default is measured against 360px (docs/10 AC-2).
           if (panel === 'open' && viewport.name === '1280') {
+            const trayOpen = (await page.locator('.dwp-tray[data-open="true"]').count()) > 0;
             expect(
               metrics.content?.height ?? 0,
-              `page body too short: ${label}`,
-            ).toBeGreaterThanOrEqual(400);
+              `page body too short: ${label}${trayOpen ? ' (tools row open)' : ''}`,
+            ).toBeGreaterThanOrEqual(trayOpen ? 360 : 400);
             expect(metrics.panel?.bottom ?? Infinity, label).toBeLessThanOrEqual(696 + 1);
           }
         }
@@ -148,6 +150,12 @@ test.describe('bottom panel v2 (AC-2): body height budget', () => {
       await page.setViewportSize(size);
       await page.goto('/projects');
       await settle(page);
+      // A tools row that is open by default (Projects) takes 37px of the body: the budget of 320px
+      // is for the page without it, so close it first (Ctrl+Shift+L, as a user would).
+      if ((await page.locator('.dwp-tray[data-open="true"]').count()) > 0) {
+        await page.keyboard.press('Control+Shift+L');
+        await expect(page.locator('.dwp-tray')).toHaveAttribute('data-open', 'false');
+      }
       const handle = page.getByRole('separator', { name: /chiều cao/ });
       await handle.focus();
       await page.keyboard.press('End');
@@ -183,7 +191,7 @@ test.describe('bottom panel v2 (AC-2): body height budget', () => {
 });
 
 test.describe('page body is the scroll area', () => {
-  test('a long list scrolls inside the body while the bars and bottom panel stay put', async ({
+  test('a long list scrolls inside its own region while the bars, the pager and the bottom panel stay put', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -192,28 +200,44 @@ test.describe('page body is the scroll area', () => {
     await page.goto('/projects');
     await settle(page);
 
+    // Projects is a workbench page (LR-4): the body does not scroll, the list region does.
+    const region = page.locator('.dwp-region-scroll');
+    const scrolls = () =>
+      page.evaluate(() => {
+        const node =
+          document.querySelector('.dwp-lv .ant-table-tbody-virtual-holder') ??
+          document.querySelector('.dwp-region-scroll');
+        return node
+          ? { top: node.scrollTop, height: node.scrollHeight, client: node.clientHeight }
+          : null;
+      });
+    await expect(region).toBeVisible();
     const before = await measureLayout(page);
-    expect(before.content?.scrollHeight ?? 0).toBeGreaterThan(
-      (before.content?.clientHeight ?? 0) + 200,
-    );
+    const start = await scrolls();
+    expect(start!.height).toBeGreaterThan(start!.client + 200);
     const topbarBefore = await page.locator('.dwp-topbar').boundingBox();
     const panelBefore = before.panel;
+    const pagerBefore = await page.locator('.dwp-region > .dwp-lv-pager').boundingBox();
 
     await page.evaluate(() => {
-      const body = document.getElementById('main-content');
-      if (body) body.scrollTop = body.scrollHeight;
+      const node =
+        document.querySelector('.dwp-lv .ant-table-tbody-virtual-holder') ??
+        document.querySelector('.dwp-region-scroll');
+      if (node) node.scrollTop = node.scrollHeight;
     });
     await page.waitForTimeout(200);
 
     const after = await measureLayout(page);
     expect(after.scrollHeight).toBeLessThanOrEqual(after.innerHeight);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect((await scrolls())!.top).toBeGreaterThan(0);
+    // The page body itself does not scroll.
     expect(
-      await page.evaluate(() => document.getElementById('main-content')?.scrollTop ?? 0),
-    ).toBeGreaterThan(0);
+      await page.evaluate(() => document.getElementById('main-content')?.scrollTop ?? -1),
+    ).toBe(0);
     expect(await page.locator('.dwp-topbar').boundingBox()).toEqual(topbarBefore);
+    expect(await page.locator('.dwp-region > .dwp-lv-pager').boundingBox()).toEqual(pagerBefore);
     expect(after.panel).toEqual(panelBefore);
-    // The page bar with the title stays at the top of the page while the body scrolls.
     await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeInViewport();
   });
 

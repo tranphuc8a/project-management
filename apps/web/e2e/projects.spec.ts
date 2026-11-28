@@ -73,15 +73,12 @@ test.describe('projects screens (mocked API)', () => {
     await filters.getByLabel('Lọc theo ngôn ngữ').click();
     await page.getByTitle('Python').click();
     await expect(rows).toHaveCount(1);
-    await filters
-      .getByLabel('Lọc theo ngôn ngữ')
-      .locator('xpath=ancestor::div[contains(@class,"ant-select")]')
-      .hover();
-    await filters
-      .getByLabel('Lọc theo ngôn ngữ')
-      .locator('xpath=ancestor::div[contains(@class,"ant-select")]')
-      .locator('.ant-select-clear')
-      .click();
+    // The clear icon of the language select shows on hover.
+    const language = filters
+      .locator('.ant-select')
+      .filter({ has: page.getByLabel('Lọc theo ngôn ngữ') });
+    await language.hover();
+    await language.locator('.ant-select-clear').click();
     await expect(rows).toHaveCount(3);
 
     await filters.getByLabel('Nhóm theo').click();

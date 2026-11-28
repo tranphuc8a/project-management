@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { BranchesOutlined, InfoCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { App as AntdApp, Button, Checkbox, Select, Tooltip, Typography } from 'antd';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProjectListItemDto } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
 import { listProjects, projectKeys, setProjectFlag, type ProjectFlag } from '../../api/projects';
@@ -101,6 +101,9 @@ export function ProjectsScreen() {
   const query = useQuery({
     queryKey: projectKeys.list({ includeArchived, limit: LIST_LIMIT }),
     queryFn: () => listProjects({ includeArchived, limit: LIST_LIMIT }),
+    // Toggling "show archived" changes the query key: keep the list (and the tools row with its
+    // open dialog) on screen while the new one loads instead of flashing the loading state.
+    placeholderData: keepPreviousData,
   });
 
   const projects = useMemo(() => query.data?.data ?? [], [query.data]);
@@ -263,10 +266,13 @@ export function ProjectsScreen() {
 
   return (
     <>
-      <PageActions>
-        {cloneButton}
-        {importButton}
-      </PageActions>
+      {/* The empty state offers the same two buttons itself. */}
+      {projects.length > 0 || query.isPending || query.isError ? (
+        <PageActions>
+          {cloneButton}
+          {importButton}
+        </PageActions>
+      ) : null}
       {showTools ? (
         <PageSummary>
           <span role="status">
