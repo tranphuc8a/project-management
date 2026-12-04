@@ -3,7 +3,7 @@ import { Alert, AutoComplete, Button, Form, Input, Modal, Select, Typography } f
 import { useQuery } from '@tanstack/react-query';
 import type { ProjectListItemDto, TerminalProfileDto } from '@dwp/contracts';
 import { fileKeys, listDirectory } from '../../api/files';
-import { errorText, useT } from '../../i18n';
+import { useT } from '../../i18n';
 import { AppLink } from '../../shell/AppLink';
 import { shellReasonText, splitDirectoryInput, type TerminalErrorInfo } from './terminal-model';
 
@@ -234,7 +234,7 @@ export function NewTerminalModal({
           showIcon
           role="alert"
           title={t('terminals.new.failed')}
-          description={<Typography.Text>{errorText(error)}</Typography.Text>}
+          description={<Typography.Text>{error.message}</Typography.Text>}
         />
       ) : null}
     </Modal>

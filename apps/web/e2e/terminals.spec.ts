@@ -826,7 +826,7 @@ test.describe('Terminals (mocked backend)', () => {
     const api = oneSession();
     await boot(page, api);
     await ready(page);
-    await page.getByRole('button', { name: 'Hiển thị' }).click();
+    await page.getByRole('button', { name: 'Hiển thị', exact: true }).click();
     const popover = page.getByRole('tooltip').filter({ hasText: 'Hiển thị terminal' });
     await expect(popover).toContainText('không được đọc to');
     await popover.getByRole('spinbutton', { name: 'Cỡ chữ terminal' }).fill('18');

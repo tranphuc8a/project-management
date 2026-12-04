@@ -25,7 +25,7 @@ import {
   updateTerminalProfile,
 } from '../../api/terminals';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
-import { errorText, useT } from '../../i18n';
+import { useT } from '../../i18n';
 import {
   argsFromText,
   argsToText,
@@ -147,7 +147,7 @@ function ProfileForm({
           showIcon
           role="alert"
           title={t('terminals.form.saveFailed')}
-          description={errorText(error)}
+          description={error.message}
           style={{ marginBottom: 'var(--dwp-space-3)' }}
         />
       ) : null}
@@ -192,7 +192,7 @@ function ProfileForm({
             showIcon
             role="alert"
             title={t('terminals.form.envSecretTitle')}
-            description={errorText(error)}
+            description={error.message}
             style={{ marginBottom: 'var(--dwp-space-2)' }}
           />
         ) : null}
