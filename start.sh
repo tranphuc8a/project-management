@@ -13,4 +13,5 @@ if [ ! -d node_modules ]; then
   npm install || { echo "[lỗi] npm install thất bại." >&2; exit 1; }
 fi
 
-exec node scripts/dev.mjs "$@"
+# Qua `npm run dev` để npm đặt biến npm_execpath mà scripts/dev.mjs cần.
+exec npm run dev -- "$@"
