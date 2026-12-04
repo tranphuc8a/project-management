@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceMemberDto } from '@dwp/contracts';
 import { listActions, listProjects, projectKeys } from '../../api/projects';
 import { addWorkspaceMember, updateWorkspaceMember, workspaceKeys } from '../../api/workspaces';
+import { useT } from '../../i18n';
 import {
   describeWorkspaceError,
   emptyMemberForm,
@@ -11,7 +12,7 @@ import {
   memberCreateRequest,
   memberUpdateRequest,
   overrideKeysText,
-  READINESS_OPTIONS,
+  readinessOptions,
   validateMemberForm,
   type MemberFormValues,
   type WorkspaceFailure,
@@ -26,6 +27,7 @@ type Props = {
 
 /** Add a member (project + action) or edit one: action, role, readiness and env overrides. */
 export function MemberFormModal({ workspaceId, member, onClose }: Props) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [form] = Form.useForm<MemberFormValues>();
@@ -52,7 +54,7 @@ export function MemberFormModal({ workspaceId, member, onClose }: Props) {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: workspaceKeys.all });
-      void message.success(editing ? 'Đã lưu member.' : 'Đã thêm member.');
+      void message.success(editing ? t('ws.memberForm.saved') : t('ws.memberForm.added'));
       onClose();
     },
     onError: (error) => setFailure(describeWorkspaceError(error)),
@@ -77,9 +79,9 @@ export function MemberFormModal({ workspaceId, member, onClose }: Props) {
   return (
     <Modal
       open
-      title={editing ? 'Sửa member' : 'Thêm member'}
-      okText={editing ? 'Lưu member' : 'Thêm member'}
-      cancelText="Hủy"
+      title={editing ? t('ws.memberForm.titleEdit') : t('ws.memberForm.titleAdd')}
+      okText={editing ? t('ws.memberForm.okEdit') : t('ws.memberForm.okAdd')}
+      cancelText={t('ws.cancel')}
       confirmLoading={save.isPending}
       onOk={submit}
       onCancel={onClose}
@@ -94,11 +96,11 @@ export function MemberFormModal({ workspaceId, member, onClose }: Props) {
         onFinish={submit}
         autoComplete="off"
       >
-        <Form.Item name="projectId" label="Project" required>
+        <Form.Item name="projectId" label={t('ws.memberForm.project')} required>
           <Select
             className="dwp-ws-select"
             disabled={editing}
-            placeholder="Chọn project"
+            placeholder={t('ws.memberForm.projectPlaceholder')}
             loading={projects.isPending}
             showSearch={{ optionFilterProp: 'label' }}
             options={(projects.data?.data ?? []).map((project) => ({
@@ -110,14 +112,16 @@ export function MemberFormModal({ workspaceId, member, onClose }: Props) {
         </Form.Item>
         <Form.Item
           name="actionId"
-          label="Action khởi động"
-          extra="Action chạy khi khởi động workspace. Để trống nếu chưa chọn: member sẽ bị bỏ qua khi bật “Bỏ qua member chưa cấu hình”, nếu không workspace không khởi động được."
+          label={t('ws.memberForm.action')}
+          extra={t('ws.memberForm.actionExtra')}
         >
           <Select
             className="dwp-ws-select"
             allowClear
             disabled={!projectId}
-            placeholder={projectId ? 'Chưa chọn action' : 'Chọn project trước'}
+            placeholder={
+              projectId ? t('ws.memberForm.actionPlaceholder') : t('ws.memberForm.actionFirst')
+            }
             loading={actions.isFetching}
             options={(actions.data ?? []).map((action) => ({
               value: action.id,
@@ -126,28 +130,31 @@ export function MemberFormModal({ workspaceId, member, onClose }: Props) {
             onChange={(value: string | undefined) => form.setFieldValue('actionId', value ?? null)}
           />
         </Form.Item>
-        <Form.Item name="role" label="Vai trò" extra="Nhãn hiển thị, ví dụ api, db, web.">
+        <Form.Item name="role" label={t('ws.memberForm.role')} extra={t('ws.memberForm.roleExtra')}>
           <Input maxLength={50} />
         </Form.Item>
-        <Form.Item name="readiness" label="Khi nào dependents được khởi động">
-          <Select className="dwp-ws-select" options={READINESS_OPTIONS} />
+        <Form.Item name="readiness" label={t('ws.memberForm.readiness')}>
+          <Select className="dwp-ws-select" options={readinessOptions()} />
         </Form.Item>
         <Form.Item
           name="overridesText"
-          label="Override biến môi trường (KEY=giá trị, mỗi dòng một biến)"
-          extra="Giá trị chỉ ghi, không bao giờ được hiển thị lại. Lưu có giá trị mới sẽ thay toàn bộ override hiện có."
+          label={t('ws.memberForm.overrides')}
+          extra={t('ws.memberForm.overridesExtra')}
         >
-          <Input.TextArea rows={3} spellCheck={false} autoComplete="off" placeholder="PORT=3001" />
+          <Input.TextArea
+            rows={3}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder={t('ws.memberForm.overridesPlaceholder')}
+          />
         </Form.Item>
         {editing ? (
           <div className="dwp-ws-override-keys">
-            <Typography.Text type="secondary">
-              Override hiện có (chỉ tên khóa, giá trị không hiển thị):{' '}
-            </Typography.Text>
+            <Typography.Text type="secondary">{t('ws.memberForm.existing')}</Typography.Text>
             <code>{overrideKeysText(existingKeys)}</code>
             {existingKeys.length > 0 ? (
               <Form.Item name="clearOverrides" valuePropName="checked" noStyle>
-                <Checkbox disabled={hasNewOverrides}>Xóa toàn bộ override hiện có</Checkbox>
+                <Checkbox disabled={hasNewOverrides}>{t('ws.memberForm.clear')}</Checkbox>
               </Form.Item>
             ) : null}
           </div>

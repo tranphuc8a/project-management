@@ -1,8 +1,9 @@
 import { DeleteOutlined } from '@ant-design/icons';
 import { Alert, Button, Checkbox, Input, Select, Typography } from 'antd';
+import { useT } from '../../i18n';
 import {
   isRemoteIssue,
-  REMOTE_NOTICE,
+  remoteNotice,
   type ConditionKind,
   type DraftIssue,
   type NodeDraft,
@@ -13,13 +14,6 @@ export type ActionOptionGroup = {
   label: string;
   options: { value: string; label: string }[];
 };
-
-const CONDITIONS: { value: ConditionKind; label: string }[] = [
-  { value: 'default', label: 'Thành công (mặc định)' },
-  { value: 'failure', label: 'Thất bại' },
-  { value: 'always', label: 'Luôn chạy' },
-  { value: 'expression', label: 'Biểu thức' },
-];
 
 type Props = {
   index: number;
@@ -48,6 +42,13 @@ export function WorkflowNodeEditor({
   onRename,
   onRemove,
 }: Props) {
+  const { t } = useT();
+  const conditions: { value: ConditionKind; label: string }[] = [
+    { value: 'default', label: t('wf.node.cond.default') },
+    { value: 'failure', label: t('wf.node.cond.failure') },
+    { value: 'always', label: t('wf.node.cond.always') },
+    { value: 'expression', label: t('wf.node.cond.expression') },
+  ];
   const fid = (name: string) => `${draft.key}-${name}`;
   const bad = (field: string) => localIssues.some((issue) => issue.field === field);
   const remote = serverIssues.some(isRemoteIssue);
@@ -57,12 +58,17 @@ export function WorkflowNodeEditor({
       ? [
           ...actionGroups,
           {
-            label: 'Không có trong danh sách',
-            options: [{ value: draft.actionId, label: `${draft.actionId} (không tìm thấy)` }],
+            label: t('wf.node.notInList'),
+            options: [
+              { value: draft.actionId, label: t('wf.node.notFound', { id: draft.actionId }) },
+            ],
           },
         ]
       : actionGroups;
-  const title = `Node ${index + 1}: ${draft.name.trim() || draft.id || '(chưa đặt id)'}`;
+  const title = t('wf.node.title', {
+    n: index + 1,
+    name: draft.name.trim() || draft.id || t('wf.node.noId'),
+  });
 
   return (
     <fieldset className="dwp-wf-node-editor" data-node-index={index}>
@@ -72,10 +78,10 @@ export function WorkflowNodeEditor({
           type="error"
           showIcon
           role="alert"
-          title={`${localIssues.length + serverIssues.length} vấn đề ở ${title}`}
+          title={t('wf.node.issuesTitle', { n: localIssues.length + serverIssues.length, title })}
           description={
             <>
-              {remote ? <p className="dwp-wf-remote">{REMOTE_NOTICE}</p> : null}
+              {remote ? <p className="dwp-wf-remote">{remoteNotice()}</p> : null}
               <ul className="dwp-wf-issues">
                 {localIssues.map((issue) => (
                   <li key={`l-${issue.field}-${issue.message}`}>{issue.message}</li>
@@ -93,7 +99,7 @@ export function WorkflowNodeEditor({
 
       <div className="dwp-wf-grid">
         <div className="dwp-wf-field">
-          <label htmlFor={fid('id')}>Id node</label>
+          <label htmlFor={fid('id')}>{t('wf.node.id')}</label>
           <Input
             id={fid('id')}
             value={draft.id}
@@ -104,7 +110,7 @@ export function WorkflowNodeEditor({
           />
         </div>
         <div className="dwp-wf-field">
-          <label htmlFor={fid('name')}>Tên hiển thị</label>
+          <label htmlFor={fid('name')}>{t('wf.node.name')}</label>
           <Input
             id={fid('name')}
             value={draft.name}
@@ -113,27 +119,27 @@ export function WorkflowNodeEditor({
           />
         </div>
         <div className="dwp-wf-field">
-          <label htmlFor={fid('type')}>Loại</label>
+          <label htmlFor={fid('type')}>{t('wf.node.type')}</label>
           <Select
             className="dwp-wf-select"
             id={fid('type')}
             value={draft.type}
             options={[
-              { value: 'action', label: 'Action của project' },
-              { value: 'script', label: 'Script cục bộ' },
+              { value: 'action', label: t('wf.node.typeAction') },
+              { value: 'script', label: t('wf.node.typeScript') },
             ]}
             onChange={(type: 'action' | 'script') => onChange({ type })}
           />
         </div>
         {draft.type === 'action' ? (
           <div className="dwp-wf-field dwp-wf-wide">
-            <label htmlFor={fid('actionId')}>Action</label>
+            <label htmlFor={fid('actionId')}>{t('wf.node.action')}</label>
             <Select
               className="dwp-wf-select"
               id={fid('actionId')}
               status={bad('actionId') ? 'error' : ''}
               value={draft.actionId || null}
-              placeholder="Chọn action"
+              placeholder={t('wf.node.actionPlaceholder')}
               loading={actionsLoading}
               showSearch={{ optionFilterProp: 'label' }}
               options={options}
@@ -143,7 +149,7 @@ export function WorkflowNodeEditor({
         ) : (
           <>
             <div className="dwp-wf-field">
-              <label htmlFor={fid('executable')}>Chương trình (không qua shell)</label>
+              <label htmlFor={fid('executable')}>{t('wf.node.executable')}</label>
               <Input
                 id={fid('executable')}
                 value={draft.executable}
@@ -154,7 +160,7 @@ export function WorkflowNodeEditor({
               />
             </div>
             <div className="dwp-wf-field">
-              <label htmlFor={fid('cwd')}>Thư mục làm việc (tương đối project)</label>
+              <label htmlFor={fid('cwd')}>{t('wf.node.cwd')}</label>
               <Input
                 id={fid('cwd')}
                 value={draft.workingDirectory}
@@ -164,7 +170,7 @@ export function WorkflowNodeEditor({
               />
             </div>
             <div className="dwp-wf-field dwp-wf-wide">
-              <label htmlFor={fid('args')}>Đối số (mỗi dòng một đối số)</label>
+              <label htmlFor={fid('args')}>{t('wf.node.args')}</label>
               <Input.TextArea
                 id={fid('args')}
                 rows={3}
@@ -174,25 +180,26 @@ export function WorkflowNodeEditor({
                 onChange={(event) => onChange({ argsText: event.target.value })}
               />
               <Typography.Text type="secondary" className="dwp-exec-note">
-                Dùng <code>{'${nodes.<id>.output}'}</code>, <code>.exitCode</code> hoặc{' '}
-                <code>.status</code>; được thay từng đối số, không bao giờ qua shell.
+                {t('wf.node.argsHint.use')} <code>{'${nodes.<id>.output}'}</code>,{' '}
+                <code>.exitCode</code> {t('wf.node.argsHint.or')} <code>.status</code>
+                {t('wf.node.argsHint.tail')}
               </Typography.Text>
             </div>
           </>
         )}
         <div className="dwp-wf-field">
-          <label htmlFor={fid('timeout')}>Timeout (ms)</label>
+          <label htmlFor={fid('timeout')}>{t('wf.node.timeout')}</label>
           <Input
             id={fid('timeout')}
             inputMode="numeric"
             value={draft.timeoutMs}
             status={bad('timeoutMs') ? 'error' : ''}
-            placeholder="Không giới hạn"
+            placeholder={t('wf.node.timeoutPlaceholder')}
             onChange={(event) => onChange({ timeoutMs: event.target.value })}
           />
         </div>
         <div className="dwp-wf-field">
-          <label htmlFor={fid('attempts')}>Số lần thử (gồm lần đầu)</label>
+          <label htmlFor={fid('attempts')}>{t('wf.node.attempts')}</label>
           <Input
             id={fid('attempts')}
             inputMode="numeric"
@@ -203,7 +210,7 @@ export function WorkflowNodeEditor({
           />
         </div>
         <div className="dwp-wf-field">
-          <label htmlFor={fid('delay')}>Chờ giữa các lần thử (ms)</label>
+          <label htmlFor={fid('delay')}>{t('wf.node.delay')}</label>
           <Input
             id={fid('delay')}
             inputMode="numeric"
@@ -214,18 +221,18 @@ export function WorkflowNodeEditor({
           />
         </div>
         <div className="dwp-wf-field">
-          <label htmlFor={fid('condition')}>Điều kiện chạy</label>
+          <label htmlFor={fid('condition')}>{t('wf.node.condition')}</label>
           <Select
             className="dwp-wf-select"
             id={fid('condition')}
             value={draft.conditionKind === 'success' ? 'default' : draft.conditionKind}
-            options={CONDITIONS}
+            options={conditions}
             onChange={(conditionKind: ConditionKind) => onChange({ conditionKind })}
           />
         </div>
         {draft.conditionKind === 'expression' ? (
           <div className="dwp-wf-field dwp-wf-wide">
-            <label htmlFor={fid('expression')}>Biểu thức</label>
+            <label htmlFor={fid('expression')}>{t('wf.node.expression')}</label>
             <Input
               id={fid('expression')}
               value={draft.expression}
@@ -235,21 +242,20 @@ export function WorkflowNodeEditor({
               onChange={(event) => onChange({ expression: event.target.value })}
             />
             <Typography.Text type="secondary" className="dwp-exec-note">
-              So sánh <code>nodes.&lt;id&gt;.output|exitCode|status</code> với giá trị cố định (==
-              != &lt; &lt;= &gt; &gt;= contains), nối bằng &amp;&amp;, ||, !. Không được chạy như
-              mã.
+              {t('wf.node.exprHint.pre')} <code>nodes.&lt;id&gt;.output|exitCode|status</code>{' '}
+              {t('wf.node.exprHint.post')}
             </Typography.Text>
           </div>
         ) : null}
         <div className="dwp-wf-field dwp-wf-wide">
-          <label htmlFor={fid('after')}>Chạy sau (phụ thuộc)</label>
+          <label htmlFor={fid('after')}>{t('wf.node.after')}</label>
           <Select
             className="dwp-wf-select"
             id={fid('after')}
             mode="multiple"
             allowClear
             status={bad('dependsOn') ? 'error' : ''}
-            placeholder="Không phụ thuộc node nào"
+            placeholder={t('wf.node.afterPlaceholder')}
             value={draft.dependsOn}
             showSearch={{ optionFilterProp: 'label' }}
             options={others
@@ -267,16 +273,16 @@ export function WorkflowNodeEditor({
           checked={draft.allowFailure}
           onChange={(event) => onChange({ allowFailure: event.target.checked })}
         >
-          Cho phép thất bại (không làm cả run thất bại)
+          {t('wf.node.allowFailure')}
         </Checkbox>
         <span className="dwp-projects-toolbar-spacer" />
         <Button
           danger
           icon={<DeleteOutlined aria-hidden="true" />}
-          aria-label={`Xóa node ${draft.id || index + 1}`}
+          aria-label={t('wf.node.removeAria', { id: draft.id || index + 1 })}
           onClick={onRemove}
         >
-          Xóa node
+          {t('wf.node.remove')}
         </Button>
       </div>
     </fieldset>

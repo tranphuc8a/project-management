@@ -13,6 +13,7 @@ import {
 } from '../../api/workflows';
 import { useRealtimeStatus, useRealtimeTopic } from '../../api/useRealtime';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import { serverContentText, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { formatDuration, formatTimestamp } from '../executions/execution-state';
 import { executionPath } from '../executions/ExecutionRow';
@@ -41,6 +42,7 @@ import '../projects/projects.css';
 import './workflows.css';
 
 function NodeOutput({ runId, nodeId, active }: { runId: string; nodeId: string; active: boolean }) {
+  const { t } = useT();
   const connected = useRealtimeStatus() === 'connected';
   const output = useQuery({
     queryKey: workflowKeys.nodeOutput(runId, nodeId),
@@ -54,12 +56,12 @@ function NodeOutput({ runId, nodeId, active }: { runId: string; nodeId: string; 
     if (wasActive.current && !active) void refetch();
     wasActive.current = active;
   }, [active, refetch]);
-  if (output.isPending) return <LoadingState label={`Đang tải output node ${nodeId}`} />;
+  if (output.isPending) return <LoadingState label={t('wf.run.outputLoading', { id: nodeId })} />;
   if (output.isError) {
     return (
       <InlineError
-        title="Không tải được output"
-        description={output.error.message}
+        title={t('wf.run.outputError')}
+        description={describeWorkflowError(output.error).description}
         onRetry={() => void output.refetch()}
       />
     );
@@ -71,15 +73,16 @@ function NodeOutput({ runId, nodeId, active }: { runId: string; nodeId: string; 
         className="dwp-output-log dwp-wf-output-log"
         role="region"
         tabIndex={0}
-        aria-label={`Output node ${nodeId}`}
+        aria-label={t('wf.run.outputAria', { id: nodeId })}
       >
-        {output.data.output || '(trống)'}
+        {output.data.output || t('wf.run.outputEmpty')}
       </pre>
     </div>
   );
 }
 
 function NodeItem({ row, runId }: { row: NodeRow; runId: string }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const node = row.run;
   const display = nodeStateDisplay(node?.state ?? 'pending');
@@ -90,37 +93,39 @@ function NodeItem({ row, runId }: { row: NodeRow; runId: string }) {
         <div className="dwp-project-title-row">
           <strong>{row.name}</strong>
           {row.name !== row.id ? <code>{row.id}</code> : null}
-          <Tag>{row.type === 'action' ? 'Action' : 'Script'}</Tag>
+          <Tag>{row.type === 'action' ? t('wf.run.typeAction') : t('wf.run.typeScript')}</Tag>
           <StateBadge display={display} />
         </div>
         <div className="dwp-exec-row-meta">
-          <span>Điều kiện: {row.condition}</span>
+          <span>{t('wf.run.condition', { value: row.condition })}</span>
           <span>
-            Chạy sau:{' '}
-            {row.dependsOn.length > 0 ? row.dependsOn.join(', ') : 'không phụ thuộc node nào'}
+            {t('wf.run.after', {
+              value: row.dependsOn.length > 0 ? row.dependsOn.join(', ') : t('wf.run.afterNone'),
+            })}
           </span>
         </div>
         {node ? (
           <div className="dwp-exec-row-meta">
-            <span>{node.attempts} lần thử</span>
-            <span>exit {node.exitCode ?? '—'}</span>
+            <span>{t('wf.run.attempts', { n: node.attempts })}</span>
+            <span>{t('wf.run.exit', { code: node.exitCode ?? '—' })}</span>
             <span>
               {node.startedAt !== null && node.endedAt !== null
                 ? formatDuration(node.endedAt - node.startedAt)
                 : node.startedAt !== null
-                  ? 'đang chạy'
+                  ? t('wf.run.nodeRunning')
                   : '—'}
             </span>
           </div>
         ) : null}
         {node?.state === 'skipped' ? (
           <Typography.Text className="dwp-wf-reason">
-            Bỏ qua: {translateNodeReason(node.reason)}
+            {t('wf.run.skipped', { reason: translateNodeReason(node) })}
           </Typography.Text>
         ) : null}
         {node?.error ? (
           <Typography.Text className="dwp-wf-reason dwp-wf-error">
-            <CloseCircleFilled aria-hidden="true" /> Lỗi: {translateNodeError(node.error)}
+            <CloseCircleFilled aria-hidden="true" />{' '}
+            {t('wf.run.error', { error: translateNodeError(node) })}
           </Typography.Text>
         ) : null}
         {node ? (
@@ -130,8 +135,8 @@ function NodeItem({ row, runId }: { row: NodeRow; runId: string }) {
               aria-controls={open ? outputId : undefined}
               onClick={() => setOpen((value) => !value)}
             >
-              {open ? 'Ẩn output' : 'Xem output'}
-              <span className="dwp-visually-hidden"> của node {row.id}</span>
+              {open ? t('wf.run.hideOutput') : t('wf.run.showOutput')}
+              <span className="dwp-visually-hidden">{t('wf.run.ofNode', { id: row.id })}</span>
             </Button>
             {node.executionId ? (
               <Button
@@ -139,8 +144,8 @@ function NodeItem({ row, runId }: { row: NodeRow; runId: string }) {
                 className="dwp-exec-link"
                 onClick={() => navigateTo(executionPath(node.executionId as string))}
               >
-                Xem execution
-                <span className="dwp-visually-hidden"> của node {row.id}</span>
+                {t('wf.run.viewExecution')}
+                <span className="dwp-visually-hidden">{t('wf.run.ofNode', { id: row.id })}</span>
               </Button>
             ) : null}
           </div>
@@ -156,6 +161,7 @@ function NodeItem({ row, runId }: { row: NodeRow; runId: string }) {
 }
 
 export function WorkflowRunScreen({ runId }: { runId: string }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const connected = useRealtimeStatus() === 'connected';
   const key = workflowKeys.run(runId);
@@ -204,22 +210,22 @@ export function WorkflowRunScreen({ runId }: { runId: string }) {
       icon={<ArrowLeftOutlined aria-hidden="true" />}
       onClick={() => navigateTo('/workflows')}
     >
-      Quay lại Workflows
+      {t('wf.run.back')}
     </Button>
   );
 
-  if (detail.isPending) return <LoadingState label="Đang tải run workflow" />;
+  if (detail.isPending) return <LoadingState label={t('wf.run.loading')} />;
   if (detail.isError) {
     const missing = detail.error instanceof ApiClientError && detail.error.status === 404;
     return (
       <div className="dwp-projects-screen">
         {back}
         {missing ? (
-          <EmptyState title="Không tìm thấy run" description="Run không tồn tại trong lịch sử." />
+          <EmptyState title={t('wf.run.notFound')} description={t('wf.run.notFoundHint')} />
         ) : (
           <ErrorState
-            title="Không tải được run"
-            description={detail.error.message}
+            title={t('wf.run.loadError')}
+            description={describeWorkflowError(detail.error).description}
             onRetry={() => void detail.refetch()}
           />
         )}
@@ -239,23 +245,18 @@ export function WorkflowRunScreen({ runId }: { runId: string }) {
       <div className="dwp-project-form-row">
         {back}
         <span className="dwp-projects-toolbar-spacer" />
-        <Button onClick={() => navigateTo(workflowPath(run.workflowId))}>Mở workflow</Button>
+        <Button onClick={() => navigateTo(workflowPath(run.workflowId))}>{t('wf.run.open')}</Button>
         {active ? (
           <Popconfirm
-            title="Hủy run này?"
-            description={
-              <span className="dwp-ws-confirm">
-                Dừng cả cây tiến trình của mọi node đang chạy; node chưa chạy được đánh dấu “bỏ qua”
-                (run cancelled). Không thể hoàn tác và không thử lại.
-              </span>
-            }
-            okText="Hủy run"
-            cancelText="Không hủy"
+            title={t('wf.run.cancelTitle')}
+            description={<span className="dwp-ws-confirm">{t('wf.run.cancelDesc')}</span>}
+            okText={t('wf.run.cancelOk')}
+            cancelText={t('wf.run.cancelNo')}
             okButtonProps={{ danger: true }}
             onConfirm={() => cancel.mutate()}
           >
             <Button danger icon={<BorderOutlined aria-hidden="true" />} loading={cancel.isPending}>
-              Hủy run
+              {t('wf.run.cancel')}
             </Button>
           </Popconfirm>
         ) : null}
@@ -269,32 +270,33 @@ export function WorkflowRunScreen({ runId }: { runId: string }) {
           </Typography.Title>
           <StateBadge display={display} />
           <span className="dwp-visually-hidden" role="status">
-            {`Run ${display.label.toLowerCase()}`}
+            {t('wf.run.announce', { state: display.label.toLowerCase() })}
           </span>
         </div>
         <div className="dwp-exec-row-meta">
-          <span>Kích hoạt: {triggerLabel(run.trigger)}</span>
-          <span>Xếp hàng {formatTimestamp(run.queuedAt)}</span>
-          <span>Bắt đầu {formatTimestamp(run.startedAt)}</span>
-          <span>Kết thúc {formatTimestamp(run.endedAt)}</span>
-          <span>Thời lượng {duration}</span>
+          <span>{t('wf.run.trigger', { value: triggerLabel(run.trigger) })}</span>
+          <span>{t('wf.run.queued', { when: formatTimestamp(run.queuedAt) })}</span>
+          <span>{t('wf.run.started', { when: formatTimestamp(run.startedAt) })}</span>
+          <span>{t('wf.run.ended', { when: formatTimestamp(run.endedAt) })}</span>
+          <span>{t('wf.run.duration', { value: duration })}</span>
           <code>{run.id}</code>
         </div>
         {run.error ? (
           <Typography.Text className="dwp-wf-error">
-            <CloseCircleFilled aria-hidden="true" /> Lỗi: {translateNodeError(run.error)}
+            <CloseCircleFilled aria-hidden="true" />{' '}
+            {t('wf.run.error', { error: serverContentText(run.error) })}
           </Typography.Text>
         ) : null}
       </section>
 
       <section className="dwp-exec-panel" aria-labelledby="nodes-heading">
         <Typography.Title level={2} id="nodes-heading" className="dwp-exec-heading">
-          Node ({rows.length})
+          {t('wf.run.nodes', { n: rows.length })}
         </Typography.Title>
         {rows.length === 0 ? (
-          <EmptyState compact title="Run không có node" />
+          <EmptyState compact title={t('wf.run.noNodes')} />
         ) : (
-          <ul className="dwp-exec-list" aria-label="Trạng thái từng node">
+          <ul className="dwp-exec-list" aria-label={t('wf.run.nodesAria')}>
             {rows.map((row) => (
               <NodeItem key={row.id} row={row} runId={runId} />
             ))}

@@ -30,6 +30,7 @@ import {
   workflowKeys,
 } from '../../api/workflows';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { WorkflowNodeEditor, type ActionOptionGroup } from './WorkflowNodeEditor';
 import {
@@ -45,7 +46,7 @@ import {
   parseDefinitionJson,
   removeNode,
   renameNode,
-  REMOTE_NOTICE,
+  remoteNotice,
   validateDrafts,
   validateWorkflowForm,
   validationSummary,
@@ -69,6 +70,7 @@ type Mode = 'structured' | 'json';
 const MAX_ACTION_PROJECTS = 30;
 
 function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [values, setValues] = useState<WorkflowFormValues>(
@@ -164,13 +166,15 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
     onSuccess: async (saved) => {
       queryClient.setQueryData(workflowKeys.detail(saved.id), saved);
       await queryClient.invalidateQueries({ queryKey: workflowKeys.lists });
-      void message.success(workflow ? 'Đã lưu workflow.' : `Đã tạo workflow ${saved.name}.`);
+      void message.success(
+        workflow ? t('wf.editor.saved') : t('wf.editor.created', { name: saved.name }),
+      );
       if (!workflow) navigateTo(workflowPath(saved.id));
     },
     onError: (error) => {
       const described = describeWorkflowError(error);
       setFailure(described);
-      if (described.code === 'WORKFLOW_NAME_CONFLICT') setNameError('Tên này đã được dùng.');
+      if (described.code === 'WORKFLOW_NAME_CONFLICT') setNameError(t('wf.editor.nameTaken'));
       if (described.code === 'WORKFLOW_INVALID') {
         setValidation({ valid: false, issues: described.issues });
       }
@@ -229,7 +233,7 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
           icon={<ArrowLeftOutlined aria-hidden="true" />}
           onClick={() => navigateTo('/workflows')}
         >
-          Quay lại Workflows
+          {t('wf.editor.back')}
         </Button>
         <span className="dwp-projects-toolbar-spacer" />
         {workflow ? (
@@ -238,18 +242,18 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
             loading={run.isPending}
             onClick={() => run.mutate()}
           >
-            Chạy bản đã lưu
+            {t('wf.editor.runSaved')}
           </Button>
         ) : null}
       </div>
 
       <section className="dwp-exec-panel" aria-labelledby="workflow-meta-heading">
         <Typography.Title level={2} id="workflow-meta-heading" className="dwp-exec-heading">
-          Thông tin workflow
+          {t('wf.editor.metaHeading')}
         </Typography.Title>
         <Form layout="vertical" autoComplete="off" onFinish={onSave}>
           <Form.Item
-            label="Tên"
+            label={t('wf.editor.name')}
             htmlFor="workflow-name"
             required
             validateStatus={nameError ? 'error' : ''}
@@ -266,7 +270,7 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
               }}
             />
           </Form.Item>
-          <Form.Item label="Mô tả" htmlFor="workflow-description">
+          <Form.Item label={t('wf.editor.description')} htmlFor="workflow-description">
             <Input.TextArea
               id="workflow-description"
               rows={2}
@@ -279,15 +283,15 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
             />
           </Form.Item>
           <Form.Item
-            label="Project"
+            label={t('wf.editor.project')}
             htmlFor="workflow-project"
-            extra="Thư mục làm việc tương đối của script được tính từ project này. Chọn project cũng giới hạn danh sách action của node."
+            extra={t('wf.editor.projectExtra')}
           >
             <Select
               className="dwp-wf-select"
               id="workflow-project"
               allowClear
-              placeholder="Không gắn project"
+              placeholder={t('wf.editor.projectPlaceholder')}
               loading={projects.isPending}
               value={values.projectId ?? undefined}
               showSearch={{ optionFilterProp: 'label' }}
@@ -298,10 +302,10 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
               }}
             />
           </Form.Item>
-          <Form.Item label="Template" extra="Template là mẫu để tạo workflow khác; vẫn chạy được.">
+          <Form.Item label={t('wf.editor.template')} extra={t('wf.editor.templateExtra')}>
             <Switch
               checked={values.isTemplate}
-              aria-label="Đánh dấu là template"
+              aria-label={t('wf.editor.templateAria')}
               onChange={(isTemplate) => {
                 clearResults();
                 setValues({ ...values, isTemplate });
@@ -314,28 +318,25 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
       <section className="dwp-exec-panel" aria-labelledby="definition-heading">
         <div className="dwp-project-form-row">
           <Typography.Title level={2} id="definition-heading" className="dwp-exec-heading">
-            Định nghĩa
+            {t('wf.editor.definition')}
           </Typography.Title>
           <Segmented<Mode>
-            aria-label="Chế độ soạn định nghĩa"
+            aria-label={t('wf.editor.modeAria')}
             value={mode}
             options={[
-              { value: 'structured', label: 'Trình soạn' },
+              { value: 'structured', label: t('wf.editor.modeStructured') },
               { value: 'json', label: 'JSON' },
             ]}
             onChange={switchMode}
           />
         </div>
-        <Typography.Text type="secondary">
-          Workflow chỉ chạy cục bộ: node là action đã lưu của project hoặc script chạy trực tiếp
-          (không qua shell). Không có target từ xa.
-        </Typography.Text>
+        <Typography.Text type="secondary">{t('wf.editor.localOnly')}</Typography.Text>
         {jsonError ? (
           <Alert
             type="error"
             showIcon
             role="alert"
-            title="Không đọc được JSON"
+            title={t('wf.editor.jsonError')}
             description={jsonError}
           />
         ) : null}
@@ -343,7 +344,7 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
         {mode === 'json' ? (
           <Input.TextArea
             className="dwp-wf-json"
-            aria-label="Định nghĩa workflow (JSON)"
+            aria-label={t('wf.editor.jsonAria')}
             rows={18}
             spellCheck={false}
             value={jsonText}
@@ -355,8 +356,8 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
         ) : drafts.length === 0 ? (
           <EmptyState
             compact
-            title="Workflow chưa có node"
-            description="Thêm ít nhất một node để workflow chạy được."
+            title={t('wf.editor.noNodes')}
+            description={t('wf.editor.noNodesHint')}
           />
         ) : (
           <div className="dwp-wf-nodes">
@@ -392,7 +393,7 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
                 setDrafts((current) => [...current, newNodeDraft(current.map((item) => item.id))]);
               }}
             >
-              Thêm node
+              {t('wf.editor.addNode')}
             </Button>
           </div>
         ) : null}
@@ -400,7 +401,7 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
 
       <section className="dwp-exec-panel" aria-labelledby="validate-heading">
         <Typography.Title level={2} id="validate-heading" className="dwp-exec-heading">
-          Kiểm tra và lưu
+          {t('wf.editor.checkHeading')}
         </Typography.Title>
         <div className="dwp-ws-controls">
           <Button
@@ -409,7 +410,7 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
             disabled={busy}
             onClick={onValidate}
           >
-            Kiểm tra định nghĩa
+            {t('wf.editor.check')}
           </Button>
           <Button
             type="primary"
@@ -418,7 +419,7 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
             disabled={busy}
             onClick={onSave}
           >
-            {workflow ? 'Lưu workflow' : 'Tạo workflow'}
+            {workflow ? t('wf.editor.save') : t('workflows.create')}
           </Button>
         </div>
         {localIssues.length > 0 ? (
@@ -426,8 +427,8 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
             type="warning"
             showIcon
             role="alert"
-            title={`${localIssues.length} lỗi cần sửa trước khi kiểm tra`}
-            description="Các lỗi được đánh dấu ngay trong từng node."
+            title={t('wf.editor.localIssues', { n: localIssues.length })}
+            description={t('wf.editor.localIssuesHint')}
           />
         ) : null}
         {validation ? (
@@ -436,8 +437,8 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
               <Alert
                 type="success"
                 showIcon
-                title="Định nghĩa hợp lệ"
-                description="Có thể lưu hoặc chạy."
+                title={t('wf.editor.valid')}
+                description={t('wf.editor.validHint')}
               />
             ) : (
               <Alert
@@ -447,9 +448,9 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
                 description={
                   <>
                     {validation.issues.some(isRemoteIssue) ? (
-                      <p className="dwp-wf-remote">{REMOTE_NOTICE}</p>
+                      <p className="dwp-wf-remote">{remoteNotice()}</p>
                     ) : null}
-                    <ul className="dwp-wf-issues" aria-label="Vấn đề của định nghĩa">
+                    <ul className="dwp-wf-issues" aria-label={t('wf.editor.issuesAria')}>
                       {validation.issues.map((issue) => (
                         <li key={`${issue.path}-${issue.message}`}>
                           <code>{issue.path}</code>: {issue.message}
@@ -470,6 +471,7 @@ function WorkflowEditor({ workflow }: { workflow: WorkflowDto | null }) {
 
 /** `/workflows/new` and `/workflows/:id`: the structured editor (with a JSON mode). */
 export function WorkflowEditorScreen({ workflowId }: { workflowId: string | null }) {
+  const { t } = useT();
   const workflow = useQuery({
     queryKey: workflowKeys.detail(workflowId ?? ''),
     queryFn: () => getWorkflow(workflowId ?? ''),
@@ -481,7 +483,7 @@ export function WorkflowEditorScreen({ workflowId }: { workflowId: string | null
   });
 
   if (workflowId === null) return <WorkflowEditor workflow={null} />;
-  if (workflow.isPending) return <LoadingState label="Đang tải workflow" />;
+  if (workflow.isPending) return <LoadingState label={t('wf.editor.loading')} />;
   if (workflow.isError) {
     const missing = workflow.error instanceof ApiClientError && workflow.error.status === 404;
     return (
@@ -491,17 +493,14 @@ export function WorkflowEditorScreen({ workflowId }: { workflowId: string | null
           icon={<ArrowLeftOutlined aria-hidden="true" />}
           onClick={() => navigateTo('/workflows')}
         >
-          Quay lại Workflows
+          {t('wf.editor.back')}
         </Button>
         {missing ? (
-          <EmptyState
-            title="Không tìm thấy workflow"
-            description="Workflow không tồn tại hoặc đã bị xóa. Các run đã chạy vẫn còn trong lịch sử."
-          />
+          <EmptyState title={t('wf.editor.notFound')} description={t('wf.editor.notFoundHint')} />
         ) : (
           <ErrorState
-            title="Không tải được workflow"
-            description={workflow.error.message}
+            title={t('wf.editor.loadError')}
+            description={describeWorkflowError(workflow.error).description}
             onRetry={() => void workflow.refetch()}
           />
         )}

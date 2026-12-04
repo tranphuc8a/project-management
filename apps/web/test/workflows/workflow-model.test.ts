@@ -304,7 +304,7 @@ describe('server issues', () => {
         new ApiClientError(404, 'NOT_FOUND', 'x', { errorCode: 'WORKFLOW_NOT_FOUND' }),
       ).description,
     ).toMatch(/run đã chạy vẫn được giữ/);
-    expect(describeWorkflowError(new Error('boom')).description).toBe('boom');
+    expect(describeWorkflowError(new Error('boom')).description).toContain('boom');
   });
 });
 
@@ -439,27 +439,31 @@ describe('run detail merging', () => {
 });
 
 describe('engine reasons are shown in Vietnamese', () => {
-  it('translates the engine skip reasons and keeps unknown ones', () => {
-    expect(translateNodeReason('condition is false')).toBe('điều kiện không thỏa');
-    expect(translateNodeReason('a dependency did not succeed')).toBe(
-      'có phụ thuộc không thành công',
-    );
-    expect(translateNodeReason('no dependency failed')).toBe('không có phụ thuộc nào thất bại');
-    expect(translateNodeReason('run cancelled')).toBe('run đã bị hủy');
-    expect(translateNodeReason('condition could not be evaluated: bad token')).toBe(
+  it('translates the engine skip reason codes and labels unknown ones', () => {
+    const reason = (reasonCode: string, reasonParams?: Record<string, string | number>) =>
+      translateNodeReason({ reason: 'x', reasonCode, reasonParams } as never);
+    expect(reason('condition_false')).toBe('điều kiện không thỏa');
+    expect(reason('dependency_not_succeeded')).toBe('có phụ thuộc không thành công');
+    expect(reason('no_dependency_failed')).toBe('không có phụ thuộc nào thất bại');
+    expect(reason('run_cancelled')).toBe('run đã bị hủy');
+    expect(reason('condition_error', { detail: 'bad token' })).toBe(
       'không đánh giá được điều kiện: bad token',
     );
-    expect(translateNodeReason('brand new')).toBe('brand new');
-    expect(translateNodeReason(null)).toBe('không rõ lý do');
+    expect(translateNodeReason({ reason: 'brand new' })).toContain('brand new');
+    expect(translateNodeReason({ reason: null })).toBe('không rõ lý do');
   });
 
-  it('translates the engine node errors but not script stderr', () => {
-    expect(translateNodeError('Script timed_out')).toBe('Script quá thời gian.');
-    expect(translateNodeError('Script failed')).toBe('Script thất bại.');
-    expect(translateNodeError('Failed to start script: ENOENT')).toBe(
+  it('translates the engine node error codes but not script stderr', () => {
+    const error = (errorCode: string, errorParams?: Record<string, string | number>) =>
+      translateNodeError({ error: 'x', errorCode, errorParams } as never);
+    expect(error('script_timed_out')).toBe('Script quá thời gian.');
+    expect(error('script_failed')).toBe('Script thất bại.');
+    expect(error('script_start_failed', { detail: 'ENOENT' })).toBe(
       'Không khởi động được script: ENOENT',
     );
-    expect(translateNodeError('npm ERR! missing script')).toBe('npm ERR! missing script');
+    expect(translateNodeError({ error: 'npm ERR! missing script' })).toBe(
+      'npm ERR! missing script',
+    );
   });
 
   it('labels the trigger and runs the duration clock only while active', () => {

@@ -18,6 +18,13 @@ import type {
 } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
 import type { StatusKind } from '../../design-system';
+import {
+  describeError,
+  serverContentText,
+  translate,
+  translateDynamic,
+  type PlainKey,
+} from '../../i18n';
 import { cycleText, errorDomainCode } from '../environments/env-model';
 import { stateLabel } from '../executions/execution-state';
 
@@ -31,49 +38,58 @@ export const MAX_KEPT_RUNS = 50;
 /** A label (always text) plus the shared `StatusTag` collection/key that supplies icon and color. */
 export type StateDisplay = { kind: StatusKind; state: string; label: string };
 
-const memberStates: Record<WorkspaceMemberStateDto, StateDisplay> = {
-  pending: { kind: 'execution', state: 'Pending', label: 'Chờ khởi động' },
-  starting: { kind: 'execution', state: 'Starting', label: 'Đang khởi động' },
-  running: { kind: 'execution', state: 'Running', label: 'Đang chạy' },
-  succeeded: { kind: 'execution', state: 'Succeeded', label: 'Đã hoàn tất' },
-  failed: { kind: 'execution', state: 'Failed', label: 'Thất bại' },
-  blocked: { kind: 'service', state: 'Blocked', label: 'Bị chặn' },
-  skipped: { kind: 'service', state: 'Stopped', label: 'Bỏ qua' },
-  stopping: { kind: 'process', state: 'Stopping', label: 'Đang dừng' },
-  stopped: { kind: 'process', state: 'Stopped', label: 'Đã dừng' },
+type StateEntry = { kind: StatusKind; state: string; labelKey: PlainKey };
+
+const memberStates: Record<WorkspaceMemberStateDto, StateEntry> = {
+  pending: { kind: 'execution', state: 'Pending', labelKey: 'ws.member.pending' },
+  starting: { kind: 'execution', state: 'Starting', labelKey: 'ws.member.starting' },
+  running: { kind: 'execution', state: 'Running', labelKey: 'ws.member.running' },
+  succeeded: { kind: 'execution', state: 'Succeeded', labelKey: 'ws.member.succeeded' },
+  failed: { kind: 'execution', state: 'Failed', labelKey: 'ws.member.failed' },
+  blocked: { kind: 'service', state: 'Blocked', labelKey: 'ws.member.blocked' },
+  skipped: { kind: 'service', state: 'Stopped', labelKey: 'ws.member.skipped' },
+  stopping: { kind: 'process', state: 'Stopping', labelKey: 'ws.member.stopping' },
+  stopped: { kind: 'process', state: 'Stopped', labelKey: 'ws.member.stopped' },
 };
+
+function display(entry: StateEntry): StateDisplay {
+  return { kind: entry.kind, state: entry.state, label: translate(entry.labelKey) };
+}
 
 export const MEMBER_STATES = Object.keys(memberStates) as WorkspaceMemberStateDto[];
 
 export function memberStateDisplay(state: WorkspaceMemberStateDto): StateDisplay {
-  return memberStates[state] ?? { kind: 'service', state: 'Unknown', label: String(state) };
+  const entry = memberStates[state];
+  return entry ? display(entry) : { kind: 'service', state: 'Unknown', label: String(state) };
 }
 
-const runStatuses: Record<WorkspaceRunStatusDto, StateDisplay> = {
-  in_progress: { kind: 'execution', state: 'Starting', label: 'Đang thực hiện' },
-  completed: { kind: 'execution', state: 'Succeeded', label: 'Hoàn tất' },
-  partial: { kind: 'service', state: 'Degraded', label: 'Một phần thành công' },
-  failed: { kind: 'execution', state: 'Failed', label: 'Thất bại' },
-  cancelled: { kind: 'execution', state: 'Cancelled', label: 'Đã hủy' },
+const runStatuses: Record<WorkspaceRunStatusDto, StateEntry> = {
+  in_progress: { kind: 'execution', state: 'Starting', labelKey: 'ws.runStatus.in_progress' },
+  completed: { kind: 'execution', state: 'Succeeded', labelKey: 'ws.runStatus.completed' },
+  partial: { kind: 'service', state: 'Degraded', labelKey: 'ws.runStatus.partial' },
+  failed: { kind: 'execution', state: 'Failed', labelKey: 'ws.runStatus.failed' },
+  cancelled: { kind: 'execution', state: 'Cancelled', labelKey: 'ws.runStatus.cancelled' },
 };
 
 export function runStatusDisplay(status: WorkspaceRunStatusDto): StateDisplay {
-  return runStatuses[status] ?? { kind: 'service', state: 'Unknown', label: String(status) };
+  const entry = runStatuses[status];
+  return entry ? display(entry) : { kind: 'service', state: 'Unknown', label: String(status) };
 }
 
-const liveStates: Record<WorkspaceMemberLiveStateDto, StateDisplay> = {
-  unconfigured: { kind: 'service', state: 'Unknown', label: 'Chưa cấu hình' },
-  idle: { kind: 'service', state: 'Stopped', label: 'Chưa chạy' },
-  starting: { kind: 'execution', state: 'Starting', label: 'Đang khởi động' },
-  running: { kind: 'execution', state: 'Running', label: 'Đang chạy' },
+const liveStates: Record<WorkspaceMemberLiveStateDto, StateEntry> = {
+  unconfigured: { kind: 'service', state: 'Unknown', labelKey: 'ws.live.unconfigured' },
+  idle: { kind: 'service', state: 'Stopped', labelKey: 'ws.live.idle' },
+  starting: { kind: 'execution', state: 'Starting', labelKey: 'ws.live.starting' },
+  running: { kind: 'execution', state: 'Running', labelKey: 'ws.live.running' },
 };
 
 export function liveStateDisplay(state: WorkspaceMemberLiveStateDto): StateDisplay {
-  return liveStates[state] ?? { kind: 'service', state: 'Unknown', label: String(state) };
+  const entry = liveStates[state];
+  return entry ? display(entry) : { kind: 'service', state: 'Unknown', label: String(state) };
 }
 
 export function operationLabel(operation: WorkspaceRunOperationDto): string {
-  return operation === 'start' ? 'Khởi động' : 'Dừng';
+  return translate(operation === 'start' ? 'ws.operation.start' : 'ws.operation.stop');
 }
 
 export function isRunActive(run: Pick<WorkspaceRunDto, 'status'> | undefined | null): boolean {
@@ -155,9 +171,9 @@ export function diffDependencies(
 }
 
 export function layerTitle(index: number, total: number): string {
-  if (total <= 1) return 'Lớp 1 · khởi động cùng lúc';
-  if (index === 0) return 'Lớp 1 · khởi động trước';
-  return `Lớp ${index + 1} · sau lớp ${index}`;
+  if (total <= 1) return translate('ws.layer.together');
+  if (index === 0) return translate('ws.layer.first');
+  return translate('ws.layer.after', { n: index + 1, prev: index });
 }
 
 // --- Summaries ----------------------------------------------------------------------------
@@ -187,28 +203,52 @@ export function summarizeWorkspace(
     total,
   });
   if (total === 0) {
-    return make('empty', { kind: 'service', state: 'Stopped', label: 'Chưa có member' });
+    return make('empty', {
+      kind: 'service',
+      state: 'Stopped',
+      label: translate('ws.summary.empty'),
+    });
   }
   if (status.activeRunId !== null) {
-    return make('busy', { kind: 'execution', state: 'Starting', label: 'Đang thực hiện' });
+    return make('busy', {
+      kind: 'execution',
+      state: 'Starting',
+      label: translate('ws.runStatus.in_progress'),
+    });
   }
   if (configured.length === 0) {
-    return make('unconfigured', { kind: 'service', state: 'Unknown', label: 'Chưa cấu hình' });
+    return make('unconfigured', {
+      kind: 'service',
+      state: 'Unknown',
+      label: translate('ws.live.unconfigured'),
+    });
   }
   if (running === configured.length) {
-    return make('running', { kind: 'execution', state: 'Running', label: 'Đang chạy' });
+    return make('running', {
+      kind: 'execution',
+      state: 'Running',
+      label: translate('ws.live.running'),
+    });
   }
   if (starting > 0) {
-    return make('starting', { kind: 'execution', state: 'Starting', label: 'Đang khởi động' });
+    return make('starting', {
+      kind: 'execution',
+      state: 'Starting',
+      label: translate('ws.live.starting'),
+    });
   }
   if (running > 0) {
     return make('partial', {
       kind: 'service',
       state: 'Degraded',
-      label: `Chạy một phần ${running}/${configured.length}`,
+      label: translate('ws.summary.partial', { running, total: configured.length }),
     });
   }
-  return make('stopped', { kind: 'service', state: 'Stopped', label: 'Đã dừng' });
+  return make('stopped', {
+    kind: 'service',
+    state: 'Stopped',
+    label: translate('ws.member.stopped'),
+  });
 }
 
 export function countRunMembers(
@@ -219,13 +259,19 @@ export function countRunMembers(
   return counts;
 }
 
-/** "5 member: 3 đang chạy, 1 thất bại, 1 bị chặn" (only states that occur, in lifecycle order). */
+/** "5 member: 3 running, 1 failed, 1 blocked" (only states that occur, in lifecycle order). */
 export function runSummaryText(run: Pick<WorkspaceRunDto, 'members'>): string {
   const counts = countRunMembers(run);
-  const parts = MEMBER_STATES.filter((state) => (counts[state] ?? 0) > 0).map(
-    (state) => `${counts[state]} ${memberStateDisplay(state).label.toLowerCase()}`,
+  const parts = MEMBER_STATES.filter((state) => (counts[state] ?? 0) > 0).map((state) =>
+    translate('ws.runSummary.part', {
+      n: counts[state] ?? 0,
+      state: memberStateDisplay(state).label.toLowerCase(),
+    }),
   );
-  return `${run.members.length} member${parts.length > 0 ? `: ${parts.join(', ')}` : ''}`;
+  const total = translate('ws.runSummary.total', { n: run.members.length });
+  return parts.length > 0
+    ? translate('ws.runSummary.withParts', { total, parts: parts.join(', ') })
+    : total;
 }
 
 // --- Run snapshots ------------------------------------------------------------------------
@@ -287,23 +333,27 @@ export function pickRun(
 
 // --- Members ------------------------------------------------------------------------------
 
-export const READINESS_OPTIONS: { value: WorkspaceMemberReadiness; label: string }[] = [
-  { value: 'running', label: 'Sẵn sàng khi đang chạy (service)' },
-  { value: 'succeeded', label: 'Sẵn sàng khi kết thúc thành công (bước một lần)' },
-];
+export function readinessOptions(): { value: WorkspaceMemberReadiness; label: string }[] {
+  return [
+    { value: 'running', label: translate('ws.readiness.option.running') },
+    { value: 'succeeded', label: translate('ws.readiness.option.succeeded') },
+  ];
+}
 
 export function readinessLabel(readiness: WorkspaceMemberReadiness): string {
-  return readiness === 'succeeded' ? 'Bước một lần' : 'Service';
+  return translate(
+    readiness === 'succeeded' ? 'ws.readiness.label.succeeded' : 'ws.readiness.label.running',
+  );
 }
 
 export function issueText(code: WorkspaceReadinessIssueDto['code']): string {
-  return code === 'no_action' ? 'chưa chọn action' : 'action đã bị xóa';
+  return translate(code === 'no_action' ? 'ws.issue.no_action' : 'ws.issue.action_not_found');
 }
 
 /** Override values are write-only; only the key names may ever be shown. */
 export function overrideKeysText(keys: readonly string[]): string {
   const unique = [...new Set(keys)].sort((left, right) => left.localeCompare(right));
-  return unique.length === 0 ? 'Không có override' : unique.join(', ');
+  return unique.length === 0 ? translate('ws.overrides.none') : unique.join(', ');
 }
 
 export type ParsedOverrides = { values: Record<string, string>; errors: string[] };
@@ -317,16 +367,16 @@ export function parseEnvOverrides(text: string): ParsedOverrides {
     if (line === '' || line.startsWith('#')) return;
     const at = line.indexOf('=');
     if (at <= 0) {
-      errors.push(`Dòng ${index + 1}: cần dạng KEY=giá trị.`);
+      errors.push(translate('ws.overrides.err.format', { line: index + 1 }));
       return;
     }
     const key = line.slice(0, at).trim();
     if (key === '' || key.includes('\0')) {
-      errors.push(`Dòng ${index + 1}: tên biến không hợp lệ.`);
+      errors.push(translate('ws.overrides.err.name', { line: index + 1 }));
       return;
     }
     if (Object.hasOwn(values, key)) {
-      errors.push(`Dòng ${index + 1}: biến ${key} bị khai báo hai lần.`);
+      errors.push(translate('ws.overrides.err.duplicate', { line: index + 1, key }));
       return;
     }
     values[key] = line.slice(at + 1);
@@ -369,8 +419,8 @@ export type MemberFormErrors = Partial<Record<'projectId' | 'role' | 'overridesT
 
 export function validateMemberForm(values: MemberFormValues, creating: boolean): MemberFormErrors {
   const errors: MemberFormErrors = {};
-  if (creating && !values.projectId) errors.projectId = 'Chọn project.';
-  if (values.role.trim().length > 50) errors.role = 'Vai trò tối đa 50 ký tự.';
+  if (creating && !values.projectId) errors.projectId = translate('ws.member.err.project');
+  if (values.role.trim().length > 50) errors.role = translate('ws.member.err.role');
   const parsed = parseEnvOverrides(values.overridesText);
   if (parsed.errors.length > 0) errors.overridesText = parsed.errors.join(' ');
   return errors;
@@ -425,76 +475,32 @@ function stringList(value: unknown): string[] {
     : [];
 }
 
+const GRAPH_REASONS = ['cycle', 'self_dependency', 'unknown_member'];
+
 /** Turns any failure of the Workspaces endpoints into text a user can act on. */
 export function describeWorkspaceError(
   error: unknown,
   nameOf: (id: string) => string = (id) => id,
 ): WorkspaceFailure {
-  const code = errorDomainCode(error) ?? null;
-  const message = error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
   const details = error instanceof ApiClientError ? error.details : undefined;
-  switch (code) {
-    case 'WORKSPACE_GRAPH_INVALID': {
-      const reason = details?.reason;
-      if (reason === 'cycle') {
-        const cycle = stringList(details?.cycle);
-        return {
-          code,
-          cycle,
-          title: 'Phụ thuộc tạo chu trình',
-          description: `Chu trình: ${cycleText(cycle, nameOf)}. Bỏ một phụ thuộc trong chuỗi này.`,
-        };
-      }
-      if (reason === 'self_dependency') {
-        return {
-          code,
-          title: 'Member không thể phụ thuộc vào chính nó',
-          description: 'Chọn member khác làm phụ thuộc.',
-        };
-      }
-      if (reason === 'unknown_member') {
-        return {
-          code,
-          title: 'Phụ thuộc trỏ tới member không thuộc workspace',
-          description: 'Làm mới trang để xem danh sách member mới nhất.',
-        };
-      }
-      return {
-        code,
-        title: 'Đồ thị phụ thuộc không hợp lệ',
-        description: 'Member hoặc phụ thuộc bị khai báo hai lần.',
-      };
-    }
-    case 'WORKSPACE_NAME_CONFLICT':
-      return {
-        code,
-        title: 'Tên workspace đã tồn tại',
-        description: 'Đã có workspace cùng tên. Chọn tên khác.',
-      };
-    case 'WORKSPACE_MEMBER_CONFLICT':
-      return {
-        code,
-        title: 'Project và action này đã là member',
-        description: 'Mỗi cặp project + action chỉ xuất hiện một lần trong workspace.',
-      };
-    case 'WORKSPACE_REFERENCE_INVALID':
-      return {
-        code,
-        title: 'Project hoặc action không còn hợp lệ',
-        description: 'Project không tồn tại hoặc action không thuộc project. Chọn lại.',
-      };
-    case 'WORKSPACE_BUSY': {
-      const operation = details?.operation === 'stop' ? 'dừng' : 'khởi động';
-      return {
-        code,
-        title: `Workspace đang ${operation}`,
-        description:
-          'Đợi lần chạy hiện tại kết thúc (xem bảng trạng thái) rồi thử lại. Không thể xóa hoặc chạy chồng.',
-      };
-    }
-    case 'WORKSPACE_NOT_READY': {
-      const issues = Array.isArray(details?.issues)
-        ? (details.issues as { memberId?: string; code?: WorkspaceReadinessIssueDto['code'] }[])
+  if (errorDomainCode(error) === 'WORKSPACE_GRAPH_INVALID') {
+    const reason = typeof details?.reason === 'string' ? details.reason : '';
+    const sub = GRAPH_REASONS.includes(reason) ? reason : 'other';
+    const cycle = reason === 'cycle' ? stringList(details?.cycle) : [];
+    const params = { cycle: cycleText(cycle, nameOf) };
+    return {
+      code: 'WORKSPACE_GRAPH_INVALID',
+      ...(reason === 'cycle' ? { cycle } : {}),
+      title: translateDynamic(`err.WORKSPACE_GRAPH_INVALID.${sub}.title`, params),
+      description: translateDynamic(`err.WORKSPACE_GRAPH_INVALID.${sub}.desc`, params),
+    };
+  }
+  const view = describeError(error, {
+    scope: 'workspace',
+    byStatus: { 404: { title: 'ws.err.gone.title', description: 'ws.err.gone.desc' } },
+    params: (info) => {
+      const issues = Array.isArray(info.issues)
+        ? (info.issues as { memberId?: string; code?: WorkspaceReadinessIssueDto['code'] }[])
         : [];
       const list = issues
         .map(
@@ -503,41 +509,12 @@ export function describeWorkspaceError(
         )
         .join(', ');
       return {
-        code,
-        title: 'Có member chưa chạy được',
-        description: `${list ? `${list}. ` : ''}Chưa có service nào được khởi động. Chọn action cho member, hoặc bật “Bỏ qua member chưa cấu hình”.`,
+        operation: translate(info.operation === 'stop' ? 'ws.err.busy.stop' : 'ws.err.busy.start'),
+        listPrefix: list ? `${list}. ` : '',
       };
-    }
-    case 'WORKSPACE_NOT_FOUND':
-      return {
-        code,
-        title: 'Workspace không còn tồn tại',
-        description: 'Workspace đã bị xóa. Quay lại danh sách để xem trạng thái mới nhất.',
-      };
-    case 'WORKSPACE_MEMBER_NOT_FOUND':
-      return {
-        code,
-        title: 'Member không còn tồn tại',
-        description: 'Member đã bị xóa. Làm mới trang để xem danh sách mới nhất.',
-      };
-    case 'WORKSPACE_RUN_NOT_FOUND':
-      return {
-        code,
-        title: 'Lần chạy không còn',
-        description: 'Lịch sử run nằm trong bộ nhớ và mất khi backend khởi động lại.',
-      };
-    case 'SHUTTING_DOWN':
-      return { code, title: 'Backend đang tắt', description: 'Thử lại sau khi backend khởi động.' };
-    default:
-      if (error instanceof ApiClientError && error.status === 404) {
-        return {
-          code,
-          title: 'Không còn tồn tại',
-          description: 'Mục này đã bị xóa. Làm mới để xem trạng thái mới nhất.',
-        };
-      }
-      return { code, title: 'Thao tác thất bại', description: message };
-  }
+    },
+  });
+  return { code: view.code, title: view.title, description: view.description };
 }
 
 export function workspacePath(id: string): string {
@@ -546,7 +523,7 @@ export function workspacePath(id: string): string {
 
 // --- Labels and rows ----------------------------------------------------------------------
 
-/** "alpha-web · Run"; an unset action reads as "chưa chọn action" (never an empty label). */
+/** "alpha-web · Run"; an unset action reads as "no action selected" (never an empty label). */
 export function memberLabel(parts: {
   projectId: string;
   projectName?: string | null | undefined;
@@ -554,7 +531,8 @@ export function memberLabel(parts: {
   actionName?: string | null | undefined;
 }): string {
   const project = parts.projectName || parts.projectId;
-  const action = parts.actionName || (parts.actionId ? parts.actionId : 'chưa chọn action');
+  const action =
+    parts.actionName || (parts.actionId ? parts.actionId : translate('ws.member.noAction'));
   return `${project} · ${action}`;
 }
 
@@ -569,49 +547,29 @@ export type StateRow = {
   executionId: string | null;
 };
 
-/** Server reasons (English, docs/17 + packages/modules workspaces) with their Vietnamese text. */
-const EXACT_REASONS: Record<string, string> = {
-  'The start was cancelled.': 'Lần khởi động đã bị hủy trước khi member này chạy.',
-  'No start action is configured.': 'Member chưa có action khởi động.',
-  'It was not running.': 'Không đang chạy nên không cần dừng.',
-  'It is still running after the stop.': 'Vẫn còn chạy sau khi dừng.',
-  'The process failed to start.': 'Tiến trình không khởi động được.',
-  'The process timed out.': 'Tiến trình quá thời gian.',
-  'The execution was cancelled before it became ready.': 'Execution bị hủy trước khi sẵn sàng.',
-  'The execution record disappeared.': 'Bản ghi execution đã biến mất.',
-};
-
-const PATTERN_REASONS: [RegExp, (match: RegExpExecArray) => string][] = [
-  [
-    /^Blocked because a dependency did not start: (.*)\.$/,
-    (m) => `Bị chặn vì phụ thuộc không khởi động được: ${m[1]}.`,
-  ],
-  [/^Could not stop it: (.*)$/s, (m) => `Không dừng được: ${m[1]}`],
-  [/^The process exited with code (-?\d+)\.$/, (m) => `Tiến trình thoát với mã ${m[1]}.`],
-  [/^Did not finish within (\d+) ms\.$/, (m) => `Không kết thúc trong ${m[1]} ms.`],
-  [/^Did not become ready within (\d+) ms\.$/, (m) => `Không sẵn sàng trong ${m[1]} ms.`],
-];
-
-/** Vietnamese text for a known server reason; an unknown one is kept as is, empty becomes null. */
-export function translateMemberReason(reason: string | null | undefined): string | null {
-  if (!reason) return null;
-  const exact = EXACT_REASONS[reason];
-  if (exact) return exact;
-  for (const [pattern, build] of PATTERN_REASONS) {
-    const match = pattern.exec(reason);
-    if (match) return build(match);
+/**
+ * Text of a member's reason, from the stable `reasonCode` the server sends. A reason without a code
+ * (a free-form server message) is shown as it came, labelled as server content; none gives null.
+ */
+export function translateMemberReason(
+  member: Pick<WorkspaceRunMemberDto, 'reason' | 'reasonCode' | 'reasonParams'>,
+): string | null {
+  if (member.reasonCode) {
+    return translateDynamic(`ws.reason.${member.reasonCode}`, member.reasonParams);
   }
-  return reason;
+  return member.reason ? serverContentText(member.reason) : null;
 }
 
-/** Last execution state of a member, in words ("thất bại"), for the live status. */
+/** Last execution state of a member, in words ("failed"), for the live status. */
 export function lastStateText(lastState: string | null): string | null {
-  return lastState ? `Lần chạy gần nhất: ${stateLabel(lastState as ExecutionStateDto)}` : null;
+  return lastState
+    ? translate('ws.lastState', { state: stateLabel(lastState as ExecutionStateDto) })
+    : null;
 }
 
 /** The sentence for a blocked member, built from who blocked it (server text is not shown). */
 export function blockedReason(blockers: readonly string[]): string {
-  return `Bị chặn vì ${blockers.join(', ')} thất bại hoặc không khởi động được; member này sẽ không được chạy.`;
+  return translate('ws.blocked', { names: blockers.join(', ') });
 }
 
 /** Rows of a run, ordered by layer (dependencies first), then in the order the server sent. */
@@ -627,7 +585,7 @@ export function rowsFromRun(run: Pick<WorkspaceRunDto, 'members'>): StateRow[] {
       reason:
         member.blockedBy.length > 0
           ? blockedReason(member.blockedBy.map((id) => labels.get(id) ?? id))
-          : translateMemberReason(member.reason),
+          : translateMemberReason(member),
       executionId: member.executionId,
     })),
   );
@@ -675,9 +633,9 @@ export function validateWorkspaceForm(
   values: WorkspaceFormValues,
 ): Partial<Record<'name' | 'description', string>> {
   const errors: Partial<Record<'name' | 'description', string>> = {};
-  if (values.name.trim() === '') errors.name = 'Nhập tên workspace.';
-  else if (values.name.trim().length > 200) errors.name = 'Tên tối đa 200 ký tự.';
-  if (values.description.length > 4000) errors.description = 'Mô tả tối đa 4000 ký tự.';
+  if (values.name.trim() === '') errors.name = translate('ws.form.err.name');
+  else if (values.name.trim().length > 200) errors.name = translate('ws.form.err.nameLong');
+  if (values.description.length > 4000) errors.description = translate('ws.form.err.description');
   return errors;
 }
 

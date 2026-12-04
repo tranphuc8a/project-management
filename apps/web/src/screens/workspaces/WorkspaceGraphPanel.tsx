@@ -2,6 +2,7 @@ import { ArrowDownOutlined } from '@ant-design/icons';
 import { Typography } from 'antd';
 import type { WorkspaceGraphDto, WorkspaceMemberDto } from '@dwp/contracts';
 import { EmptyState } from '../../design-system';
+import { useT } from '../../i18n';
 import { dependenciesOf, groupByLayer, layerTitle, stopOrderText } from './workspace-model';
 
 /**
@@ -17,31 +18,28 @@ export function WorkspaceGraphPanel({
   graph: WorkspaceGraphDto;
   labelOf: (memberId: string) => string;
 }) {
+  const { t } = useT();
   const groups = groupByLayer(members, graph.layers, (member) => member.id);
   return (
     <section className="dwp-exec-panel" aria-labelledby="graph-heading">
       <Typography.Title level={2} id="graph-heading" className="dwp-exec-heading">
-        Đồ thị phụ thuộc
+        {t('ws.graph.heading')}
       </Typography.Title>
-      <Typography.Text type="secondary">
-        Mỗi lớp chỉ khởi động sau khi các phụ thuộc của nó ở lớp trước sẵn sàng; member cùng lớp
-        khởi động song song. Dừng theo thứ tự ngược lại.
-      </Typography.Text>
+      <Typography.Text type="secondary">{t('ws.graph.intro')}</Typography.Text>
       {members.length === 0 ? (
-        <EmptyState
-          compact
-          title="Chưa có member"
-          description="Thêm project vào workspace để dựng đồ thị."
-        />
+        <EmptyState compact title={t('ws.graph.empty')} description={t('ws.graph.emptyHint')} />
       ) : (
         <>
-          <ol className="dwp-ws-layers" aria-label="Các lớp khởi động">
+          <ol className="dwp-ws-layers" aria-label={t('ws.graph.layersAria')}>
             {groups.map((group) => (
               <li key={group.index} className="dwp-ws-layer">
                 <Typography.Title level={3} className="dwp-ws-layer-title">
                   {layerTitle(group.index, groups.length)}
                 </Typography.Title>
-                <ul className="dwp-ws-layer-members" aria-label={`Member lớp ${group.index + 1}`}>
+                <ul
+                  className="dwp-ws-layer-members"
+                  aria-label={t('ws.graph.layerMembersAria', { n: group.index + 1 })}
+                >
                   {group.items.map((member) => {
                     const deps = dependenciesOf(member.id, graph.dependencies);
                     return (
@@ -50,11 +48,11 @@ export function WorkspaceGraphPanel({
                         <span className="dwp-ws-deps">
                           {deps.length > 0 ? (
                             <>
-                              <ArrowDownOutlined aria-hidden="true" /> phụ thuộc vào:{' '}
+                              <ArrowDownOutlined aria-hidden="true" /> {t('ws.graph.dependsOn')}{' '}
                               {deps.map(labelOf).join(', ')}
                             </>
                           ) : (
-                            'không phụ thuộc member nào'
+                            t('ws.graph.noDeps')
                           )}
                         </span>
                       </li>
@@ -65,7 +63,7 @@ export function WorkspaceGraphPanel({
             ))}
           </ol>
           <Typography.Text type="secondary">
-            Thứ tự dừng (ngược lại): {stopOrderText(graph.stopOrder, labelOf)}
+            {t('ws.graph.stopOrder', { order: stopOrderText(graph.stopOrder, labelOf) })}
           </Typography.Text>
         </>
       )}

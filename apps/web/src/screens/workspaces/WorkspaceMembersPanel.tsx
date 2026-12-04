@@ -14,6 +14,7 @@ import {
   workspaceKeys,
 } from '../../api/workspaces';
 import { EmptyState, InlineError } from '../../design-system';
+import { useT } from '../../i18n';
 import { executionPath } from '../executions/ExecutionRow';
 import { navigateTo } from '../../shell/navigation';
 import { MemberFormModal } from './MemberFormModal';
@@ -46,6 +47,7 @@ export function WorkspaceMembersPanel({
   labelOf,
   locked,
 }: Props) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [adding, setAdding] = useState(false);
@@ -69,7 +71,7 @@ export function WorkspaceMembersPanel({
     mutationFn: (member: WorkspaceMemberDto) => deleteWorkspaceMember(workspaceId, member.id),
     onSuccess: async (_unused, member) => {
       await refresh();
-      void message.success(`Đã xóa member ${labelOf(member.id)}.`);
+      void message.success(t('ws.members.removed', { label: labelOf(member.id) }));
     },
   });
 
@@ -84,7 +86,7 @@ export function WorkspaceMembersPanel({
     <section className="dwp-exec-panel" aria-labelledby="members-heading">
       <div className="dwp-project-form-row">
         <Typography.Title level={2} id="members-heading" className="dwp-exec-heading">
-          Member ({members.length})
+          {t('ws.members.heading', { n: members.length })}
         </Typography.Title>
         <span className="dwp-projects-toolbar-spacer" />
         <Button
@@ -92,24 +94,16 @@ export function WorkspaceMembersPanel({
           disabled={locked}
           onClick={() => setAdding(true)}
         >
-          Thêm member
+          {t('ws.members.add')}
         </Button>
       </div>
-      {locked ? (
-        <Typography.Text type="secondary">
-          Đang khởi động hoặc dừng: tạm khóa chỉnh sửa member và phụ thuộc.
-        </Typography.Text>
-      ) : null}
+      {locked ? <Typography.Text type="secondary">{t('ws.members.locked')}</Typography.Text> : null}
       {failure ? <InlineError title={failure.title} description={failure.description} /> : null}
 
       {members.length === 0 ? (
-        <EmptyState
-          compact
-          title="Workspace chưa có member"
-          description="Thêm project (và action khởi động) để workspace có thể chạy."
-        />
+        <EmptyState compact title={t('ws.members.empty')} description={t('ws.members.emptyHint')} />
       ) : (
-        <ul className="dwp-exec-list" aria-label="Member của workspace">
+        <ul className="dwp-exec-list" aria-label={t('ws.members.listAria')}>
           {members.map((member) => {
             const live = liveOf(member.id);
             const others = members.filter((other) => other.id !== member.id);
@@ -127,25 +121,28 @@ export function WorkspaceMembersPanel({
                         className="dwp-exec-link"
                         onClick={() => navigateTo(executionPath(live.executionId as string))}
                       >
-                        Xem execution
-                        <span className="dwp-visually-hidden"> của {labelOf(member.id)}</span>
+                        {t('ws.members.viewExecution')}
+                        <span className="dwp-visually-hidden">
+                          {t('ws.members.viewExecutionOf', { label: labelOf(member.id) })}
+                        </span>
                       </Button>
                     ) : null}
                   </div>
                   <span className="dwp-ws-override-line">
-                    Override env: <code>{overrideKeysText(member.envOverrideKeys)}</code>
-                    {member.envOverrideKeys.length > 0 ? ' (giá trị không hiển thị)' : ''}
+                    {t('ws.members.override')}{' '}
+                    <code>{overrideKeysText(member.envOverrideKeys)}</code>
+                    {member.envOverrideKeys.length > 0 ? t('ws.members.overrideHidden') : ''}
                   </span>
                   <div className="dwp-ws-deps-editor">
                     <label htmlFor={`deps-${member.id}`} className="dwp-ws-deps-label">
-                      Phụ thuộc vào (khởi động sau)
+                      {t('ws.members.depsLabel')}
                     </label>
                     <Select
                       id={`deps-${member.id}`}
                       mode="multiple"
                       allowClear
                       className="dwp-ws-deps-select"
-                      placeholder="Không phụ thuộc member nào"
+                      placeholder={t('ws.members.depsPlaceholder')}
                       disabled={locked || others.length === 0}
                       loading={
                         setDependencies.isPending &&
@@ -166,15 +163,15 @@ export function WorkspaceMembersPanel({
                 <div className="dwp-ws-actions">
                   <Button
                     icon={<EditOutlined aria-hidden="true" />}
-                    aria-label={`Sửa member ${labelOf(member.id)}`}
+                    aria-label={t('ws.members.editAria', { label: labelOf(member.id) })}
                     disabled={locked}
                     onClick={() => setEditing(member)}
                   />
                   <Popconfirm
-                    title={`Xóa member ${labelOf(member.id)}?`}
-                    description="Member và các phụ thuộc liên quan bị xóa khỏi workspace. Tiến trình đang chạy của nó không bị dừng."
-                    okText="Xóa member"
-                    cancelText="Không xóa"
+                    title={t('ws.members.removeTitle', { label: labelOf(member.id) })}
+                    description={t('ws.members.removeDesc')}
+                    okText={t('ws.members.removeOk')}
+                    cancelText={t('ws.members.removeCancel')}
                     okButtonProps={{ danger: true }}
                     disabled={locked}
                     onConfirm={() => removeMember.mutate(member)}
@@ -182,7 +179,7 @@ export function WorkspaceMembersPanel({
                     <Button
                       danger
                       icon={<DeleteOutlined aria-hidden="true" />}
-                      aria-label={`Xóa member ${labelOf(member.id)}`}
+                      aria-label={t('ws.members.removeAria', { label: labelOf(member.id) })}
                       disabled={locked}
                     />
                   </Popconfirm>

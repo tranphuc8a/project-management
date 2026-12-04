@@ -461,42 +461,43 @@ describe('error mapping', () => {
   it('falls back to the server message', () => {
     expect(describeWorkspaceError(new Error('boom'))).toMatchObject({
       title: 'Thao tác thất bại',
-      description: 'boom',
+      description: expect.stringContaining('boom'),
     });
   });
 });
 
 describe('server reasons are shown in Vietnamese', () => {
-  it('translates every known workspace reason', () => {
-    const cases: [string, string][] = [
-      ['The start was cancelled.', 'Lần khởi động đã bị hủy trước khi member này chạy.'],
-      ['No start action is configured.', 'Member chưa có action khởi động.'],
-      ['It was not running.', 'Không đang chạy nên không cần dừng.'],
-      ['It is still running after the stop.', 'Vẫn còn chạy sau khi dừng.'],
-      ['The process failed to start.', 'Tiến trình không khởi động được.'],
-      ['The process timed out.', 'Tiến trình quá thời gian.'],
-      ['The process exited with code 3.', 'Tiến trình thoát với mã 3.'],
-      ['Could not stop it: EPERM', 'Không dừng được: EPERM'],
-      ['Did not become ready within 5000 ms.', 'Không sẵn sàng trong 5000 ms.'],
-      ['Did not finish within 9000 ms.', 'Không kết thúc trong 9000 ms.'],
-      [
-        'The execution was cancelled before it became ready.',
-        'Execution bị hủy trước khi sẵn sàng.',
-      ],
-      ['The execution record disappeared.', 'Bản ghi execution đã biến mất.'],
-      [
-        'Blocked because a dependency did not start: db.',
-        'Bị chặn vì phụ thuộc không khởi động được: db.',
-      ],
+  it('translates every known workspace reason code', () => {
+    const cases: [string, Record<string, string | number> | undefined, string][] = [
+      ['start_cancelled', undefined, 'Lần khởi động đã bị hủy trước khi member này chạy.'],
+      ['no_start_action', undefined, 'Member chưa có action khởi động.'],
+      ['not_running', undefined, 'Không đang chạy nên không cần dừng.'],
+      ['still_running_after_stop', undefined, 'Vẫn còn chạy sau khi dừng.'],
+      ['process_failed_to_start', undefined, 'Tiến trình không khởi động được.'],
+      ['process_timed_out', undefined, 'Tiến trình quá thời gian.'],
+      ['process_exit_code', { code: 3 }, 'Tiến trình thoát với mã 3.'],
+      ['stop_failed', { detail: 'EPERM' }, 'Không dừng được: EPERM'],
+      ['ready_timeout', { ms: 5000 }, 'Không sẵn sàng trong 5000 ms.'],
+      ['finish_timeout', { ms: 9000 }, 'Không kết thúc trong 9000 ms.'],
+      ['cancelled_before_ready', undefined, 'Execution bị hủy trước khi sẵn sàng.'],
+      ['execution_record_missing', undefined, 'Bản ghi execution đã biến mất.'],
+      ['dependency_blocked', { names: 'db' }, 'Bị chặn vì phụ thuộc không khởi động được: db.'],
     ];
-    for (const [english, vietnamese] of cases)
-      expect(translateMemberReason(english)).toBe(vietnamese);
+    for (const [reasonCode, reasonParams, vietnamese] of cases) {
+      expect(
+        translateMemberReason({
+          reason: 'x',
+          reasonCode: reasonCode as never,
+          reasonParams: reasonParams as never,
+        }),
+      ).toBe(vietnamese);
+    }
   });
 
-  it('keeps unknown text and drops empty', () => {
-    expect(translateMemberReason('Something new')).toBe('Something new');
-    expect(translateMemberReason(null)).toBeNull();
-    expect(translateMemberReason('')).toBeNull();
+  it('keeps unknown text (labelled as server content) and drops empty', () => {
+    expect(translateMemberReason({ reason: 'Something new' })).toContain('Something new');
+    expect(translateMemberReason({ reason: null })).toBeNull();
+    expect(translateMemberReason({ reason: '' })).toBeNull();
   });
 
   it('words the last execution state in Vietnamese', () => {
@@ -517,6 +518,8 @@ describe('server reasons are shown in Vietnamese', () => {
             layer: 0,
             state: 'failed',
             reason: 'The process exited with code 1.',
+            reasonCode: 'process_exit_code',
+            reasonParams: { code: 1 },
           }),
           runMember({
             memberId: 'web',

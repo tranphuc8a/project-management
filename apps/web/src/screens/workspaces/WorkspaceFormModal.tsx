@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceDto } from '@dwp/contracts';
 import { envKeys, listEnvProfiles } from '../../api/environments';
 import { createWorkspace, updateWorkspace, workspaceKeys } from '../../api/workspaces';
+import { useT } from '../../i18n';
 import {
   describeWorkspaceError,
   emptyWorkspaceForm,
@@ -23,6 +24,7 @@ type Props = {
 
 /** Create or edit a workspace record (name, description, shared environment profile). */
 export function WorkspaceFormModal({ workspace, onClose, onSaved }: Props) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [form] = Form.useForm<WorkspaceFormValues>();
@@ -38,7 +40,9 @@ export function WorkspaceFormModal({ workspace, onClose, onSaved }: Props) {
     },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: workspaceKeys.all });
-      void message.success(editing ? 'Đã lưu workspace.' : `Đã tạo workspace ${saved.name}.`);
+      void message.success(
+        editing ? t('ws.form.saved') : t('ws.form.created', { name: saved.name }),
+      );
       onSaved?.(saved);
       onClose();
     },
@@ -46,7 +50,7 @@ export function WorkspaceFormModal({ workspace, onClose, onSaved }: Props) {
       const described = describeWorkspaceError(error);
       setFailure(described);
       if (described.code === 'WORKSPACE_NAME_CONFLICT') {
-        form.setFields([{ name: 'name', errors: ['Tên này đã được dùng.'] }]);
+        form.setFields([{ name: 'name', errors: [t('ws.form.nameTaken')] }]);
       }
     },
   });
@@ -67,9 +71,9 @@ export function WorkspaceFormModal({ workspace, onClose, onSaved }: Props) {
   return (
     <Modal
       open
-      title={editing ? `Sửa workspace ${workspace.name}` : 'Tạo workspace'}
-      okText={editing ? 'Lưu workspace' : 'Tạo workspace'}
-      cancelText="Hủy"
+      title={editing ? t('ws.form.titleEdit', { name: workspace.name }) : t('workspaces.create')}
+      okText={editing ? t('ws.form.okEdit') : t('workspaces.create')}
+      cancelText={t('ws.cancel')}
       confirmLoading={save.isPending}
       onOk={submit}
       onCancel={onClose}
@@ -91,21 +95,21 @@ export function WorkspaceFormModal({ workspace, onClose, onSaved }: Props) {
         onFinish={submit}
         autoComplete="off"
       >
-        <Form.Item name="name" label="Tên" required>
+        <Form.Item name="name" label={t('ws.form.name')} required>
           <Input maxLength={200} />
         </Form.Item>
-        <Form.Item name="description" label="Mô tả">
+        <Form.Item name="description" label={t('ws.form.description')}>
           <Input.TextArea rows={2} maxLength={4000} />
         </Form.Item>
         <Form.Item
           name="sharedEnvProfileId"
-          label="Profile môi trường dùng chung"
-          extra="Lớp biến “workspace” áp dụng cho mọi member khi chạy. Không bắt buộc."
+          label={t('ws.form.sharedProfile')}
+          extra={t('ws.form.sharedExtra')}
         >
           <Select
             className="dwp-ws-select"
             allowClear
-            placeholder="Không dùng profile chung"
+            placeholder={t('ws.form.sharedPlaceholder')}
             loading={profiles.isPending}
             options={(profiles.data ?? []).map((profile) => ({
               value: profile.id,

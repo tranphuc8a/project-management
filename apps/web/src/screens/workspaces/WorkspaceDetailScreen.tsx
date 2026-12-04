@@ -23,6 +23,7 @@ import {
   workspaceKeys,
 } from '../../api/workspaces';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { StateBadge } from './StateBadge';
 import { DeleteWorkspaceModal } from './DeleteWorkspaceModal';
@@ -47,6 +48,7 @@ import '../projects/projects.css';
 import './workspaces.css';
 
 export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { connected } = useWorkspaceLive(workspaceId);
   const [editing, setEditing] = useState(false);
@@ -130,25 +132,22 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
       icon={<ArrowLeftOutlined aria-hidden="true" />}
       onClick={() => navigateTo('/workspaces')}
     >
-      Quay lại Workspaces
+      {t('ws.detail.back')}
     </Button>
   );
 
-  if (detail.isPending) return <LoadingState label="Đang tải workspace" />;
+  if (detail.isPending) return <LoadingState label={t('ws.detail.loading')} />;
   if (detail.isError) {
     const missing = detail.error instanceof ApiClientError && detail.error.status === 404;
     return (
       <div className="dwp-projects-screen">
         {back}
         {missing ? (
-          <EmptyState
-            title="Không tìm thấy workspace"
-            description="Workspace không tồn tại hoặc đã bị xóa."
-          />
+          <EmptyState title={t('ws.detail.notFound')} description={t('ws.detail.notFoundHint')} />
         ) : (
           <ErrorState
-            title="Không tải được workspace"
-            description={detail.error.message}
+            title={t('ws.detail.loadError')}
+            description={describeWorkspaceError(detail.error, labelOf).description}
             onRetry={() => void detail.refetch()}
           />
         )}
@@ -165,7 +164,7 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
   const startDisabled = members.length === 0 || busy || blockedByReadiness;
   const stopOrder = graph.data
     ? stopOrderText(graph.data.stopOrder, labelOf)
-    : 'ngược với thứ tự khởi động';
+    : t('ws.stopOrder.default');
   const failure = start.isError
     ? describeWorkspaceError(start.error, labelOf)
     : stop.isError
@@ -178,14 +177,14 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
         {back}
         <span className="dwp-projects-toolbar-spacer" />
         <Button icon={<EditOutlined aria-hidden="true" />} onClick={() => setEditing(true)}>
-          Sửa workspace
+          {t('ws.detail.edit')}
         </Button>
         <Button
           danger
           icon={<DeleteOutlined aria-hidden="true" />}
           onClick={() => setDeleting(true)}
         >
-          Xóa workspace
+          {t('ws.detail.delete')}
         </Button>
       </div>
 
@@ -202,13 +201,13 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
           </Typography.Paragraph>
         ) : null}
         <div className="dwp-exec-row-meta">
-          <span>{members.length} member</span>
+          <span>{t('workspaces.fact.members', { n: members.length })}</span>
           <span>
-            Profile chung:{' '}
+            {t('ws.detail.sharedProfile')}{' '}
             {workspace.sharedEnvProfileId ? (
               <code>{workspace.sharedEnvProfileId}</code>
             ) : (
-              'không dùng'
+              t('ws.detail.sharedNone')
             )}
           </span>
         </div>
@@ -218,10 +217,10 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
             type="warning"
             showIcon
             icon={<WarningFilled aria-hidden="true" />}
-            title={`${unready.issues.length} member chưa chạy được`}
+            title={t('ws.detail.unready', { n: unready.issues.length })}
             description={
               <>
-                <ul className="dwp-ws-issues" aria-label="Member chưa cấu hình">
+                <ul className="dwp-ws-issues" aria-label={t('ws.detail.unreadyAria')}>
                   {unready.issues.map((issue) => (
                     <li key={issue.memberId}>
                       {labelOf(issue.memberId)}: {issueText(issue.code)}
@@ -232,14 +231,14 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
                   checked={skipUnconfigured}
                   onChange={(event) => setSkipUnconfigured(event.target.checked)}
                 >
-                  Bỏ qua member chưa cấu hình khi khởi động
+                  {t('ws.detail.skipUnconfigured')}
                 </Checkbox>
               </>
             }
           />
         ) : null}
 
-        <div className="dwp-ws-controls" role="group" aria-label="Điều khiển workspace">
+        <div className="dwp-ws-controls" role="group" aria-label={t('ws.detail.controlsAria')}>
           <Button
             type="primary"
             icon={<CaretRightOutlined aria-hidden="true" />}
@@ -248,19 +247,17 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
             aria-describedby={startDisabled ? 'start-note' : undefined}
             onClick={() => start.mutate()}
           >
-            Khởi động workspace
+            {t('ws.detail.start')}
           </Button>
           <Popconfirm
-            title={`Dừng workspace ${workspace.name}?`}
+            title={t('ws.detail.stopTitle', { name: workspace.name })}
             description={
               <span className="dwp-ws-confirm">
-                Dừng theo thứ tự ngược: {stopOrder}. Mọi tiến trình đang chạy của các member sẽ bị
-                kết thúc (member phụ thuộc dừng trước dependency của nó) và không thử lại. Nếu đang
-                khởi động, phần chưa khởi động bị hủy.
+                {t('ws.detail.stopDesc', { order: stopOrder })}
               </span>
             }
-            okText="Dừng workspace"
-            cancelText="Không dừng"
+            okText={t('ws.detail.stopOk')}
+            cancelText={t('ws.detail.stopCancel')}
             okButtonProps={{ danger: true }}
             onConfirm={() => stop.mutate()}
           >
@@ -270,26 +267,26 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
               loading={stop.isPending}
               disabled={members.length === 0 || stop.isPending}
             >
-              Dừng workspace
+              {t('ws.detail.stop')}
             </Button>
           </Popconfirm>
         </div>
         <Typography.Text type="secondary" id="start-note" className="dwp-exec-note">
           {members.length === 0
-            ? 'Thêm member để có thể khởi động.'
+            ? t('ws.detail.note.noMembers')
             : busy
-              ? 'Đang có lần khởi động/dừng chạy; đợi nó kết thúc.'
+              ? t('ws.detail.note.busy')
               : blockedByReadiness
-                ? 'Chọn action cho các member chưa cấu hình hoặc bật “Bỏ qua member chưa cấu hình”.'
-                : 'Một thao tác khởi động mọi member theo thứ tự phụ thuộc; không đợi service sẵn sàng hoàn toàn.'}
+                ? t('ws.detail.note.unready')
+                : t('ws.detail.note.ready')}
         </Typography.Text>
         {failure ? <InlineError title={failure.title} description={failure.description} /> : null}
       </section>
 
       {status.isError || runs.isError ? (
         <InlineError
-          title="Không cập nhật được trạng thái"
-          description={(status.error ?? runs.error)?.message ?? 'Không rõ nguyên nhân.'}
+          title={t('ws.detail.statusError')}
+          description={describeWorkspaceError(status.error ?? runs.error, labelOf).description}
           onRetry={() => {
             void status.refetch();
             void runs.refetch();
@@ -307,11 +304,11 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
       />
 
       {graph.isPending ? (
-        <LoadingState label="Đang tải đồ thị phụ thuộc" />
+        <LoadingState label={t('ws.detail.graphLoading')} />
       ) : graph.isError ? (
         <ErrorState
-          title="Không tải được đồ thị phụ thuộc"
-          description={graph.error.message}
+          title={t('ws.detail.graphError')}
+          description={describeWorkspaceError(graph.error, labelOf).description}
           onRetry={() => void graph.refetch()}
         />
       ) : (

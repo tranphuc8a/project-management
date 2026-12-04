@@ -2,6 +2,7 @@ import { Alert, App as AntdApp, Button, Modal, Typography } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { WorkspaceDto } from '@dwp/contracts';
 import { deleteWorkspace, workspaceKeys } from '../../api/workspaces';
+import { useT } from '../../i18n';
 import { describeWorkspaceError } from './workspace-model';
 
 /** Names what deleting a workspace does (and does not do) before it happens. */
@@ -16,13 +17,14 @@ export function DeleteWorkspaceModal({
   onClose: () => void;
   onDeleted: () => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const remove = useMutation({
     mutationFn: () => deleteWorkspace(workspace.id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: workspaceKeys.all });
-      void message.success(`Đã xóa workspace ${workspace.name}.`);
+      void message.success(t('ws.delete.done', { name: workspace.name }));
       onDeleted();
       onClose();
     },
@@ -31,13 +33,13 @@ export function DeleteWorkspaceModal({
   return (
     <Modal
       open
-      title={`Xóa workspace ${workspace.name}?`}
+      title={t('ws.delete.title', { name: workspace.name })}
       onCancel={onClose}
       mask={{ closable: false }}
       footer={
         <>
           <Button autoFocus onClick={onClose}>
-            Hủy
+            {t('ws.cancel')}
           </Button>
           <Button
             danger
@@ -46,23 +48,23 @@ export function DeleteWorkspaceModal({
             disabled={remove.isPending}
             onClick={() => remove.mutate()}
           >
-            Xóa workspace
+            {t('ws.delete.ok')}
           </Button>
         </>
       }
     >
       <Typography.Paragraph>
-        Chỉ <strong>bản ghi workspace</strong>
+        {t('ws.delete.only')} <strong>{t('ws.delete.record')}</strong>
         {memberCount !== null
-          ? ` và ${memberCount} member cùng phụ thuộc của nó`
-          : ' cùng member và phụ thuộc của nó'}{' '}
-        bị xóa. Project, action và lịch sử execution được giữ nguyên.
+          ? t('ws.delete.withMembers', { n: memberCount })
+          : t('ws.delete.withMembersUnknown')}{' '}
+        {t('ws.delete.keep')}
       </Typography.Paragraph>
       <Alert
         type="warning"
         showIcon
-        title="Service đang chạy không bị dừng"
-        description="Xóa workspace không dừng tiến trình nào. Muốn dừng, hãy dừng workspace trước hoặc dùng màn Processes. Không thể xóa khi workspace đang khởi động hoặc dừng."
+        title={t('ws.delete.warnTitle')}
+        description={t('ws.delete.warnDesc')}
       />
       {failure ? (
         <Alert

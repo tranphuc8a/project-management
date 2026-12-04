@@ -11,6 +11,13 @@ import type {
   WorkflowValidationResultDto,
 } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
+import {
+  describeError,
+  serverContentText,
+  translate,
+  translateDynamic,
+  type PlainKey,
+} from '../../i18n';
 import { errorDomainCode } from '../environments/env-model';
 import type { StateDisplay } from '../workspaces/workspace-model';
 
@@ -231,35 +238,38 @@ export function validateDrafts(drafts: readonly NodeDraft[]): DraftIssue[] {
   drafts.forEach((draft, index) => {
     const add = (field: string, message: string) => issues.push({ index, field, message });
     if (!NODE_ID.test(draft.id)) {
-      add('id', 'Id gồm chữ, số, “_” và “-”, dài 1–64 ký tự.');
+      add('id', translate('wf.draft.idFormat'));
     } else if (seen.has(draft.id)) {
-      add('id', `Id “${draft.id}” bị trùng với node ${(seen.get(draft.id) ?? 0) + 1}.`);
+      add(
+        'id',
+        translate('wf.draft.idDuplicate', { id: draft.id, n: (seen.get(draft.id) ?? 0) + 1 }),
+      );
     } else {
       seen.set(draft.id, index);
     }
     if (draft.type === 'action' && draft.actionId.trim() === '') {
-      add('actionId', 'Chọn action cho node này.');
+      add('actionId', translate('wf.draft.pickAction'));
     }
     if (draft.type === 'script' && draft.executable.trim() === '') {
-      add('executable', 'Nhập chương trình cần chạy (không qua shell).');
+      add('executable', translate('wf.draft.executable'));
     }
     const range = (field: string, value: string, min: number, max: number, label: string) => {
       if (value.trim() === '') return;
       const number = Number(value);
       if (!Number.isInteger(number) || number < min || number > max) {
-        add(field, `${label} phải là số nguyên từ ${min} đến ${max}.`);
+        add(field, translate('wf.draft.range', { label, min, max }));
       }
     };
-    range('timeoutMs', draft.timeoutMs, 1, 86_400_000, 'Timeout (ms)');
-    range('maxAttempts', draft.maxAttempts, 1, 10, 'Số lần thử');
-    range('retryDelayMs', draft.retryDelayMs, 0, 3_600_000, 'Chờ giữa các lần thử (ms)');
+    range('timeoutMs', draft.timeoutMs, 1, 86_400_000, translate('wf.draft.label.timeout'));
+    range('maxAttempts', draft.maxAttempts, 1, 10, translate('wf.draft.label.attempts'));
+    range('retryDelayMs', draft.retryDelayMs, 0, 3_600_000, translate('wf.draft.label.delay'));
     if (draft.retryDelayMs.trim() !== '' && draft.maxAttempts.trim() === '') {
-      add('maxAttempts', 'Nhập số lần thử khi đã đặt thời gian chờ giữa các lần.');
+      add('maxAttempts', translate('wf.draft.attemptsNeeded'));
     }
     if (draft.conditionKind === 'expression' && draft.expression.trim() === '') {
-      add('expression', 'Nhập biểu thức điều kiện.');
+      add('expression', translate('wf.draft.expressionNeeded'));
     }
-    if (draft.dependsOn.includes(draft.id)) add('dependsOn', 'Node không thể chạy sau chính nó.');
+    if (draft.dependsOn.includes(draft.id)) add('dependsOn', translate('wf.draft.selfDependency'));
   });
   return issues;
 }
@@ -278,16 +288,16 @@ export function parseDefinitionJson(source: string): ParsedDefinition {
   try {
     value = JSON.parse(source);
   } catch (error) {
-    return { ok: false, error: `JSON không hợp lệ: ${(error as Error).message}` };
+    return { ok: false, error: translate('wf.json.invalid', { detail: (error as Error).message }) };
   }
-  if (!isRecord(value)) return { ok: false, error: 'Định nghĩa phải là một object JSON.' };
-  if (!Array.isArray(value.nodes)) return { ok: false, error: 'Thiếu mảng "nodes".' };
+  if (!isRecord(value)) return { ok: false, error: translate('wf.json.notObject') };
+  if (!Array.isArray(value.nodes)) return { ok: false, error: translate('wf.json.noNodes') };
   const bad = value.nodes.findIndex((node) => !isRecord(node));
-  if (bad >= 0) return { ok: false, error: `nodes[${bad}] phải là một object.` };
+  if (bad >= 0) return { ok: false, error: translate('wf.json.nodeNotObject', { i: bad }) };
   const edges = value.edges ?? [];
-  if (!Array.isArray(edges)) return { ok: false, error: '"edges" phải là một mảng.' };
+  if (!Array.isArray(edges)) return { ok: false, error: translate('wf.json.edgesNotArray') };
   const badEdge = edges.findIndex((edge) => !isRecord(edge));
-  if (badEdge >= 0) return { ok: false, error: `edges[${badEdge}] phải là một object.` };
+  if (badEdge >= 0) return { ok: false, error: translate('wf.json.edgeNotObject', { i: badEdge }) };
   return {
     ok: true,
     definition: {
@@ -326,9 +336,9 @@ export function validateWorkflowForm(
   values: WorkflowFormValues,
 ): Partial<Record<'name' | 'description', string>> {
   const errors: Partial<Record<'name' | 'description', string>> = {};
-  if (values.name.trim() === '') errors.name = 'Nhập tên workflow.';
-  else if (values.name.trim().length > 200) errors.name = 'Tên tối đa 200 ký tự.';
-  if (values.description.length > 4000) errors.description = 'Mô tả tối đa 4000 ký tự.';
+  if (values.name.trim() === '') errors.name = translate('wf.form.err.name');
+  else if (values.name.trim().length > 200) errors.name = translate('wf.form.err.nameLong');
+  if (values.description.length > 4000) errors.description = translate('wf.form.err.description');
   return errors;
 }
 
@@ -418,8 +428,9 @@ export function isRemoteIssue(issue: ServerIssue): boolean {
   );
 }
 
-export const REMOTE_NOTICE =
-  'Workflow chỉ chạy trên máy này: định nghĩa có URL, host, ssh, server hoặc target từ xa bị từ chối. Xóa các thuộc tính đó khỏi node.';
+export function remoteNotice(): string {
+  return translate('wf.remoteNotice');
+}
 
 export type WorkflowFailure = {
   code: string | null;
@@ -440,97 +451,65 @@ function issueList(value: unknown): ServerIssue[] {
 
 /** Turns any failure of the Workflows endpoints into text a user can act on. */
 export function describeWorkflowError(error: unknown): WorkflowFailure {
-  const code = errorDomainCode(error) ?? null;
-  const message = error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
   const details = error instanceof ApiClientError ? error.details : undefined;
-  switch (code) {
-    case 'WORKFLOW_INVALID': {
-      const issues = issueList(details?.issues);
-      const remote = issues.some(isRemoteIssue);
-      return {
-        code,
-        issues,
-        title: 'Định nghĩa workflow không hợp lệ',
-        description: remote
-          ? REMOTE_NOTICE
-          : `${issues.length} vấn đề cần sửa; không lưu gì. Xem từng node bên dưới.`,
-      };
-    }
-    case 'WORKFLOW_NAME_CONFLICT':
-      return {
-        code,
-        issues: [],
-        title: 'Tên workflow đã tồn tại',
-        description: 'Đã có workflow cùng tên. Chọn tên khác.',
-      };
-    case 'WORKFLOW_NOT_FOUND':
-      return {
-        code,
-        issues: [],
-        title: 'Workflow không còn tồn tại',
-        description: 'Workflow đã bị xóa. Các run đã chạy vẫn được giữ.',
-      };
-    case 'WORKFLOW_RUN_NOT_FOUND':
-      return {
-        code,
-        issues: [],
-        title: 'Run không tồn tại',
-        description: 'Run không có trong lịch sử.',
-      };
-    case 'WORKFLOW_NODE_NOT_FOUND':
-      return {
-        code,
-        issues: [],
-        title: 'Node không có trong run',
-        description: 'Node này không thuộc run đang xem.',
-      };
-    default:
-      if (error instanceof ApiClientError && error.status === 404) {
-        return {
-          code,
-          issues: [],
-          title: 'Không còn tồn tại',
-          description: 'Mục này đã bị xóa. Làm mới để xem trạng thái mới nhất.',
-        };
-      }
-      return { code, issues: [], title: 'Thao tác thất bại', description: message };
-  }
+  const issues = errorDomainCode(error) === 'WORKFLOW_INVALID' ? issueList(details?.issues) : [];
+  const view = describeError(error, {
+    byStatus: { 404: { title: 'wf.err.gone.title', description: 'wf.err.gone.desc' } },
+    params: () => ({ n: issues.length }),
+  });
+  const remote = view.code === 'WORKFLOW_INVALID' && issues.some(isRemoteIssue);
+  return {
+    code: view.code,
+    issues,
+    title: view.title,
+    description: remote ? remoteNotice() : view.description,
+  };
 }
 
 export function validationSummary(result: WorkflowValidationResultDto): string {
-  return result.valid ? 'Định nghĩa hợp lệ.' : `${result.issues.length} vấn đề trong định nghĩa.`;
+  return result.valid
+    ? translate('wf.validation.valid')
+    : translate('wf.validation.issues', { n: result.issues.length });
 }
 
 // --- States -------------------------------------------------------------------------------
 
-const runStates: Record<WorkflowRunStateDto, StateDisplay> = {
-  queued: { kind: 'execution', state: 'Queued', label: 'Trong hàng đợi' },
-  running: { kind: 'execution', state: 'Running', label: 'Đang chạy' },
-  succeeded: { kind: 'execution', state: 'Succeeded', label: 'Thành công' },
-  failed: { kind: 'execution', state: 'Failed', label: 'Thất bại' },
-  cancelled: { kind: 'execution', state: 'Cancelled', label: 'Đã hủy' },
+type StateEntry = { kind: StateDisplay['kind']; state: string; labelKey: PlainKey };
+
+const runStates: Record<WorkflowRunStateDto, StateEntry> = {
+  queued: { kind: 'execution', state: 'Queued', labelKey: 'wf.runState.queued' },
+  running: { kind: 'execution', state: 'Running', labelKey: 'wf.runState.running' },
+  succeeded: { kind: 'execution', state: 'Succeeded', labelKey: 'wf.runState.succeeded' },
+  failed: { kind: 'execution', state: 'Failed', labelKey: 'wf.runState.failed' },
+  cancelled: { kind: 'execution', state: 'Cancelled', labelKey: 'wf.runState.cancelled' },
 };
+
+function display(entry: StateEntry): StateDisplay {
+  return { kind: entry.kind, state: entry.state, label: translate(entry.labelKey) };
+}
 
 export const RUN_STATES = Object.keys(runStates) as WorkflowRunStateDto[];
 
 export function runStateDisplay(state: WorkflowRunStateDto): StateDisplay {
-  return runStates[state] ?? { kind: 'service', state: 'Unknown', label: String(state) };
+  const entry = runStates[state];
+  return entry ? display(entry) : { kind: 'service', state: 'Unknown', label: String(state) };
 }
 
-const nodeStates: Record<WorkflowNodeRunStateDto, StateDisplay> = {
-  pending: { kind: 'execution', state: 'Pending', label: 'Chờ' },
-  running: { kind: 'execution', state: 'Running', label: 'Đang chạy' },
-  succeeded: { kind: 'execution', state: 'Succeeded', label: 'Thành công' },
-  failed: { kind: 'execution', state: 'Failed', label: 'Thất bại' },
-  skipped: { kind: 'service', state: 'Stopped', label: 'Bỏ qua' },
-  cancelled: { kind: 'execution', state: 'Cancelled', label: 'Đã hủy' },
-  timed_out: { kind: 'execution', state: 'TimedOut', label: 'Quá thời gian' },
+const nodeStates: Record<WorkflowNodeRunStateDto, StateEntry> = {
+  pending: { kind: 'execution', state: 'Pending', labelKey: 'wf.nodeState.pending' },
+  running: { kind: 'execution', state: 'Running', labelKey: 'wf.nodeState.running' },
+  succeeded: { kind: 'execution', state: 'Succeeded', labelKey: 'wf.nodeState.succeeded' },
+  failed: { kind: 'execution', state: 'Failed', labelKey: 'wf.nodeState.failed' },
+  skipped: { kind: 'service', state: 'Stopped', labelKey: 'wf.nodeState.skipped' },
+  cancelled: { kind: 'execution', state: 'Cancelled', labelKey: 'wf.nodeState.cancelled' },
+  timed_out: { kind: 'execution', state: 'TimedOut', labelKey: 'wf.nodeState.timed_out' },
 };
 
 export const NODE_STATES = Object.keys(nodeStates) as WorkflowNodeRunStateDto[];
 
 export function nodeStateDisplay(state: WorkflowNodeRunStateDto): StateDisplay {
-  return nodeStates[state] ?? { kind: 'service', state: 'Unknown', label: String(state) };
+  const entry = nodeStates[state];
+  return entry ? display(entry) : { kind: 'service', state: 'Unknown', label: String(state) };
 }
 
 export function isRunActive(state: WorkflowRunStateDto | undefined): boolean {
@@ -545,10 +524,10 @@ export function conditionLabel(node: {
   condition?: 'success' | 'failure' | 'always' | { expression: string } | undefined;
 }): string {
   const condition = node.condition;
-  if (condition === undefined || condition === 'success') return 'khi phụ thuộc thành công';
-  if (condition === 'failure') return 'khi phụ thuộc thất bại';
-  if (condition === 'always') return 'luôn chạy';
-  return `khi ${condition.expression}`;
+  if (condition === undefined || condition === 'success') return translate('wf.condition.success');
+  if (condition === 'failure') return translate('wf.condition.failure');
+  if (condition === 'always') return translate('wf.condition.always');
+  return translate('wf.condition.expression', { expression: condition.expression });
 }
 
 // --- Realtime merge -----------------------------------------------------------------------
@@ -614,40 +593,30 @@ export function nodeRows(detail: WorkflowRunDetailDto): NodeRow[] {
   }));
 }
 
-const NODE_REASONS: Record<string, string> = {
-  'condition is false': 'điều kiện không thỏa',
-  'a dependency did not succeed': 'có phụ thuộc không thành công',
-  'no dependency failed': 'không có phụ thuộc nào thất bại',
-  'run cancelled': 'run đã bị hủy',
-};
-
-/** Vietnamese text for a known engine reason (docs/17, core engine); unknown text is kept. */
-export function translateNodeReason(reason: string | null | undefined): string {
-  if (!reason) return 'không rõ lý do';
-  const known = NODE_REASONS[reason];
-  if (known) return known;
-  const expression = /^condition could not be evaluated: (.*)$/s.exec(reason);
-  return expression ? `không đánh giá được điều kiện: ${expression[1]}` : reason;
+/**
+ * Text of why a node was skipped, from the stable `reasonCode` the server sends. A reason without
+ * a code is shown as the server wrote it, labelled as such; none at all reads "reason unknown".
+ */
+export function translateNodeReason(
+  node: Pick<WorkflowNodeRunDto, 'reason' | 'reasonCode' | 'reasonParams'>,
+): string {
+  if (node.reasonCode) return translateDynamic(`wf.reason.${node.reasonCode}`, node.reasonParams);
+  return node.reason ? serverContentText(node.reason) : translate('wf.reason.unknown');
 }
 
-const SCRIPT_STATES: Record<string, string> = {
-  failed: 'thất bại',
-  timed_out: 'quá thời gian',
-  cancelled: 'đã hủy',
-};
-
-/** Vietnamese text for the engine's own node errors; script stderr and other text is kept. */
-export function translateNodeError(error: string): string {
-  const state = /^Script (failed|timed_out|cancelled)$/.exec(error);
-  if (state) return `Script ${SCRIPT_STATES[state[1] as string]}.`;
-  const start = /^Failed to start script: (.*)$/s.exec(error);
-  return start ? `Không khởi động được script: ${start[1]}` : error;
+/**
+ * Text of a node's `error` when it is one of the engine's own messages (`errorCode`); script
+ * stderr and anything else is data and is shown unchanged.
+ */
+export function translateNodeError(
+  node: Pick<WorkflowNodeRunDto, 'error' | 'errorCode' | 'errorParams'>,
+): string {
+  if (node.errorCode) return translateDynamic(`wf.error.${node.errorCode}`, node.errorParams);
+  return node.error ?? '';
 }
-
-const TRIGGERS: Record<string, string> = { manual: 'thủ công' };
 
 export function triggerLabel(trigger: string): string {
-  return TRIGGERS[trigger] ?? trigger;
+  return trigger === 'manual' ? translate('wf.trigger.manual') : trigger;
 }
 
 /** Live clock only while the run is active; a finished run without `endedAt` has no duration. */
@@ -672,8 +641,8 @@ export function workflowRunPath(runId: string): string {
 export const OUTPUT_LIMIT_BYTES = 64 * 1024;
 
 export function outputNote(output: string): string {
-  if (output === '') return 'Node chưa có output.';
-  return output.length >= OUTPUT_LIMIT_BYTES
-    ? 'Đang hiển thị đoạn cuối của output (tối đa 64 KiB).'
-    : 'Output đầy đủ của lần thử gần nhất.';
+  if (output === '') return translate('wf.outputNote.empty');
+  return translate(
+    output.length >= OUTPUT_LIMIT_BYTES ? 'wf.outputNote.tail' : 'wf.outputNote.full',
+  );
 }
