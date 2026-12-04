@@ -130,6 +130,33 @@ export function makeGitFixture(): GitFixture {
   };
 }
 
+/** `HEAD -> main`, `origin/main`, `tag: v1` of the fixture → the graph's ref objects. */
+function graphRefs(refs: string[]) {
+  const result: Array<{ name: string; fullName: string; kind: string; current: boolean }> = [];
+  for (const ref of refs) {
+    let name = ref;
+    let current = false;
+    if (name.startsWith('HEAD -> ')) {
+      result.push({ name: 'HEAD', fullName: 'HEAD', kind: 'head', current: false });
+      name = name.slice('HEAD -> '.length);
+      current = true;
+    }
+    if (name.startsWith('tag: ')) {
+      result.push({
+        name: name.slice(5),
+        fullName: `refs/tags/${name.slice(5)}`,
+        kind: 'tag',
+        current,
+      });
+    } else if (name.includes('/')) {
+      result.push({ name, fullName: `refs/remotes/${name}`, kind: 'remote', current });
+    } else {
+      result.push({ name, fullName: `refs/heads/${name}`, kind: 'branch', current });
+    }
+  }
+  return result;
+}
+
 const DESTRUCTIVE = new Set([
   'checkoutForce',
   'discardChanges',
@@ -851,6 +878,76 @@ export class EnvGitApi extends MockApi {
           hasMore: offset + limit < repo.commits.length,
           limit,
           offset,
+        },
+      });
+    }
+    if (method === 'GET' && rest === 'graph') {
+      // A straight line of commits (one lane) built from the fixture's commit list.
+      const limit = Number(query.get('limit') ?? 200);
+      const cursor = query.get('cursor');
+      const offset = cursor ? Number(cursor.replace(/^c/, '')) : Number(query.get('offset') ?? 0);
+      const end = Math.min(repo.commits.length, offset + limit);
+      const commits = repo.commits.slice(offset, end).map((commit, index) => {
+        const next = repo.commits[offset + index + 1];
+        return {
+          sha: commit.sha,
+          shortSha: commit.sha.slice(0, 7),
+          parents: next ? [next.sha] : [],
+          authorName: commit.author,
+          authorEmail: 'dev@example.com',
+          authoredAt: '2024-01-02T03:04:05Z',
+          committedAt: '2024-01-02T03:04:05Z',
+          subject: commit.subject,
+          refs: graphRefs(commit.refs),
+          lane: 0,
+          parentLanes: next ? [0] : [],
+          passLanes: [],
+          mergeLanes: [],
+          ...(query.get('stats') === 'true'
+            ? { stats: { files: 1, additions: 2, deletions: 1 } }
+            : {}),
+        };
+      });
+      return json(200, {
+        data: {
+          commits,
+          hasMore: end < repo.commits.length,
+          nextCursor: end < repo.commits.length ? `c${end}` : null,
+          limit,
+          offset,
+          laneCount: commits.length > 0 ? 1 : 0,
+          head: repo.commits[0]?.sha ?? null,
+          branch: repo.branch.name,
+          stale: false,
+        },
+      });
+    }
+    const commitMatch = rest.match(/^commits\/([0-9a-f]+)$/);
+    if (method === 'GET' && commitMatch) {
+      const commit = repo.commits.find((item) => item.sha === commitMatch[1]);
+      if (!commit) return error(404, 'NOT_FOUND', 'Commit not found.');
+      const patch = patchFor('src/app.ts', ['const a = 1;'], ['const a = 2;', 'const b = 3;']);
+      return json(200, {
+        data: {
+          sha: commit.sha,
+          shortSha: commit.sha.slice(0, 7),
+          parents: [],
+          authorName: commit.author,
+          authorEmail: 'dev@example.com',
+          authoredAt: '2024-01-02T03:04:05Z',
+          committerName: commit.author,
+          committerEmail: 'dev@example.com',
+          committedAt: '2024-01-02T03:04:05Z',
+          subject: commit.subject,
+          body: '',
+          refs: graphRefs(commit.refs),
+          files: [
+            { path: 'src/app.ts', kind: 'modified', additions: 2, deletions: 1, binary: false },
+          ],
+          stats: { files: 1, additions: 2, deletions: 1 },
+          patch,
+          truncated: false,
+          path: query.get('path'),
         },
       });
     }

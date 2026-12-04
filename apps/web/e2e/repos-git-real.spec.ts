@@ -100,7 +100,7 @@ test.describe('registry: plain folder -> git init -> first commit -> remote -> p
     await init.locator('#repo-init-branch').fill('main');
     await init.getByRole('button', { name: 'Khởi tạo git (git init)', exact: true }).click();
     await expect(init).toBeHidden();
-    await expect(page.getByRole('heading', { level: 2, name: 'Trạng thái Git' })).toBeVisible();
+    await expect(page.getByRole('tablist', { name: /^Git của / })).toBeVisible();
     expect(existsSync(join(dir, '.git'))).toBe(true);
     expect(git(dir, 'symbolic-ref', '--short', 'HEAD').trim()).toBe('main');
     // Nothing was committed or touched by git init.
@@ -109,8 +109,8 @@ test.describe('registry: plain folder -> git init -> first commit -> remote -> p
 
     // --- First commit through the UI: stage all + message.
     await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 2, name: 'Thay đổi (1)' })).toBeVisible();
-    await page.getByRole('button', { name: 'Stage tất cả (1)' }).click();
+    await expect(page.getByTestId('changes-count')).toHaveText('1 thay đổi');
+    await page.getByRole('button', { name: /^Stage tất cả.*\(1\)$/ }).click();
     await expect(page.getByRole('button', { name: 'Bỏ stage tất cả (1)' })).toBeEnabled();
     await page.getByLabel('Thông điệp commit').fill('feat: thêm lời chào');
     await page.getByRole('button', { name: 'Commit (1 file)' }).click();
@@ -155,7 +155,11 @@ test.describe('registry: plain folder -> git init -> first commit -> remote -> p
     expect(git(dir, 'rev-parse', '--abbrev-ref', 'main@{upstream}').trim()).toBe('origin/main');
 
     // The record can be dropped from the list without touching the folder.
-    await page.getByRole('button', { name: 'Xóa khỏi danh sách…' }).click();
+    // The sync drawer is still open from the step above: close it to reach the page bar.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Đồng bộ' })).toBeHidden();
+    await page.getByRole('button', { name: 'Thao tác với repository' }).click();
+    await page.getByRole('menuitem', { name: /^Xóa khỏi danh sách/ }).click();
     const remove = page.getByRole('dialog', { name: `Xóa ${name} khỏi danh sách?` });
     await expect(remove.getByRole('list', { name: 'Hậu quả' })).toContainText('được giữ nguyên');
     await remove.getByRole('button', { name: 'Xóa khỏi danh sách' }).click();
@@ -275,7 +279,9 @@ test.describe('clone from a bare remote', () => {
     await expect(card.getByText('Đã clone xong')).toBeVisible({ timeout: 60_000 });
     await card.getByRole('button', { name: 'Mở project' }).click();
     await expect(page).toHaveURL(/\/projects\/[^/]+$/);
-    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
 
     const projectId = /\/projects\/([^/?]+)/.exec(page.url())?.[1] ?? '';
     const project = await dataOf<{ name: string; path: string }>(
@@ -363,7 +369,8 @@ test.describe('sync: fetch, pull (ff-only and rebase), push', () => {
     const { bare, seed, dir, name, repo } = await syncedRepo();
     await openRepo(page, repo.id, name, 'Đồng bộ');
     const sync = panel(page);
-    const header = page.getByRole('region').filter({ hasText: 'Trạng thái Git' }).first();
+    // The repository bar (page header): branch, ahead/behind and the change summary.
+    const header = page.locator('.dwp-repobar');
     await expect(page.getByText('Đồng bộ với origin/main').first()).toBeVisible();
 
     // Someone else pushes; nothing changes locally until we fetch with an explicit remote+branch.
@@ -386,7 +393,11 @@ test.describe('sync: fetch, pull (ff-only and rebase), push', () => {
     // Diverge: a local commit and a remote one.
     await commitFile(dir, 'local.txt', 'cục bộ\n', 'feat: cục bộ');
     const s4 = await elsePushes(seed, 'd.txt', 'feat: bốn');
+    // The refresh button is in the page bar, behind the drawer: close it, refresh, open it again.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Đồng bộ' })).toBeHidden();
     await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
+    await selectTab(page, 'Đồng bộ');
     // Local commit alone: ahead 1. After an explicit fetch the remote one shows up: ahead 1, behind 1.
     await expect(
       page.getByText('đi trước 1 commit so với origin/main', { exact: true }).first(),
@@ -732,11 +743,12 @@ test.describe('advanced git: graph and a clean merge', () => {
     const detail = page.getByRole('region', { name: /^Chi tiết commit/ });
     await expect(detail.getByRole('heading', { level: 3, name: 'feat: ô tìm kiếm' })).toBeVisible();
     await expect(
-      detail.getByRole('list', { name: 'File thay đổi của commit' }).getByRole('button', {
+      detail.getByRole('grid', { name: 'File thay đổi của commit' }).getByRole('button', {
         name: /^Thêm: search.txt/,
       }),
     ).toBeVisible();
-    await expect(detail.locator('.dwp-diff-line.is-add').first()).toContainText('tìm kiếm');
+    // The diff of the first file is the pane next to it.
+    await expect(page.locator('.dwp-diff-line.is-add').first()).toContainText('tìm kiếm');
 
     // Merge `topic` without conflict (always a merge commit).
     await selectTab(page, 'Thao tác');

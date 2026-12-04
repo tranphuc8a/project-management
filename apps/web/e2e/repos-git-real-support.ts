@@ -216,19 +216,53 @@ export async function repoByPath(api: Api, path: string, suffix: string): Promis
 export const tab = (page: Page, name: string): Locator =>
   page.getByRole('tab', { name, exact: true });
 
-/** The visible tab panel (visited panels stay mounted but hidden, so scope everything to it). */
-export const panel = (page: Page): Locator => page.getByRole('tabpanel');
+/**
+ * The 13 old tabs became 6 tabs with sections (docs/design/10 §D2) and a sync drawer. The specs
+ * keep speaking in the old names; these helpers click through to where each one lives now.
+ */
+const SECTIONS: Record<string, { tab: string; section: string }> = {
+  Nhánh: { tab: 'Nhánh', section: 'Nhánh' },
+  Remote: { tab: 'Nhánh', section: 'Remote' },
+  Tag: { tab: 'Nhánh', section: 'Tag' },
+  'Thao tác': { tab: 'Nâng cao', section: 'Thao tác' },
+  Reflog: { tab: 'Nâng cao', section: 'Reflog' },
+  'Nguy hiểm': { tab: 'Nâng cao', section: 'Nguy hiểm' },
+};
+
+const syncDrawer = (page: Page): Locator => page.getByRole('dialog', { name: 'Đồng bộ' });
+
+/**
+ * The visible tab panel (visited panels stay mounted but hidden, so scope everything to it); while
+ * the sync drawer is open it is the drawer too, so "the sync panel" still reads as one locator.
+ */
+export const panel = (page: Page): Locator => page.getByRole('tabpanel').or(syncDrawer(page));
 
 export async function openRepo(page: Page, repoId: string, name: string, tabName?: string) {
   await page.goto(`/repositories/${repoId}`);
-  await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+  await expect(page.locator('.dwp-repobar-name')).toHaveText(name, { timeout: 30_000 });
   await expect(page.getByRole('tablist', { name: /^Git của / })).toBeVisible();
   if (tabName) await selectTab(page, tabName);
 }
 
 export async function selectTab(page: Page, name: string): Promise<void> {
-  await tab(page, name).click();
-  await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
+  if (name === 'Đồng bộ') {
+    await page.getByRole('button', { name: /^Đồng bộ/ }).click();
+    await expect(syncDrawer(page)).toBeVisible();
+    return;
+  }
+  if (await syncDrawer(page).isVisible()) {
+    await page.keyboard.press('Escape');
+    await expect(syncDrawer(page)).toBeHidden();
+  }
+  const target = SECTIONS[name] ?? { tab: name === 'Đồ thị' ? 'Lịch sử' : name, section: null };
+  await tab(page, target.tab).click();
+  await expect(tab(page, target.tab)).toHaveAttribute('aria-selected', 'true');
+  if (target.section) {
+    await page
+      .locator('.dwp-repo-sections label.ant-radio-button-wrapper')
+      .filter({ hasText: new RegExp(`^${target.section}$`) })
+      .click();
+  }
 }
 
 /** Picks an option of an antd Select that is already focused/clickable through `select`. */

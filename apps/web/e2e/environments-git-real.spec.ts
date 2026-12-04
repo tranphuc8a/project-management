@@ -12,6 +12,10 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 
 type Api = APIRequestContext;
 
+/** A row of the Changes list (the select button of one file). */
+const fileRow = (page: Page, path: string): Locator =>
+  page.locator('.dwp-cfile-select').filter({ hasText: path });
+
 type ExecutionLite = { id: string; state: string };
 
 async function createSession(page: Page): Promise<Api> {
@@ -547,21 +551,21 @@ test.describe('git repositories (real server)', () => {
     // Opening the repository of a project is one interaction (the list entry / deep link).
     await page.goto(`/repositories?project=${projectId}`);
     let interactions = 1;
-    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+    await expect(page.locator('.dwp-repobar-name')).toHaveText(name, { timeout: 30_000 });
 
     // Status is the real one.
     await expect(
       page.getByText('0 đã stage · 2 chưa stage · 1 chưa theo dõi · 0 xung đột'),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: `Xem diff notes-${suffix}.txt` })).toBeVisible();
+    await expect(fileRow(page, `notes-${suffix}.txt`)).toBeVisible();
 
     // The diff is the real one (`+` for added lines, `-` for removed).
-    await page.getByRole('button', { name: /^Xem diff README\.md/ }).click();
+    await fileRow(page, 'README.md').click();
     const readmeDiff = page.getByRole('region', { name: 'Diff của README.md' });
     await expect(readmeDiff.locator('.dwp-diff-line.is-add')).toHaveCount(1);
     await expect(readmeDiff.locator('.dwp-diff-line.is-add')).toContainText('readme line two');
     await expect(readmeDiff.locator('.dwp-diff-line.is-del')).toHaveCount(0);
-    await page.getByRole('button', { name: /^Xem diff src\/app\.ts/ }).click();
+    await fileRow(page, 'src/app.ts').click();
     const appDiff = page.getByRole('region', { name: 'Diff của src/app.ts' });
     await expect(appDiff.locator('.dwp-diff-line.is-add')).toContainText('answer = 42');
     await expect(appDiff.locator('.dwp-diff-line.is-del')).toContainText('answer = 1');
@@ -581,12 +585,15 @@ test.describe('git repositories (real server)', () => {
 
     // The banner repeats the server's summary ("Created a commit." from the real backend).
     await expect(
-      page.getByRole('status').filter({ hasText: /Created a commit|Đã commit/ }),
+      page
+        .locator('.ant-message')
+        .getByText(/Created a commit|Đã commit/)
+        .first(),
     ).toBeVisible();
     await expect(page.getByText('Working tree sạch: không có thay đổi nào.')).toBeVisible();
     await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
     await expect(
-      page.getByRole('list', { name: 'Lịch sử commit' }).getByText(message),
+      page.getByRole('grid', { name: 'Đồ thị lịch sử commit' }).getByText(message),
     ).toBeVisible();
 
     // The repository on disk really has the new commit with every change.
@@ -618,7 +625,7 @@ test.describe('git repositories (real server)', () => {
     });
 
     await page.goto(`/repositories?project=${projectId}`);
-    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+    await expect(page.locator('.dwp-repobar-name')).toHaveText(name, { timeout: 30_000 });
     await expect(page.getByText('0 đã stage · 2 chưa stage')).toBeVisible();
 
     // Open: only the chosen file is listed, the consequence is explicit, nothing ran yet.
@@ -637,7 +644,7 @@ test.describe('git repositories (real server)', () => {
     await expect(dialog).toBeHidden();
     expect(executeRequests).toHaveLength(0);
     expect(await read('README.md')).toBe(edited);
-    await expect(page.getByRole('button', { name: /^Xem diff README\.md/ })).toBeVisible();
+    await expect(fileRow(page, 'README.md')).toBeVisible();
 
     // Open again, then something else changes the repository before the user confirms.
     await page.getByRole('button', { name: 'Bỏ thay đổi của README.md', exact: true }).click();
@@ -668,7 +675,7 @@ test.describe('git repositories (real server)', () => {
     expect(await read(`late-${suffix}.txt`)).toBe('created behind the dialog\n');
     const porcelain = git('status', '--porcelain').trimEnd().split('\n').sort();
     expect(porcelain).toEqual([` M src/app.ts`, `?? late-${suffix}.txt`].sort());
-    await expect(page.getByRole('button', { name: /^Xem diff README\.md/ })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Xem diff src\/app\.ts/ })).toBeVisible();
+    await expect(fileRow(page, 'README.md')).toHaveCount(0);
+    await expect(fileRow(page, 'src/app.ts')).toBeVisible();
   });
 });

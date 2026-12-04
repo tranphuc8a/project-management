@@ -87,9 +87,6 @@ test.describe('history graph', () => {
     await openGraph(page, api);
 
     await expect(rows(page)).toHaveCount(6);
-    await expect(
-      page.getByText(/Home\/End về đầu\/cuối, PageUp\/PageDown nhảy 10 commit/),
-    ).toBeVisible();
     // Ref chips name their kind in words: HEAD, branch, remote, "tag: …".
     const top = rowOf(page, /Merge branch feature/);
     await expect(top.locator('[data-ref-kind="head"]')).toHaveText('HEAD');
@@ -106,6 +103,8 @@ test.describe('history graph', () => {
     // Every row's accessible name carries lane, merge and ref information (not only colour).
     await expect(top).toHaveAccessibleName(/làn A.*commit gộp 2 cha.*nhãn HEAD, main/);
 
+    // The lane key lives behind a button (a popover) so it takes no room in the list.
+    await page.getByRole('button', { name: 'Chú thích làn' }).click();
     const legend = page.getByRole('list', { name: 'Chú thích làn của đồ thị' });
     await expect(legend).toContainText('Làn A');
     await expect(legend).toContainText('Làn B');
@@ -120,15 +119,19 @@ test.describe('history graph', () => {
     await openGraph(page, api);
     await rowOf(page, /thêm ô tìm kiếm/).click();
 
+    // The middle pane: subject, sha, then the files the commit changed (the answer to "what changed").
     const detail = page.getByRole('region', { name: /^Chi tiết commit b2f00d2/ });
     await expect(
       detail.getByRole('heading', { level: 3, name: 'feat: thêm ô tìm kiếm' }),
     ).toBeVisible();
+    await expect(detail.getByText('b2f00d2', { exact: true })).toBeVisible();
+    // Author, full hash and parents are one fold away.
+    await detail.getByRole('button', { name: 'Thông tin commit' }).click();
     await expect(detail.getByText(FEATURE_TIP)).toBeVisible();
     await expect(detail.getByText('Dev Two <dev@example.com>')).toBeVisible();
 
-    const files = detail.getByRole('list', { name: 'File thay đổi của commit' });
-    await expect(files.getByRole('listitem')).toHaveCount(4);
+    const files = detail.getByRole('grid', { name: 'File thay đổi của commit' });
+    await expect(files.getByRole('row')).toHaveCount(4);
     // Status is text as well as a letter.
     await expect(files.getByRole('button', { name: /^Thêm: src\/search.ts/ })).toBeVisible();
     await expect(files.getByRole('button', { name: /^Sửa: README.md/ })).toBeVisible();
@@ -137,15 +140,16 @@ test.describe('history graph', () => {
     ).toBeVisible();
     await expect(detail.getByText('4 file', { exact: false }).first()).toBeVisible();
 
-    // The first file's diff shows added lines with a "+" sign.
-    await expect(detail.locator('.dwp-diff-line.is-add').first()).toContainText(
+    // The first file is selected and its diff (a pane of its own) shows added lines with a "+" sign.
+    await expect(files.locator('[aria-current="true"]')).toHaveCount(1);
+    await expect(page.locator('.dwp-diff-line.is-add').first()).toContainText(
       'export function search',
     );
-    await expect(detail.locator('.dwp-diff-line.is-add .dwp-diff-sym').first()).toHaveText('+');
+    await expect(page.locator('.dwp-diff-line.is-add .dwp-diff-sym').first()).toHaveText('+');
     await files.getByRole('button', { name: /^Sửa: README.md/ }).click();
-    await expect(detail.locator('.dwp-diff-line.is-del .dwp-diff-sym').first()).toHaveText('-');
+    await expect(page.locator('.dwp-diff-line.is-del .dwp-diff-sym').first()).toHaveText('-');
     await files.getByRole('button', { name: /logo.png/ }).click();
-    await expect(detail.getByText('File nhị phân')).toBeVisible();
+    await expect(page.getByText('File nhị phân').first()).toBeVisible();
   });
 
   test('a truncated diff is announced', async ({ page }) => {
@@ -194,13 +198,16 @@ test.describe('history graph', () => {
     const api = new GitAdvancedApi([]);
     api.seedLong(130);
     await openGraph(page, api);
-    await expect(rows(page)).toHaveCount(60);
+    const grid = page.getByRole('grid', { name: 'Đồ thị lịch sử commit' });
+    await expect(grid).toHaveAttribute('aria-rowcount', '60');
     await expect(page.getByText('Đã tải 60 commit.')).toBeVisible();
+    // The list is windowed: a screenful of rows is in the DOM, not all 60.
+    expect(await rows(page).count()).toBeLessThan(60);
 
     await page.getByRole('button', { name: 'Tải thêm commit' }).click();
-    await expect(rows(page)).toHaveCount(120);
+    await expect(grid).toHaveAttribute('aria-rowcount', '120');
     await page.getByRole('button', { name: 'Tải thêm commit' }).click();
-    await expect(rows(page)).toHaveCount(130);
+    await expect(grid).toHaveAttribute('aria-rowcount', '130');
     await expect(page.getByText('Đã tải toàn bộ 130 commit.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Tải thêm commit' })).toHaveCount(0);
 
@@ -218,7 +225,10 @@ test.describe('history graph', () => {
     await page.getByRole('button', { name: 'Tải thêm commit' }).click();
     await expect(page.getByText(/đã thay đổi kể từ khi tải trang đầu/)).toBeVisible();
     await page.getByRole('button', { name: 'Tải lại từ đầu' }).click();
-    await expect(rows(page)).toHaveCount(60);
+    await expect(page.getByRole('grid', { name: 'Đồ thị lịch sử commit' })).toHaveAttribute(
+      'aria-rowcount',
+      '60',
+    );
   });
 
   test('compares two commits through the action menu', async ({ page }) => {
@@ -1135,12 +1145,18 @@ for (const colorScheme of ['dark', 'light'] as const)
           ready: async () => {
             await rowOf(page, /thêm ô tìm kiếm/).click();
             await expect(page.getByRole('region', { name: /^Chi tiết commit/ })).toBeVisible();
-            await expect(page.locator('.dwp-diff-line').first()).toBeVisible();
+            // The files the commit changed are in view (below 900px the diff is one tap further).
+            await expect(
+              page.getByRole('grid', { name: 'File thay đổi của commit' }).getByRole('row').first(),
+            ).toBeVisible();
           },
         },
         {
           name: 'compare',
           ready: async () => {
+            // Below 900px the filters fold into one "Bộ lọc" button.
+            const filters = page.getByRole('button', { name: 'Bộ lọc' });
+            if (await filters.isVisible()) await filters.click();
             await page.getByRole('button', { name: 'So sánh ref…' }).click();
             await page.getByLabel('Gốc (base)').fill('main');
             await page.getByLabel('Đích (head)').fill('feature');

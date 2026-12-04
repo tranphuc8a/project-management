@@ -56,10 +56,43 @@ const pager = (page: Page) => page.getByRole('navigation', { name: 'Phân trang 
 const repoNames = (page: Page) => page.getByRole('button', { name: /^(repo-\d+)$/ });
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
 
+const repoName = (page: Page) => page.locator('.dwp-repobar-name');
+
 async function openRepo(page: Page, id = 'r-alpha', name = 'alpha-web') {
   await page.goto(`/repositories/${id}`);
-  await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+  // The first visit compiles the lazy route on the dev server.
+  await expect(repoName(page)).toHaveText(name, { timeout: 30_000 });
   await expect(page.getByRole('tablist', { name: /^Git của / })).toBeVisible();
+}
+
+/** The sync drawer replaces the old "Đồng bộ" tab (docs/design/10 §D1). */
+async function openSync(page: Page) {
+  await page.getByRole('button', { name: /^Đồng bộ/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Đồng bộ' })).toBeVisible();
+}
+
+/** Tabs that group sections (Nhánh: Nhánh | Remote | Tag; Nâng cao: Thao tác | Reflog | Nguy hiểm). */
+async function openSection(page: Page, tabName: string, section: string) {
+  await tab(page, tabName).click();
+  await page
+    .locator('.dwp-repo-sections label.ant-radio-button-wrapper')
+    .filter({ hasText: new RegExp(`^${section}$`) })
+    .click();
+}
+
+const toast = (page: Page, text: string | RegExp) =>
+  page.locator('.ant-message').getByText(text).first();
+
+/** Opens the repository menu (⋯) and picks an item. */
+async function repoMenu(page: Page, item: string | RegExp) {
+  await page.getByRole('button', { name: 'Thao tác với repository' }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+const infoPopover = (page: Page) => page.locator('.ant-popover:not(.ant-popover-hidden)');
+async function openInfo(page: Page) {
+  await page.getByRole('button', { name: 'Thông tin repository' }).click();
+  await expect(infoPopover(page)).toBeVisible();
 }
 
 test.describe('repository list (mocked API)', () => {
@@ -225,9 +258,7 @@ test.describe('add a repository and git init (mocked API)', () => {
 
     await page.getByRole('button', { name: 'Mở repository' }).click();
     await expect(page).toHaveURL(/\/repositories\/r-new-1$/);
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'docs-plain', exact: true }),
-    ).toBeVisible();
+    await expect(page.locator('.dwp-repobar-name')).toHaveText('docs-plain');
     await expect(page.getByText('Working tree sạch: không có thay đổi nào.')).toBeVisible();
   });
 
@@ -363,9 +394,7 @@ test.describe('clone from a remote (mocked API)', () => {
     await expect(dialog.getByRole('button', { name: 'Mở project' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Mở repository' }).click();
     await expect(page).toHaveURL(/\/repositories\/r-clone-job-1$/);
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Ứng dụng', exact: true }),
-    ).toBeVisible();
+    await expect(page.locator('.dwp-repobar-name')).toHaveText('Ứng dụng');
   });
 
   test('closing the dialog keeps the clone running on the list, which follows it to the end', async ({
@@ -457,28 +486,27 @@ test.describe('repository detail (mocked API)', () => {
     const api = seeded();
     await installMock(page, api);
     await openRepo(page);
-    await expect(page.getByText(alpha.path, { exact: true })).toBeVisible();
-    await expect(page.getByText('Giao diện web')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'alpha-web' }).first()).toBeVisible();
+    await openInfo(page);
+    await expect(infoPopover(page).getByText(alpha.path, { exact: true })).toBeVisible();
+    await expect(infoPopover(page).getByText('Giao diện web')).toBeVisible();
+    await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: 'Làm mới trạng thái' }).click();
+    await repoMenu(page, 'Làm mới trạng thái');
     await expect.poll(() => api.calls('POST', /^\/repos\/r-alpha\/refresh$/).length).toBe(1);
 
-    await page.getByRole('button', { name: 'Sửa thông tin' }).click();
+    await repoMenu(page, 'Sửa thông tin');
     const edit = page.getByRole('dialog', { name: 'Sửa thông tin alpha-web' });
     await edit.getByLabel(/^Tên hiển thị/).fill('alpha-frontend');
     await edit.getByLabel('Tag', { exact: true }).fill('web, ui');
     await edit.getByRole('button', { name: 'Lưu' }).click();
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'alpha-frontend', exact: true }),
-    ).toBeVisible();
+    await expect(repoName(page)).toHaveText('alpha-frontend');
     expect(api.calls('PATCH', /^\/repos\/r-alpha$/)[0]?.body).toEqual({
       name: 'alpha-frontend',
       description: 'Giao diện web',
       tags: ['web', 'ui'],
     });
 
-    await page.getByRole('button', { name: /^Xóa khỏi danh sách/ }).click();
+    await repoMenu(page, /^Xóa khỏi danh sách/);
     const remove = page.getByRole('dialog', { name: 'Xóa alpha-frontend khỏi danh sách?' });
     await expect(remove).toContainText('Chỉ xóa bản ghi trong portal');
     await expect(remove).toContainText('được giữ nguyên');
@@ -486,7 +514,7 @@ test.describe('repository detail (mocked API)', () => {
     await remove.getByRole('button', { name: 'Giữ lại' }).click();
     expect(api.calls('DELETE', /^\/repos\//)).toHaveLength(0);
 
-    await page.getByRole('button', { name: /^Xóa khỏi danh sách/ }).click();
+    await repoMenu(page, /^Xóa khỏi danh sách/);
     await page
       .getByRole('dialog', { name: 'Xóa alpha-frontend khỏi danh sách?' })
       .getByRole('button', { name: 'Xóa khỏi danh sách' })
@@ -509,8 +537,9 @@ test.describe('repository detail (mocked API)', () => {
     await expect(page).toHaveURL(/\/repositories$/);
 
     await page.goto('/repositories/r-alpha');
-    await expect(page.getByText('Project dùng thư mục này:')).toBeVisible();
-    await page.getByRole('button', { name: 'alpha-web' }).last().click();
+    await openInfo(page);
+    await expect(infoPopover(page).getByText('Project dùng thư mục này')).toBeVisible();
+    await infoPopover(page).getByRole('button', { name: 'alpha-web' }).click();
     await expect(page).toHaveURL(/\/projects\/p-alpha$/);
   });
 
@@ -524,11 +553,59 @@ test.describe('repository detail (mocked API)', () => {
     await expect(tab(page, 'Lịch sử')).toHaveAttribute('aria-selected', 'true');
     await expect(tab(page, 'Lịch sử')).toBeFocused();
     await page.keyboard.press('End');
-    await expect(tab(page, 'Nguy hiểm')).toHaveAttribute('aria-selected', 'true');
-    await expect(page).toHaveURL(/tab=danger/);
+    await expect(tab(page, 'Nâng cao')).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/tab=advanced/);
     await page.reload();
-    await expect(tab(page, 'Nguy hiểm')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'Nâng cao')).toHaveAttribute('aria-selected', 'true');
+    // A section of a tab is in the URL too.
+    await page
+      .locator('.dwp-repo-sections label.ant-radio-button-wrapper')
+      .filter({ hasText: /^Nguy hiểm$/ })
+      .click();
+    await expect(page).toHaveURL(/tab=advanced&section=danger/);
+    await page.reload();
     await expect(page.getByRole('button', { name: 'Force push…' })).toBeVisible();
+  });
+
+  test('old ?tab= links open the tab and section that now hold them', async ({ page }) => {
+    await installMock(page, seeded());
+    const cases: Array<{ old: string; tab: string; visible: () => Promise<void> }> = [
+      {
+        old: 'danger',
+        tab: 'Nâng cao',
+        visible: () => expect(page.getByRole('button', { name: 'Force push…' })).toBeVisible(),
+      },
+      {
+        old: 'remotes',
+        tab: 'Nhánh',
+        visible: () =>
+          expect(page.getByText('fetch: https://***@github.com/acme/alpha.git')).toBeVisible(),
+      },
+      {
+        old: 'tags',
+        tab: 'Nhánh',
+        visible: () => expect(page.getByRole('form', { name: 'Tạo tag' })).toBeVisible(),
+      },
+      {
+        old: 'graph',
+        tab: 'Lịch sử',
+        visible: () =>
+          expect(page.getByRole('grid', { name: 'Đồ thị lịch sử commit' })).toBeVisible(),
+      },
+    ];
+    for (const item of cases) {
+      await page.goto(`/repositories/r-alpha?tab=${item.old}`);
+      await expect(tab(page, item.tab)).toHaveAttribute('aria-selected', 'true');
+      await item.visible();
+    }
+    // The old sync tab opens the drawer over the first tab.
+    await page.goto('/repositories/r-alpha?tab=sync');
+    await expect(page.getByRole('dialog', { name: 'Đồng bộ' })).toBeVisible();
+    await expect(tab(page, 'Thay đổi')).toHaveAttribute('aria-selected', 'true');
+    // The tab strip has six tabs at most; Conflicts only when there is something to resolve.
+    await page.goto('/repositories/r-alpha');
+    await expect(page.getByRole('tab')).toHaveCount(5);
+    await expect(tab(page, 'Xung đột')).toHaveCount(0);
   });
 
   test('commit options: empty commit and Signed-off-by; a repository in the middle of a rebase is flagged', async ({
@@ -556,15 +633,19 @@ test.describe('repository detail (mocked API)', () => {
       .getByRole('alert')
       .filter({ hasText: 'Repository đang rebase dở (bước 2/5)' });
     await expect(banner).toContainText('Giải quyết xung đột');
+    // The rebase left open also makes the Conflicts tab appear.
+    await expect(tab(page, 'Xung đột')).toBeVisible();
 
     await page.getByRole('button', { name: /^Bỏ stage tất cả/ }).click();
-    await expect(page.getByText('0 đã stage')).toBeVisible();
+    await expect(page.getByText(/^0 đã stage/)).toBeVisible();
     await page.getByLabel('Thông điệp commit').fill('chore: trống');
     await expect(page.getByRole('button', { name: /^Commit \(/ })).toBeDisabled();
+    await page.getByRole('button', { name: /^Tùy chọn commit/ }).click();
     await page.getByRole('checkbox', { name: /Cho phép commit rỗng/ }).check();
     await page.getByRole('checkbox', { name: 'Thêm dòng Signed-off-by' }).check();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /^Commit \(/ }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Đã commit' })).toBeVisible();
+    await expect(toast(page, 'Đã commit')).toBeVisible();
     expect(api.calls('POST', /^\/repos\/r-alpha\/git\/commit$/)[0]?.body).toEqual({
       message: 'chore: trống',
       amend: false,
@@ -584,9 +665,13 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
     const api = seeded();
     await installMock(page, api);
     await openRepo(page);
-    await tab(page, 'Đồng bộ').click();
+    await openSync(page);
 
-    await expect(page.getByRole('button', { name: /tất cả|--all|fetch all/i })).toHaveCount(0);
+    await expect(
+      page
+        .getByRole('dialog', { name: 'Đồng bộ' })
+        .getByRole('button', { name: /tất cả|--all|fetch all/i }),
+    ).toHaveCount(0);
     for (const name of ['Fetch', 'Pull', 'Push']) {
       await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
     }
@@ -611,11 +696,11 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
     const api = seeded();
     await installMock(page, api);
     await openRepo(page);
-    await tab(page, 'Đồng bộ').click();
+    await openSync(page);
     await chooseOption(page, '#sync-remote', 'origin');
 
     await page.getByRole('button', { name: 'Fetch', exact: true }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Đã fetch origin' })).toBeVisible();
+    await expect(toast(page, 'Đã fetch origin')).toBeVisible();
     expect(syncCalls(api, 'fetch')[0]?.body).toEqual({
       remote: 'origin',
       tags: false,
@@ -635,9 +720,7 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
 
     await chooseOption(page, '#sync-pull-branch', 'main');
     await page.getByRole('button', { name: 'Pull', exact: true }).click();
-    await expect(
-      page.getByRole('status').filter({ hasText: 'Đã pull origin/main (ff-only)' }),
-    ).toBeVisible();
+    await expect(toast(page, 'Đã pull origin/main (ff-only)')).toBeVisible();
     expect(syncCalls(api, 'pull')[0]?.body).toEqual({
       remote: 'origin',
       branch: 'main',
@@ -651,9 +734,7 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
     await chooseOption(page, '#sync-push-branch', 'main');
     await page.getByRole('checkbox', { name: 'Đặt upstream' }).check();
     await page.getByRole('button', { name: 'Push', exact: true }).click();
-    await expect(
-      page.getByRole('status').filter({ hasText: 'Đã push main lên origin' }),
-    ).toBeVisible();
+    await expect(toast(page, 'Đã push main lên origin')).toBeVisible();
     expect(syncCalls(api, 'push')[0]?.body).toEqual({
       remote: 'origin',
       branch: 'main',
@@ -668,11 +749,12 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
   }) => {
     await installMock(page, seeded());
     await openRepo(page);
-    await tab(page, 'Đồng bộ').click();
+    await openSync(page);
     await chooseOption(page, '#sync-remote', 'origin');
     await page.locator('#sync-pull-branch').fill('khong-co');
     await page
       .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')
+      .filter({ hasText: 'khong-co' })
       .first()
       .click();
     await page.getByRole('button', { name: 'Pull', exact: true }).click();
@@ -687,7 +769,7 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
     const api = seeded();
     await installMock(page, api);
     await openRepo(page);
-    await tab(page, 'Đồng bộ').click();
+    await openSync(page);
     await chooseOption(page, '#sync-remote', 'origin');
     await chooseOption(page, '#sync-pull-branch', 'main');
     await page.getByRole('radio', { name: /^Rebase/ }).check();
@@ -730,7 +812,7 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
     const api = seeded();
     await installMock(page, api);
     await openRepo(page);
-    await tab(page, 'Đồng bộ').click();
+    await openSync(page);
     await chooseOption(page, '#sync-remote', 'origin');
 
     api.networkFailure = 'AUTH_FAILED';
@@ -760,7 +842,7 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
     api.repo('r-alpha').remotes = [];
     await installMock(page, api);
     await openRepo(page);
-    await tab(page, 'Đồng bộ').click();
+    await openSync(page);
     await expect(page.getByText('Chưa có remote để đồng bộ')).toBeVisible();
   });
 });
@@ -772,7 +854,7 @@ test.describe('remotes, branches and tags (mocked API)', () => {
     const api = seeded();
     await installMock(page, api);
     await openRepo(page);
-    await tab(page, 'Remote').click();
+    await openSection(page, 'Nhánh', 'Remote');
     await expect(page.getByText('fetch: https://***@github.com/acme/alpha.git')).toBeVisible();
     expect(await page.content()).not.toContain('ghp_secrettoken');
 
@@ -882,7 +964,7 @@ test.describe('remotes, branches and tags (mocked API)', () => {
     const api = seeded();
     await installMock(page, api);
     await openRepo(page);
-    await tab(page, 'Tag').click();
+    await openSection(page, 'Nhánh', 'Tag');
     await expect(page.getByText('Annotated').first()).toBeVisible();
     await expect(page.getByText('Nhẹ (lightweight)').first()).toBeVisible();
 
@@ -919,9 +1001,7 @@ test.describe('remotes, branches and tags (mocked API)', () => {
     await chooseOption(page, '#tag-push-remote', 'origin');
     await page.getByRole('button', { name: 'Push tag v2.1.0' }).click();
     expect(api.calls('POST', /tags\/push$/)[0]?.body).toEqual({ remote: 'origin', name: 'v2.1.0' });
-    await expect(
-      page.getByRole('status').filter({ hasText: 'Đã push tag v2.1.0 lên origin' }),
-    ).toBeVisible();
+    await expect(toast(page, 'Đã push tag v2.1.0 lên origin')).toBeVisible();
 
     await page.getByRole('button', { name: 'Xóa tag v2.1.0' }).click();
     await expect(page.getByText('Chỉ xóa tag trong repository này')).toBeVisible();
@@ -999,7 +1079,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
         path: '/repositories/r-alpha',
         ready: async () => {
           await expect(page.getByRole('tablist', { name: /^Git của / })).toBeVisible();
-          await page.getByRole('button', { name: /^Xem diff src\/app\.ts/ }).click();
+          await page.locator('.dwp-cfile-select').filter({ hasText: 'app.ts' }).click();
           await expect(page.getByRole('region', { name: 'Diff của src/app.ts' })).toBeVisible();
         },
       },
@@ -1007,6 +1087,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
         name: 'detail-sync',
         path: '/repositories/r-alpha?tab=sync',
         ready: async () => {
+          await expect(page.getByRole('dialog', { name: 'Đồng bộ' })).toBeVisible();
           await chooseOption(page, '#sync-remote', 'origin');
           await expect(page.getByRole('button', { name: 'Fetch', exact: true })).toBeEnabled();
         },
@@ -1047,7 +1128,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
         name: 'unregister-dialog',
         path: '/repositories/r-alpha',
         ready: async () => {
-          await page.getByRole('button', { name: /^Xóa khỏi danh sách/ }).click();
+          await repoMenu(page, /^Xóa khỏi danh sách/);
           await expect(
             page.getByRole('dialog', { name: 'Xóa alpha-web khỏi danh sách?' }),
           ).toBeVisible();
