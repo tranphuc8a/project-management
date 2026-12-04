@@ -1,7 +1,10 @@
 import type {
   BrowserPermissionDto,
+  EventBodyKeyDto,
   EventDto,
   EventListDto,
+  EventParamsDto,
+  EventTitleKeyDto,
   EventListQuery,
   FirstErrorLocationDto,
   NotificationDto,
@@ -77,6 +80,18 @@ export interface NotifyInput {
   dedupeKey?: string | null;
   /** Small structured details. Never put secret values or log output here. */
   data?: Record<string, unknown>;
+  /**
+   * Stable wording codes (see `EVENT_TITLE_KEYS`). Stored inside `data.i18n`, so no migration is
+   * needed, and returned as `titleKey` / `bodyKey` / `params` of the event.
+   */
+  i18n?: EventI18n;
+}
+
+/** The structured wording of an event, kept in `data.i18n`. */
+export interface EventI18n {
+  titleKey: EventTitleKeyDto;
+  bodyKey?: EventBodyKeyDto;
+  params?: EventParamsDto;
 }
 
 export interface NotifyResult {
@@ -115,17 +130,38 @@ function clip(text: string, max = MAX_BODY): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+function readI18n(data: Record<string, unknown>): EventI18n | null {
+  const raw = data.i18n;
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { titleKey, bodyKey, params } = raw as Record<string, unknown>;
+  if (typeof titleKey !== 'string') return null;
+  const result: EventI18n = { titleKey: titleKey as EventI18n['titleKey'] };
+  if (typeof bodyKey === 'string') result.bodyKey = bodyKey as EventBodyKeyDto;
+  if (typeof params === 'object' && params !== null) result.params = params as EventParamsDto;
+  return result;
+}
+
 function toEventDto(event: EventRecord): EventDto {
+  const data = { ...event.data };
+  delete data.i18n;
+  const wording = readI18n(event.data);
   return {
     id: event.id,
     severity: event.severity,
     type: event.type,
     title: event.title,
     body: event.body,
+    ...(wording
+      ? {
+          titleKey: wording.titleKey,
+          ...(wording.bodyKey ? { bodyKey: wording.bodyKey } : {}),
+          ...(wording.params ? { params: wording.params } : {}),
+        }
+      : {}),
     projectId: event.projectId,
     executionId: event.executionId,
     workspaceId: event.workspaceId,
-    data: event.data,
+    data,
     notified: event.notified,
     createdAt: event.createdAt,
     readAt: event.readAt,
@@ -172,6 +208,15 @@ export class NotificationsService {
     this.safely(() => {
       const timedOut = execution.state === 'timed_out';
       const project = this.deps.projectName?.(execution.projectId) ?? null;
+      const outcomeKey: EventBodyKeyDto = timedOut
+        ? execution.timeoutMs !== null
+          ? 'execution_timeout_ms'
+          : 'execution_timeout'
+        : execution.exitCode !== null
+          ? 'execution_exit_code'
+          : execution.signal !== null
+            ? 'execution_signal'
+            : 'execution_failed_to_run';
       const outcome = timedOut
         ? execution.timeoutMs !== null
           ? `Timed out after ${execution.timeoutMs} ms.`
@@ -188,6 +233,17 @@ export class NotificationsService {
         body: project === null ? outcome : `${project}: ${outcome}`,
         projectId: execution.projectId,
         executionId: execution.id,
+        i18n: {
+          titleKey: timedOut ? 'execution_timed_out' : 'execution_failed',
+          bodyKey: outcomeKey,
+          params: {
+            action: execution.actionName,
+            ...(project === null ? {} : { project }),
+            ...(execution.exitCode !== null ? { code: execution.exitCode } : {}),
+            ...(execution.signal !== null ? { signal: String(execution.signal) } : {}),
+            ...(execution.timeoutMs !== null ? { ms: execution.timeoutMs } : {}),
+          },
+        },
         dedupeKey: `execution:${execution.id}`,
         data: {
           actionId: execution.actionId,
@@ -223,6 +279,10 @@ export class NotificationsService {
         title: `Workspace ${name === null ? '' : `${name} `}${run.operation} ${run.status === 'failed' ? 'failed' : 'finished with problems'}`,
         body: clip(detail),
         workspaceId: run.workspaceId,
+        i18n: {
+          titleKey: `workspace_run_${run.status === 'failed' ? 'failed' : 'partial'}${name === null ? '_unnamed' : ''}`,
+          params: { operation: run.operation, ...(name === null ? {} : { name }) },
+        },
         dedupeKey: `workspace-run:${run.id}`,
         data: {
           runId: run.id,
@@ -247,6 +307,10 @@ export class NotificationsService {
         title: `Workflow ${run.workflowName} ${failed ? 'failed' : 'finished'}`,
         body: clip(run.error ?? ''),
         projectId: run.projectId,
+        i18n: {
+          titleKey: failed ? 'workflow_run_failed' : 'workflow_run_succeeded',
+          params: { workflow: run.workflowName },
+        },
         dedupeKey: `workflow-run:${run.id}`,
         data: { runId: run.id, workflowId: run.workflowId, trigger: run.trigger, state: run.state },
       });
@@ -263,6 +327,11 @@ export class NotificationsService {
         body: clip(`${input.command} is still running but no execution of this portal owns it.`),
         projectId: input.projectId ?? null,
         executionId: input.executionId ?? null,
+        i18n: {
+          titleKey: 'process_orphan',
+          bodyKey: 'process_orphan',
+          params: { pid: input.pid, command: clip(input.command, 300) },
+        },
         dedupeKey: `process-orphan:${input.pid}:${input.startTicks ?? 'unknown'}`,
         data: { pid: input.pid, startTicks: input.startTicks ?? null },
       });
@@ -282,6 +351,19 @@ export class NotificationsService {
             : 'Another process holds the port.',
         ),
         projectId: input.projectId ?? null,
+        i18n: {
+          titleKey: 'port_conflict',
+          bodyKey: input.ownerCommand
+            ? input.ownerPid != null
+              ? 'port_owner'
+              : 'port_owner_unknown_pid'
+            : 'port_other_process',
+          params: {
+            port: input.port,
+            ...(input.ownerCommand ? { command: clip(input.ownerCommand, 300) } : {}),
+            ...(input.ownerPid != null ? { pid: input.ownerPid } : {}),
+          },
+        },
         dedupeKey: `port-conflict:${input.port}:${input.ownerPid ?? 'unknown'}`,
         data: { port: input.port, ownerPid: input.ownerPid ?? null },
       });
@@ -304,7 +386,7 @@ export class NotificationsService {
       executionId: input.executionId ?? null,
       workspaceId: input.workspaceId ?? null,
       dedupeKey: input.dedupeKey ?? null,
-      data: input.data ?? {},
+      data: input.i18n ? { ...input.data, i18n: input.i18n } : (input.data ?? {}),
       notified,
       browserRequested: preference.browser,
       createdAt: this.now(),

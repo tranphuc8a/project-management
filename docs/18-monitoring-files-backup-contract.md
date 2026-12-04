@@ -40,6 +40,8 @@ Kiểu dữ liệu: `packages/contracts/src/{monitoring,notifications,files,back
 
 Ghi chú: event do portal sinh (`EVENT_TYPES`): `execution.failed`, `execution.timed_out`, `workspace.run_failed|run_partial`, `workflow.run_failed|run_succeeded`, `process.orphan`, `port.conflict`, `system.threshold`. Execution lỗi tạo notification có `executionId`; dùng `GET /analytics/executions/:id` để lấy `firstError` và mở log đúng dòng.
 
+Mã diễn đạt (i18n, LR-I1a, tương thích ngược): `EventDto` có thêm tùy chọn `titleKey`, `bodyKey`, `params` (`EVENT_TITLE_KEYS`/`EVENT_BODY_KEYS` trong `contracts/notifications.ts`; vd `execution_failed` + `execution_exit_code` + `{action, project?, code}`, `workspace_run_failed[_unnamed]|partial[_unnamed]` + `{operation, name?}`, `workflow_run_failed|succeeded` + `{workflow}`, `process_orphan` + `{pid, command}`, `port_conflict` + `port_owner|port_owner_unknown_pid|port_other_process` + `{port, command?, pid?}`). Lưu trong `data.i18n` của bản ghi (không cần migration) và tách khỏi `data` khi trả về. `title`/`body` tiếng Anh vẫn được gửi làm dự phòng; sự kiện cũ không có mã hiển thị bằng `title`/`body` gốc. `AlertDto` có thêm `titleKey`/`detailKey`/`params` (`ALERT_TITLE_KEYS`/`ALERT_DETAIL_KEYS` trong `contracts/monitoring.ts`: `execution_failed|execution_timed_out`, `process_orphans`, `port_in_use`, `threshold_cpu|memory|disk`; `params`: `action, code, count, port, command, pid, value, limit`) – alert được tính lại mỗi lần gọi nên luôn có mã.
+
 ### Ánh xạ lỗi Analytics / Notifications
 
 | Tình huống                                                           | HTTP | `error.code`        | `details`                              |

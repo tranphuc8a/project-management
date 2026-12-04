@@ -131,7 +131,12 @@ describe('NotificationsService', () => {
         read: false,
         deliveredVia: 'in-app',
         data: { exitCode: 2, actionName: 'Build', state: 'failed' },
+        titleKey: 'execution_failed',
+        bodyKey: 'execution_exit_code',
+        params: { action: 'Build', project: 'Demo', code: 2 },
       });
+      // the wording codes are not part of the free-form `data`
+      expect(list.items[0]?.data).not.toHaveProperty('i18n');
       expect(published.filter((event) => event.type === 'created')).toHaveLength(1);
 
       const location = await notifications.firstErrorLocation(done.id);
@@ -162,6 +167,8 @@ describe('NotificationsService', () => {
         severity: 'error',
         title: 'Hang timed out',
         executionId: done.id,
+        titleKey: 'execution_timed_out',
+        bodyKey: 'execution_timeout_ms',
       });
     });
 
@@ -317,6 +324,8 @@ describe('NotificationsService', () => {
         ['workspace.run_failed', 'error'],
       ]);
       expect(items[1]).toMatchObject({ workspaceId: 'ws-1', body: 'api: port busy' });
+      expect(items[1]?.titleKey).toMatch(/^workspace_run_failed(_unnamed)?$/);
+      expect(items[0]?.titleKey).toMatch(/^workspace_run_partial(_unnamed)?$/);
     });
 
     it('reports failed workflow runs as errors and finished ones as info', () => {
@@ -351,6 +360,10 @@ describe('NotificationsService', () => {
         ['workflow.run_succeeded', 'info', 'Workflow Release finished'],
         ['workflow.run_failed', 'error', 'Workflow Release failed'],
       ]);
+      expect(items.map((item) => [item.titleKey, item.params])).toEqual([
+        ['workflow_run_succeeded', { workflow: 'Release' }],
+        ['workflow_run_failed', { workflow: 'Release' }],
+      ]);
     });
   });
 
@@ -375,7 +388,38 @@ describe('NotificationsService', () => {
       expect(notifications.listNotifications().items[0]).toMatchObject({
         type: 'port.conflict',
         title: 'Port 3000 is in use',
+        titleKey: 'port_conflict',
+        bodyKey: 'port_owner',
+        params: { port: 3000, command: 'vite', pid: 7 },
       });
+    });
+
+    it('words an orphan process and a conflict with an unknown owner by code', () => {
+      notifications.handleProcessOrphan({ pid: 11, startTicks: 1, command: 'node srv.js' });
+      notifications.handlePortConflict({ port: 4000 });
+      const [conflict, orphan] = notifications.listEvents().items;
+      expect(orphan).toMatchObject({
+        titleKey: 'process_orphan',
+        bodyKey: 'process_orphan',
+        params: { pid: 11, command: 'node srv.js' },
+      });
+      expect(conflict).toMatchObject({
+        titleKey: 'port_conflict',
+        bodyKey: 'port_other_process',
+        params: { port: 4000 },
+      });
+    });
+
+    it('leaves events recorded without wording codes untouched (English title/body stay)', () => {
+      const { event } = notifications.notify({
+        severity: 'info',
+        type: 't',
+        title: 'Old',
+        body: 'b',
+      });
+      expect(event.titleKey).toBeUndefined();
+      expect(event.params).toBeUndefined();
+      expect(event).toMatchObject({ title: 'Old', body: 'b' });
     });
   });
 

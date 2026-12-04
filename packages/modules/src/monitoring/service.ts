@@ -543,6 +543,12 @@ export class MonitoringService {
       title: `${failure.actionName} ${failure.state === 'timed_out' ? 'timed out' : 'failed'}`,
       detail:
         failure.exitCode === null ? 'No exit code was recorded.' : `Exit code ${failure.exitCode}.`,
+      titleKey: failure.state === 'timed_out' ? 'execution_timed_out' : 'execution_failed',
+      detailKey: failure.exitCode === null ? 'execution_no_exit_code' : 'execution_exit_code',
+      params:
+        failure.exitCode === null
+          ? { action: failure.actionName }
+          : { action: failure.actionName, code: failure.exitCode },
       projectId: failure.projectId,
       executionId: failure.id,
       at: failure.endedAt,
@@ -554,6 +560,9 @@ export class MonitoringService {
         severity: 'warning',
         title: `${processes.orphan} orphan process${processes.orphan === 1 ? '' : 'es'}`,
         detail: 'Started by the portal, still running, but no execution owns them.',
+        titleKey: 'process_orphans',
+        detailKey: 'orphans_unowned',
+        params: { count: processes.orphan },
         projectId: null,
         executionId: null,
         at: processes.asOf,
@@ -568,6 +577,11 @@ export class MonitoringService {
         detail: conflict.owner
           ? `${conflict.owner.command} (pid ${conflict.owner.pid}) holds a port a project expects.`
           : 'A process holds a port a project expects.',
+        titleKey: 'port_in_use',
+        detailKey: conflict.owner ? 'port_owner' : 'port_other_process',
+        params: conflict.owner
+          ? { port: conflict.port, command: conflict.owner.command, pid: conflict.owner.pid }
+          : { port: conflict.port },
         projectId: conflict.projectIds.length === 1 ? (conflict.projectIds[0] ?? null) : null,
         executionId: null,
         at: ports.asOf,
@@ -578,10 +592,10 @@ export class MonitoringService {
       memory: this.deps.thresholds?.memoryPercent ?? 90,
       disk: this.deps.thresholds?.diskPercent ?? 90,
     };
-    for (const [name, metric, limit] of [
-      ['CPU', system.cpu, limits.cpu],
-      ['Memory', system.memory, limits.memory],
-      ['Disk', system.disk, limits.disk],
+    for (const [name, metric, limit, titleKey] of [
+      ['CPU', system.cpu, limits.cpu, 'threshold_cpu'],
+      ['Memory', system.memory, limits.memory, 'threshold_memory'],
+      ['Disk', system.disk, limits.disk, 'threshold_disk'],
     ] as const) {
       if (metric.available && metric.value >= limit) {
         alerts.push({
@@ -590,6 +604,9 @@ export class MonitoringService {
           severity: 'warning',
           title: `${name} use is ${metric.value}%`,
           detail: `At or above the ${limit}% threshold.`,
+          titleKey,
+          detailKey: 'threshold_limit',
+          params: { value: metric.value, limit },
           projectId: null,
           executionId: null,
           at: metric.ts,

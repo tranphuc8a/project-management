@@ -223,6 +223,9 @@ describe('MonitoringService', () => {
           kind: 'execution_failed',
           severity: 'error',
           title: 'Build failed',
+          titleKey: 'execution_failed',
+          detailKey: 'execution_exit_code',
+          params: { action: 'Build', code: 1 },
           projectId,
           executionId: failed.id,
         }),
@@ -255,6 +258,8 @@ describe('MonitoringService', () => {
           id: 'process-orphans',
           kind: 'process_orphan',
           severity: 'warning',
+          titleKey: 'process_orphans',
+          params: { count: 1 },
         }),
       );
     });
@@ -314,7 +319,14 @@ describe('MonitoringService', () => {
       ]);
       const dashboard = await service.dashboard();
       expect(dashboard.alerts).toContainEqual(
-        expect.objectContaining({ id: 'port:8080', kind: 'port_conflict', projectId }),
+        expect.objectContaining({
+          id: 'port:8080',
+          kind: 'port_conflict',
+          projectId,
+          titleKey: 'port_in_use',
+          detailKey: 'port_owner',
+          params: { port: 8080, command: 'python', pid: 22 },
+        }),
       );
     });
 
@@ -323,6 +335,11 @@ describe('MonitoringService', () => {
       probe.memory = { ok: true, value: 89.9 };
       const dashboard = await service.dashboard();
       expect(dashboard.alerts.map((alert) => alert.id)).toEqual(['threshold:disk']);
+      expect(dashboard.alerts[0]).toMatchObject({
+        titleKey: 'threshold_disk',
+        detailKey: 'threshold_limit',
+        params: { value: 93, limit: 90 },
+      });
       const strict = build({ thresholds: { memoryPercent: 85, diskPercent: 99 } });
       expect((await strict.dashboard()).alerts.map((alert) => alert.id)).toEqual([
         'threshold:memory',

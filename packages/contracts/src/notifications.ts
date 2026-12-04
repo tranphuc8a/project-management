@@ -88,13 +88,54 @@ export const NOTIFICATION_ERROR_API_CODE: Record<NotificationErrorCode, ApiError
   EXECUTION_NOT_FOUND: 'NOT_FOUND',
 };
 
+/**
+ * Stable codes of `EventDto.titleKey` / `bodyKey`: the web app words them in the language in use.
+ * `params` carries the values the wording needs (`action`, `name`, `operation`, `workflow`, `pid`,
+ * `port`, `command`, `project`, `code`, `signal`, `ms`). Events recorded before these codes existed
+ * have none; their `title` / `body` (English) are shown as they are.
+ */
+export const EVENT_TITLE_KEYS = [
+  'execution_failed',
+  'execution_timed_out',
+  'workspace_run_failed',
+  'workspace_run_failed_unnamed',
+  'workspace_run_partial',
+  'workspace_run_partial_unnamed',
+  'workflow_run_failed',
+  'workflow_run_succeeded',
+  'process_orphan',
+  'port_conflict',
+] as const;
+export type EventTitleKeyDto = (typeof EVENT_TITLE_KEYS)[number];
+
+export const EVENT_BODY_KEYS = [
+  'execution_exit_code',
+  'execution_signal',
+  'execution_failed_to_run',
+  'execution_timeout_ms',
+  'execution_timeout',
+  'process_orphan',
+  'port_owner',
+  'port_owner_unknown_pid',
+  'port_other_process',
+] as const;
+export type EventBodyKeyDto = (typeof EVENT_BODY_KEYS)[number];
+
+export type EventParamsDto = Record<string, string | number>;
+
 /** One entry of the event history (every event, including ones that were not notifications). */
 export interface EventDto {
   id: string;
   severity: EventSeverityDto;
   type: string;
+  /** English text recorded with the event; the fallback when `titleKey` is absent. */
   title: string;
   body: string;
+  /** Stable code of the title (absent on events recorded before codes existed). */
+  titleKey?: EventTitleKeyDto;
+  bodyKey?: EventBodyKeyDto;
+  /** Values for the wording of `titleKey` and `bodyKey`. */
+  params?: EventParamsDto;
   projectId: string | null;
   executionId: string | null;
   workspaceId: string | null;

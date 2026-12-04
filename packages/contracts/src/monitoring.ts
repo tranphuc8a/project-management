@@ -141,13 +141,42 @@ export interface SystemSummaryDto {
   uptimeSeconds: number;
 }
 
+/**
+ * Stable codes of `AlertDto.titleKey` / `detailKey`; `params` holds the values the wording needs
+ * (`action`, `count`, `port`, `command`, `pid`, `code`, `metric`, `value`, `limit`).
+ */
+export const ALERT_TITLE_KEYS = [
+  'execution_failed',
+  'execution_timed_out',
+  'process_orphans',
+  'port_in_use',
+  'threshold_cpu',
+  'threshold_memory',
+  'threshold_disk',
+] as const;
+export type AlertTitleKeyDto = (typeof ALERT_TITLE_KEYS)[number];
+
+export const ALERT_DETAIL_KEYS = [
+  'execution_exit_code',
+  'execution_no_exit_code',
+  'orphans_unowned',
+  'port_owner',
+  'port_other_process',
+  'threshold_limit',
+] as const;
+export type AlertDetailKeyDto = (typeof ALERT_DETAIL_KEYS)[number];
+
 /** An actionable alert derived from current state. `executionId` links to the failed execution. */
 export interface AlertDto {
   id: string;
   kind: 'execution_failed' | 'process_orphan' | 'port_conflict' | 'threshold';
   severity: EventSeverityDto;
+  /** English text; the fallback when the client does not know `titleKey`. */
   title: string;
   detail: string;
+  titleKey?: AlertTitleKeyDto;
+  detailKey?: AlertDetailKeyDto;
+  params?: Record<string, string | number>;
   projectId: string | null;
   executionId: string | null;
   at: number | null;

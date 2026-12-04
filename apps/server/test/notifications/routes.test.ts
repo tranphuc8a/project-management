@@ -146,6 +146,7 @@ describe('notification API routes', () => {
       executionId,
       type: 'execution.failed',
       deliveredVia: 'in-app',
+      titleKey: 'execution_failed',
     });
     expect(data.unread).toBe(1);
     expect(created[0]?.topic).toBe('notifications');
