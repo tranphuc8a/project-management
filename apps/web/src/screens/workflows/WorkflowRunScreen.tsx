@@ -184,6 +184,9 @@ export function WorkflowRunScreen({ runId }: { runId: string }) {
         queryClient.setQueryData<WorkflowRunDetailDto>(key, (old) =>
           old ? applyRunEvent(old, run) : old,
         );
+        // A finished run stops polling: take the final node states from the server, because a node
+        // event can be missed while the subscription starts (the run ends within a second).
+        if (!isRunActive(run.state)) void queryClient.invalidateQueries({ queryKey: key });
         return;
       }
       const node = nodeStateFromEvent(event);
