@@ -1,4 +1,10 @@
 import { common } from './common';
+import { reposGit } from './repos-git';
+import { reposRepo } from './repos-repo';
+import { reposAdv } from './repos-adv';
+import { errGit } from './err-git';
+import { errRepo } from './err-repo';
+import { errAdv } from './err-adv';
 import { errors } from './errors';
 import { errEnv } from './err-env';
 import { errFiles } from './err-files';
@@ -33,4 +39,40 @@ import { viewmode } from './viewmode';
  * what `t()` accepts. One file per area keeps parallel work conflict-free; add new areas here.
  * Plural keys need both `key_one` and `key_other` in every language.
  */
-export const vi = { ...common, ...shell, ...ds, ...executions, ...notifications, ...ports, ...processes, ...workflows, ...workspaces, ...list, ...monitoring, ...panels, ...repos, ...settings, ...terminals, ...viewmode, ...errors, ...errEnv, ...errFiles, ...errSettings, ...errWorkspace, ...errWorkflow, ...errMisc, ...environments, ...files, ...projects, ...actions, ...overview, ...apiText } as const;
+export const vi = {
+  ...common,
+  ...shell,
+  ...ds,
+  ...executions,
+  ...notifications,
+  ...ports,
+  ...processes,
+  ...workflows,
+  ...workspaces,
+  ...list,
+  ...monitoring,
+  ...panels,
+  ...repos,
+  ...settings,
+  ...terminals,
+  ...viewmode,
+  ...errors,
+  ...errEnv,
+  ...errFiles,
+  ...errSettings,
+  ...errWorkspace,
+  ...errWorkflow,
+  ...errMisc,
+  ...environments,
+  ...files,
+  ...projects,
+  ...actions,
+  ...overview,
+  ...apiText,
+  ...reposGit,
+  ...reposRepo,
+  ...reposAdv,
+  ...errGit,
+  ...errRepo,
+  ...errAdv,
+} as const;

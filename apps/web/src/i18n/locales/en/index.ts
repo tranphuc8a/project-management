@@ -1,5 +1,11 @@
 import type { Dictionary, ViDictionary } from '../../types';
 import { common } from './common';
+import { reposGit } from './repos-git';
+import { reposRepo } from './repos-repo';
+import { reposAdv } from './repos-adv';
+import { errGit } from './err-git';
+import { errRepo } from './err-repo';
+import { errAdv } from './err-adv';
 import { errors } from './errors';
 import { errEnv } from './err-env';
 import { errFiles } from './err-files';
@@ -30,4 +36,40 @@ import { terminals } from './terminals';
 import { viewmode } from './viewmode';
 
 /** Must provide exactly the keys of `vi`: a missing key is a type error. */
-export const en: Dictionary<ViDictionary> = { ...common, ...shell, ...ds, ...executions, ...notifications, ...ports, ...processes, ...workflows, ...workspaces, ...list, ...monitoring, ...panels, ...repos, ...settings, ...terminals, ...viewmode, ...errors, ...errEnv, ...errFiles, ...errSettings, ...errWorkspace, ...errWorkflow, ...errMisc, ...environments, ...files, ...projects, ...actions, ...overview, ...apiText };
+export const en: Dictionary<ViDictionary> = {
+  ...common,
+  ...shell,
+  ...ds,
+  ...executions,
+  ...notifications,
+  ...ports,
+  ...processes,
+  ...workflows,
+  ...workspaces,
+  ...list,
+  ...monitoring,
+  ...panels,
+  ...repos,
+  ...settings,
+  ...terminals,
+  ...viewmode,
+  ...errors,
+  ...errEnv,
+  ...errFiles,
+  ...errSettings,
+  ...errWorkspace,
+  ...errWorkflow,
+  ...errMisc,
+  ...environments,
+  ...files,
+  ...projects,
+  ...actions,
+  ...overview,
+  ...apiText,
+  ...reposGit,
+  ...reposRepo,
+  ...reposAdv,
+  ...errGit,
+  ...errRepo,
+  ...errAdv,
+};
