@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 // Language switch (LR-I0): the shell, the menu, the page titles, the palette and the bottom panel
@@ -148,6 +152,7 @@ test.describe('language', () => {
       '/workflows/new',
       '/environments',
       '/files',
+      '/repositories',
       '/terminals',
       '/settings/appearance',
       '/settings/profiles',
@@ -172,6 +177,70 @@ test.describe('language', () => {
       });
       // The language's own name stays in its language.
       expect(text.replaceAll('Tiếng Việt', ''), path).not.toMatch(VIETNAMESE);
+    }
+  });
+
+  test('English leaves no Vietnamese on the repository workbench and its tabs', async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(
+      ([key]) => window.localStorage.setItem(key as string, 'en'),
+      [STORAGE_KEY],
+    );
+    // A real repository with a change, so the Changes tab and the commit dock are populated.
+    const dir = mkdtempSync(join(tmpdir(), 'dwp-i18n-repo-'));
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t.t', ...args]);
+    git('init', '-q');
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src', 'a.txt'), 'one\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'first');
+    writeFileSync(join(dir, 'src', 'a.txt'), 'one\ntwo\n');
+
+    await page.goto('/repositories');
+    await page.locator('#main-content').first().waitFor();
+    const response = await page.request.post('/api/v1/repos', {
+      data: { path: dir, name: `i18n-fixture-${Date.now()}` },
+    });
+    expect(response.ok()).toBe(true);
+    const id = ((await response.json()) as { data: { id: string } }).data.id;
+
+    const visibleText = () =>
+      page.evaluate(() => {
+        const root = document.querySelector('#main-content') ?? document.body;
+        const clone = root.cloneNode(true) as HTMLElement;
+        for (const node of clone.querySelectorAll(
+          'tbody, [role="row"], [role="gridcell"], pre, code, textarea, input, .ant-select-selection-item, .ant-tag, [data-user-content]',
+        )) {
+          node.remove();
+        }
+        return clone.innerText;
+      });
+
+    await page.goto(`/repositories/${id}`);
+    await page.locator('#main-content').first().waitFor();
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+    const tabs = page.locator('#main-content').getByRole('tab');
+    await expect(tabs.first()).toBeVisible({ timeout: 20_000 });
+    const count = await tabs.count();
+    expect(count).toBeGreaterThanOrEqual(4);
+    for (let index = 0; index < count; index += 1) {
+      await tabs.nth(index).click();
+      await page.waitForTimeout(700);
+      expect(await visibleText(), `tab ${index}`).not.toMatch(VIETNAMESE);
+    }
+
+    // The sync drawer (remotes, fetch/pull/push) and the repository menu.
+    const sync = page.getByRole('button', { name: /^Sync/ }).first();
+    if ((await sync.count()) > 0) {
+      await sync.click();
+      const drawer = page.locator('.ant-drawer').last();
+      await drawer.waitFor({ timeout: 8_000 });
+      expect(await drawer.innerText(), 'sync drawer').not.toMatch(VIETNAMESE);
+      await page.keyboard.press('Escape');
     }
   });
 

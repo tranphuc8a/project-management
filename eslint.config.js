@@ -37,22 +37,16 @@ export default tseslint.config(
     },
   },
   // i18n: user-facing text comes from the dictionary (apps/web/src/i18n). `error` everywhere in the
-  // web app except the Repositories screens (LR-I1b still migrating them: `warn`) and the files
-  // that are not product UI (dictionaries, the /_ds gallery). docs/design/12-glossary.md.
+  // web app except the files that are not product UI (dictionaries, the /_ds gallery). docs/design/12-glossary.md.
   {
     files: ['apps/web/src/**/*.{ts,tsx}'],
     ignores: [
       'apps/web/src/i18n/**',
-      'apps/web/src/screens/repositories/**',
       'apps/web/src/design-system/DesignSystemGallery.tsx',
       'apps/web/src/design-system/LayoutDemo.tsx',
       'apps/web/src/design-system/ListViewDemo.tsx',
     ],
     rules: { 'no-restricted-syntax': ['error', ...i18nRestrictedSyntax] },
-  },
-  {
-    files: ['apps/web/src/screens/repositories/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-syntax': ['warn', ...i18nRestrictedSyntax] },
   },
   eslintConfigPrettier,
 );
