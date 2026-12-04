@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Tabs, Typography } from 'antd';
+import { useT } from '../../../i18n';
 import type { GitTarget } from '../../../api/git-target';
 import { ConflictsTab } from './ConflictsTab';
 import { HistoryGraphTab } from './HistoryGraphTab';
@@ -23,12 +24,13 @@ export function targetFromSearch(search: string): GitTarget | null {
  * depending on the repository detail screen. Enabled like the design-system gallery.
  */
 export function AdvancedHarness({ search }: { search: string }) {
+  const { t } = useT();
   const target = useMemo(() => targetFromSearch(search), [search]);
   const [active, setActive] = useState<AdvancedTabKey>('graph');
   if (!target) {
     return (
       <Typography.Paragraph role="alert">
-        Thêm <code>?repo=ID</code> (hoặc <code>?project=ID</code>) vào đường dẫn.
+        {t('adv.harness.missingTarget', { repo: '?repo=ID', project: '?project=ID' })}
       </Typography.Paragraph>
     );
   }
@@ -36,7 +38,7 @@ export function AdvancedHarness({ search }: { search: string }) {
   return (
     <div className="dwp-adv-harness">
       <Typography.Title level={1} className="dwp-adv-harness-title">
-        Git nâng cao · {target.id}
+        {t('adv.harness.title', { id: target.id })}
       </Typography.Title>
       <Tabs
         className="dwp-git-tabs"
@@ -44,11 +46,19 @@ export function AdvancedHarness({ search }: { search: string }) {
         activeKey={active}
         onChange={(key) => setActive(key as AdvancedTabKey)}
         items={[
-          { key: 'graph', label: 'Đồ thị', children: <HistoryGraphTab {...common} /> },
-          { key: 'operations', label: 'Thao tác', children: <OperationsTab {...common} /> },
-          { key: 'stash', label: 'Stash', children: <StashTab {...common} /> },
-          { key: 'reflog', label: 'Reflog', children: <ReflogTab {...common} /> },
-          { key: 'conflicts', label: 'Xung đột', children: <ConflictsTab {...common} /> },
+          { key: 'graph', label: t('adv.tab.graph'), children: <HistoryGraphTab {...common} /> },
+          {
+            key: 'operations',
+            label: t('adv.tab.operations'),
+            children: <OperationsTab {...common} />,
+          },
+          { key: 'stash', label: t('adv.tab.stash'), children: <StashTab {...common} /> },
+          { key: 'reflog', label: t('adv.tab.reflog'), children: <ReflogTab {...common} /> },
+          {
+            key: 'conflicts',
+            label: t('adv.tab.conflicts'),
+            children: <ConflictsTab {...common} />,
+          },
         ]}
       />
     </div>

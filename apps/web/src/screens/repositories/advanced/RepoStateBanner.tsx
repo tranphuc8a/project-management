@@ -3,6 +3,7 @@ import { Alert, App as AntdApp, Button, Typography } from 'antd';
 import type { GitRepoState } from '@dwp/contracts';
 import { abortGit, continueGit, skipGit } from '../../../api/git-advanced';
 import type { GitTarget } from '../../../api/git-target';
+import { useT } from '../../../i18n';
 import { describeGitError } from '../git-model';
 import { GitFailureAlert } from '../GitFailureAlert';
 import {
@@ -33,6 +34,7 @@ export function RepoStateBanner({
   target: GitTarget;
   onOpenTab?: (tab: AdvancedTabKey) => void;
 }) {
+  const { t } = useT();
   const query = useRepoState(target);
   const actions = useAdvancedAction(target);
   const { message } = AntdApp.useApp();
@@ -44,9 +46,9 @@ export function RepoStateBanner({
         type="warning"
         showIcon
         role="alert"
-        title="Không đọc được trạng thái repository"
+        title={t('adv.banner.readError')}
         description={describeGitError(query.error).description}
-        action={<Button onClick={() => void query.refetch()}>Thử lại</Button>}
+        action={<Button onClick={() => void query.refetch()}>{t('adv.banner.retry')}</Button>}
       />
     );
   }
@@ -73,18 +75,20 @@ export function RepoStateBanner({
 
   const continueBlocked = !state.canContinue
     ? state.conflicted
-      ? 'Còn file xung đột: giải quyết hết rồi mới Tiếp tục.'
-      : 'Chưa thể tiếp tục.'
+      ? t('adv.banner.blockedConflicts')
+      : t('adv.banner.blocked')
     : null;
 
   return (
-    <section className="dwp-adv-banner" aria-label="Trạng thái repository" role="region">
+    <section className="dwp-adv-banner" aria-label={t('adv.banner.region')} role="region">
       <Alert
         type="warning"
         showIcon
-        title={`Repository ${stateLabels[state.state]}${step ? ` (${step})` : ''}${
-          state.interactive ? ' · rebase tương tác' : ''
-        }`}
+        title={t('adv.banner.title', {
+          state: stateLabels[state.state],
+          step: step ? ` (${step})` : '',
+          interactive: state.interactive ? t('adv.banner.interactive') : '',
+        })}
         description={<BannerBody state={state} />}
       />
       <div className="dwp-adv-actions">
@@ -94,20 +98,20 @@ export function RepoStateBanner({
           loading={actions.pending === 'continue'}
           onClick={() => void doContinue()}
         >
-          Tiếp tục {noun}
+          {t('adv.banner.continue', { noun })}
         </Button>
         {state.canSkip ? (
           <Button disabled={actions.busy} onClick={() => setConfirm('skip')}>
-            Bỏ qua commit này
+            {t('adv.banner.skip')}
           </Button>
         ) : null}
         {state.canAbort ? (
           <Button danger disabled={actions.busy} onClick={() => setConfirm('abort')}>
-            Hủy {noun}
+            {t('adv.banner.abort', { noun })}
           </Button>
         ) : null}
         {onOpenTab && state.conflicted ? (
-          <Button onClick={() => onOpenTab('conflicts')}>Mở tab Xung đột</Button>
+          <Button onClick={() => onOpenTab('conflicts')}>{t('adv.banner.openConflicts')}</Button>
         ) : null}
         {continueBlocked ? (
           <Typography.Text type="secondary" className="dwp-adv-hint">
@@ -120,16 +124,16 @@ export function RepoStateBanner({
       ) : null}
       <ConsequenceDialog
         open={confirm === 'abort'}
-        title={`Hủy ${noun}?`}
-        confirmLabel={`Hủy ${noun}`}
+        title={t('adv.banner.abortTitle', { noun })}
+        confirmLabel={t('adv.banner.abort', { noun })}
         consequences={abortConsequences(state)}
         onConfirm={() => void doAbort()}
         onCancel={() => setConfirm(null)}
       />
       <ConsequenceDialog
         open={confirm === 'skip'}
-        title="Bỏ qua commit này?"
-        confirmLabel="Bỏ qua commit"
+        title={t('adv.banner.skipTitle')}
+        confirmLabel={t('adv.banner.skipConfirm')}
         consequences={skipConsequences(state)}
         onConfirm={() => void doSkip()}
         onCancel={() => setConfirm(null)}
@@ -139,29 +143,32 @@ export function RepoStateBanner({
 }
 
 function BannerBody({ state }: { state: GitRepoState }) {
+  const { t } = useT();
   return (
     <div className="dwp-adv-banner-body">
       <p className="dwp-adv-line">{nextStepText(state)}</p>
-      <ul className="dwp-adv-facts" aria-label="Chi tiết trạng thái">
+      <ul className="dwp-adv-facts" aria-label={t('adv.banner.details')}>
         {state.branch ? (
           <li>
-            Nhánh: <code>{state.branch}</code>
+            {t('adv.banner.branch')} <code>{state.branch}</code>
           </li>
         ) : null}
         {state.onto ? (
           <li>
-            Onto: <code>{state.onto}</code>
+            {t('adv.banner.onto')} <code>{state.onto}</code>
           </li>
         ) : null}
         {state.head ? (
           <li>
-            Đang áp dụng: <code>{state.head.slice(0, 7)}</code>
+            {t('adv.banner.applying')} <code>{state.head.slice(0, 7)}</code>
           </li>
         ) : null}
-        {state.conflicted ? <li>Còn xung đột chưa giải quyết.</li> : null}
+        {state.conflicted ? <li>{t('adv.banner.stillConflicted')}</li> : null}
         <li>
-          “ours” = {translateSideLabel(state.oursLabel)}; “theirs” ={' '}
-          {translateSideLabel(state.theirsLabel)}
+          {t('adv.banner.sides', {
+            ours: translateSideLabel(state.oursLabel),
+            theirs: translateSideLabel(state.theirsLabel),
+          })}
         </li>
       </ul>
     </div>

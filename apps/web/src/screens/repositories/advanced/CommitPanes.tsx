@@ -421,6 +421,7 @@ export function PatchDiffPane({
   toolbar?: ReactNode;
   emptyTitle: string;
 }) {
+  const { t } = useT();
   const parsed = useMemo(() => parseUnifiedDiff(patch), [patch]);
   const summary = files.find((file) => file.path === path) ?? null;
   const file = parsed.find((item) => item.path === path) ?? null;
@@ -436,7 +437,7 @@ export function PatchDiffPane({
       </DiffHeader>
       <div className="dwp-diff-body">
         {loading ? (
-          <LoadingState label="Đang tải diff" />
+          <LoadingState label={t('adv.pane.loading')} />
         ) : path === null ? (
           <EmptyState compact title={emptyTitle} />
         ) : (
@@ -445,21 +446,21 @@ export function PatchDiffPane({
               <Alert
                 type="warning"
                 showIcon
-                title="Patch bị cắt"
-                description="Chỉ phần đầu của patch được hiển thị; file nằm ngoài phần đó không có diff ở đây."
+                title={t('adv.pane.cut')}
+                description={t('adv.pane.cutHint')}
               />
             ) : null}
             {summary?.binary ? (
               <Alert
                 type="info"
                 showIcon
-                title="File nhị phân"
-                description="Không hiển thị diff cho file nhị phân."
+                title={t('adv.patch.binary')}
+                description={t('adv.pane.binaryHint')}
               />
             ) : file ? (
               <DiffFileView key={path} file={file} onFileStep={onStep} />
             ) : (
-              <EmptyState compact title="Không có diff để hiển thị cho file này" />
+              <EmptyState compact title={t('adv.pane.emptyFile')} />
             )}
           </>
         )}

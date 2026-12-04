@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Alert, Typography } from 'antd';
 import type { GitDiffFile } from '@dwp/contracts';
 import { EmptyState } from '../../../design-system';
+import { useT } from '../../../i18n';
 import { DiffView } from '../DiffViewer';
 import { parseUnifiedDiff } from '../git-model';
 import { changeKindOf } from './advanced-model';
@@ -19,8 +20,9 @@ export function ChangedFiles({
   onSelect: (path: string) => void;
   label: string;
 }) {
+  const { t } = useT();
   if (files.length === 0) {
-    return <Typography.Text type="secondary">Không có file nào thay đổi.</Typography.Text>;
+    return <Typography.Text type="secondary">{t('adv.files.none')}</Typography.Text>;
   }
   return (
     <ul className="dwp-adv-files" aria-label={label}>
@@ -44,16 +46,16 @@ export function ChangedFiles({
               <span className="dwp-adv-kind-label">{kind.label}</span>
               <span className="dwp-adv-file-stat">
                 {file.binary ? (
-                  'nhị phân'
+                  t('adv.files.binary')
                 ) : (
                   <>
                     <span>
                       +{file.additions ?? 0}
-                      <span className="dwp-visually-hidden"> dòng thêm</span>
+                      <span className="dwp-visually-hidden">{t('adv.files.addedLines')}</span>
                     </span>{' '}
                     <span>
                       −{file.deletions ?? 0}
-                      <span className="dwp-visually-hidden"> dòng xóa</span>
+                      <span className="dwp-visually-hidden">{t('adv.files.removedLines')}</span>
                     </span>
                   </>
                 )}
@@ -78,6 +80,7 @@ export function PatchView({
   selectedPath: string | null;
   truncated: boolean;
 }) {
+  const { t } = useT();
   const parsed = useMemo(() => parseUnifiedDiff(patch), [patch]);
   const summary = files.find((file) => file.path === selectedPath);
   const file = parsed.find((item) => item.path === selectedPath);
@@ -87,25 +90,26 @@ export function PatchView({
         <Alert
           type="warning"
           showIcon
-          title="Diff quá lớn nên đã bị cắt"
-          description="Chỉ hiển thị phần đầu (tối đa 256 KB). Một số file có thể không có diff ở đây; dùng git show trong terminal để xem đầy đủ."
+          title={t('adv.patch.tooLarge')}
+          description={t('adv.patch.tooLargeHint')}
         />
       ) : null}
       {selectedPath === null ? (
-        <EmptyState compact title="Chọn một file để xem diff" />
+        <EmptyState compact title={t('adv.patch.pick')} />
       ) : summary?.binary ? (
-        <Alert type="info" showIcon title="File nhị phân" description="Không hiển thị nội dung." />
+        <Alert
+          type="info"
+          showIcon
+          title={t('adv.patch.binary')}
+          description={t('adv.patch.binaryHint')}
+        />
       ) : file ? (
         <DiffView key={selectedPath} file={file} />
       ) : (
         <EmptyState
           compact
-          title="Không có diff để hiển thị"
-          description={
-            truncated
-              ? 'Diff của file này nằm ngoài phần đã bị cắt.'
-              : 'File chỉ đổi quyền hoặc tên nên không có dòng nào thay đổi.'
-          }
+          title={t('adv.patch.empty')}
+          description={truncated ? t('adv.patch.outsideCut') : t('adv.patch.noLines')}
         />
       )}
     </>

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { GitGraphRef, GitOperationResult, GitRepoState } from '@dwp/contracts';
 import { getRepoState, gitAdvancedKeys } from '../../../api/git-advanced';
 import type { GitTarget } from '../../../api/git-target';
+import { useT } from '../../../i18n';
 import { lockReason, refChip } from './advanced-model';
 import { translateGitText } from '../git-consequences';
 import './advanced.css';
@@ -27,6 +28,7 @@ export function useLockReason(target: GitTarget): {
 
 /** Text of the lock reason where a write is disabled, so the lock is never silent. */
 export function LockNotice({ reason }: { reason: string | null }) {
+  const { t } = useT();
   if (!reason) return null;
   return (
     <Alert
@@ -34,7 +36,7 @@ export function LockNotice({ reason }: { reason: string | null }) {
       showIcon
       role="status"
       className="dwp-adv-block"
-      title="Thao tác ghi đang bị khóa"
+      title={t('adv.shared.lockedTitle')}
       description={reason}
     />
   );
@@ -62,6 +64,7 @@ export function ResultNotice({
   result: GitOperationResult | null;
   onClose?: () => void;
 }) {
+  const { t } = useT();
   if (!result) return null;
   const busy = result.repoState && result.repoState.state !== 'idle';
   return (
@@ -74,7 +77,7 @@ export function ResultNotice({
       title={translateGitText(result.summary)}
       description={
         busy ? (
-          'Thao tác dừng giữa chừng. Dùng khung trạng thái ở trên để tiếp tục, bỏ qua hoặc hủy.'
+          t('adv.shared.stoppedMidway')
         ) : result.output ? (
           <pre className="dwp-git-stderr">{result.output}</pre>
         ) : undefined
@@ -105,6 +108,7 @@ export function ConsequenceDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useT();
   return (
     <Modal
       open={open}
@@ -116,7 +120,7 @@ export function ConsequenceDialog({
       footer={
         <>
           <Button autoFocus disabled={busy} onClick={onCancel}>
-            Giữ nguyên
+            {t('adv.shared.keep')}
           </Button>
           <Button danger={danger} type="primary" loading={busy} onClick={onConfirm}>
             {confirmLabel}
@@ -125,8 +129,8 @@ export function ConsequenceDialog({
       }
     >
       {children}
-      <Typography.Text strong>Hậu quả:</Typography.Text>
-      <ul className="dwp-git-consequences" aria-label="Hậu quả">
+      <Typography.Text strong>{t('adv.shared.consequences')}</Typography.Text>
+      <ul className="dwp-git-consequences" aria-label={t('adv.shared.consequencesAria')}>
         {consequences.map((item, index) => (
           <li key={`${index}:${item}`}>{translateGitText(item)}</li>
         ))}

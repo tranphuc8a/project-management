@@ -112,11 +112,12 @@ export function GraphLegend({
   commits: readonly GitGraphCommit[];
   mode: 'dark' | 'light';
 }) {
+  const { t } = useT();
   const lanes = usedLanes(commits).slice(0, 12);
   if (lanes.length === 0) return null;
   const geometry = graphGeometry(1, { maxWidth: 20 });
   return (
-    <ul className="dwp-adv-legend" aria-label="Chú thích làn của đồ thị">
+    <ul className="dwp-adv-legend" aria-label={t('adv.legend.aria')}>
       {lanes.map((lane) => {
         const style = laneStyle(lane, mode);
         const layout: RowLayout = {
@@ -137,7 +138,7 @@ export function GraphLegend({
                 surface="var(--dwp-surface)"
               />
             </svg>
-            <span>Làn {style.letter}</span>
+            <span>{t('adv.legend.lane', { letter: style.letter })}</span>
           </li>
         );
       })}
@@ -150,7 +151,7 @@ export function GraphLegend({
             surface="var(--dwp-surface)"
           />
         </svg>
-        <span>Vòng đôi = commit merge</span>
+        <span>{t('adv.legend.merge')}</span>
       </li>
     </ul>
   );
