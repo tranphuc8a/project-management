@@ -1040,7 +1040,9 @@ test.describe('advanced git: reflog, reset and stale confirmation tokens', () =>
     await expect(row).toContainText(lost.slice(0, 7));
     await row.getByRole('button', { name: /^Hành động với commit/ }).click();
     await page.getByRole('menuitem', { name: /Reset nhánh hiện tại về đây/ }).click();
-    await page.getByRole('menuitem', { name: /^Hard:/ }).click();
+    // The reflog row sits low in the pane: Playwright's scroll-into-view would move the pane under the
+    // floating submenu, so the item is activated directly.
+    await page.getByRole('menuitem', { name: /^Hard:/ }).dispatchEvent('click');
     const rescue = page.getByRole('dialog', { name: /Xác nhận: Reset cứng/ });
     await expect(rescue.getByText(/Mã xác nhận dùng một lần/)).toBeVisible();
     await rescue.getByRole('button', { name: 'Reset cứng (reset --hard)' }).click();
