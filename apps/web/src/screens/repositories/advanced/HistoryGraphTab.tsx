@@ -290,31 +290,29 @@ export function HistoryGraphTab({
         {refControls}
         {searchField}
         {otherControls}
-        {layout !== 'single' ? (
-          <span className="dwp-pane-toggles" role="group" aria-label={t('repo.panes.group')}>
-            <PaneToggle
-              label={t('repo.panes.hideList')}
-              pressed={listShown}
-              icon={<MenuFoldOutlined aria-hidden="true" />}
-              disabled={listShown && !filesShown && !diffShown}
-              onToggle={() => setShown('list', !listShown)}
-            />
-            <PaneToggle
-              label={t('repo.panes.hideFiles')}
-              pressed={filesShown}
-              icon={<LayoutOutlined aria-hidden="true" />}
-              disabled={filesShown && !listShown && !diffShown}
-              onToggle={() => setShown('files', !filesShown)}
-            />
-            <PaneToggle
-              label={diffShown ? t('repo.panes.hideDiff') : t('repo.panes.showDiff')}
-              pressed={diffShown}
-              icon={<LayoutOutlined aria-hidden="true" rotate={90} />}
-              disabled={diffShown && !listShown && !filesShown}
-              onToggle={() => setShown('diff', !diffShown)}
-            />
-          </span>
-        ) : null}
+        <span className="dwp-pane-toggles" role="group" aria-label={t('repo.panes.group')}>
+          <PaneToggle
+            label={t('repo.panes.hideList')}
+            pressed={listShown}
+            icon={<MenuFoldOutlined aria-hidden="true" />}
+            disabled={listShown && !filesShown && !diffShown}
+            onToggle={() => setShown('list', !listShown)}
+          />
+          <PaneToggle
+            label={t('repo.panes.hideFiles')}
+            pressed={filesShown}
+            icon={<LayoutOutlined aria-hidden="true" />}
+            disabled={filesShown && !listShown && !diffShown}
+            onToggle={() => setShown('files', !filesShown)}
+          />
+          <PaneToggle
+            label={diffShown ? t('repo.panes.hideDiff') : t('repo.panes.showDiff')}
+            pressed={diffShown}
+            icon={<LayoutOutlined aria-hidden="true" rotate={90} />}
+            disabled={diffShown && !listShown && !filesShown}
+            onToggle={() => setShown('diff', !diffShown)}
+          />
+        </span>
       </div>
     );
 
