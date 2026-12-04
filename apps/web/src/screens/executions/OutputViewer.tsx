@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Alert, Button, Radio, Tooltip, Typography } from 'antd';
 import { AimOutlined, PauseOutlined, VerticalAlignBottomOutlined } from '@ant-design/icons';
+import { describeError, useT } from '../../i18n';
 import { InlineError, LoadingState, statusTokens, useDwpTheme } from '../../design-system';
 import {
   entryText,
@@ -61,12 +62,14 @@ export function OutputViewer({
   renderLimit = RENDER_LIMIT,
   logUrl,
   focusSeq = null,
-  focusLabel = 'Dòng được chọn',
+  focusLabel,
   toolbarStart,
   toolbarEnd,
   compact = false,
 }: Props) {
+  const { t } = useT();
   const { mode } = useDwpTheme();
+  const selectedLabel = focusLabel ?? t('exec.output.focusDefault');
   const [filter, setFilter] = useState<OutputChannelFilter>('all');
   // A focused line stops the tail-following so the page opens on that line, not on the end.
   const [following, setFollowing] = useState(focusSeq === null);
@@ -107,16 +110,16 @@ export function OutputViewer({
 
   const emptyText =
     filter !== 'all' && output.entries.length > 0
-      ? `(không có dòng nào ở kênh ${filter})`
+      ? t('exec.output.emptyChannel', { channel: filter })
       : live
-        ? '(chưa có output; đang chờ dữ liệu)'
-        : '(chưa có output)';
+        ? t('exec.output.emptyLive')
+        : t('exec.output.empty');
 
   return (
     <div className="dwp-output" style={style}>
       <div className="dwp-output-toolbar" data-compact={compact || undefined}>
         {toolbarStart}
-        <div role="group" aria-label="Lọc theo kênh output">
+        <div role="group" aria-label={t('exec.output.channelGroup')}>
           <Radio.Group
             size="small"
             optionType="button"
@@ -126,7 +129,9 @@ export function OutputViewer({
             options={[
               {
                 value: 'all',
-                label: compact ? 'Tất cả' : `Tất cả (${view.counts.stdout + view.counts.stderr})`,
+                label: compact
+                  ? t('exec.output.all')
+                  : t('exec.output.allCount', { n: view.counts.stdout + view.counts.stderr }),
               },
               { value: 'stdout', label: compact ? 'stdout' : `stdout (${view.counts.stdout})` },
               { value: 'stderr', label: compact ? 'stderr' : `stderr (${view.counts.stderr})` },
@@ -136,11 +141,11 @@ export function OutputViewer({
         <span className="dwp-projects-toolbar-spacer" />
         {focus.kind === 'found' ? (
           <Button size="small" icon={<AimOutlined aria-hidden="true" />} onClick={scrollToFocus}>
-            Tới dòng #{focusSeq}
+            {t('exec.output.goto', { seq: focusSeq ?? 0 })}
           </Button>
         ) : null}
         {(() => {
-          const label = following ? 'Tạm dừng tự cuộn' : 'Tiếp tục tự cuộn';
+          const label = following ? t('exec.output.pause') : t('exec.output.resume');
           const button = (
             <Button
               size="small"
@@ -167,16 +172,16 @@ export function OutputViewer({
         <Alert
           type="warning"
           showIcon
-          title="Phần đầu output đã bị xoay vòng"
-          description="Log lưu trữ giữ tối đa 5 × 1 MiB cho mỗi execution nên các dòng cũ nhất không còn để xem."
+          title={t('exec.output.truncatedTitle')}
+          description={t('exec.output.truncatedDesc')}
         />
       ) : null}
       {view.hidden > 0 ? (
         <Typography.Text type="secondary" role="status">
-          Đã ẩn {view.hidden} dòng cũ hơn; đang hiển thị {view.rows.length} dòng cuối
+          {t('exec.output.hidden', { n: view.hidden, shown: view.rows.length })}
           {logUrl ? (
             <>
-              . <a href={logUrl}>Tải log đầy đủ</a>
+              . <a href={logUrl}>{t('exec.output.downloadFull')}</a>
             </>
           ) : (
             '.'
@@ -185,8 +190,7 @@ export function OutputViewer({
       ) : null}
       {filter !== 'all' && view.evicted > 0 ? (
         <Typography.Text type="secondary">
-          {view.evicted} dòng cũ nhất đã bị loại khỏi bộ nhớ đệm của trình duyệt (chưa tính vào bộ
-          lọc).
+          {t('exec.output.evicted', { n: view.evicted })}
         </Typography.Text>
       ) : null}
 
@@ -199,7 +203,9 @@ export function OutputViewer({
                 showIcon
                 role="status"
                 title={note}
-                {...(logUrl ? { description: <a href={logUrl}>Tải log đầy đủ</a> } : {})}
+                {...(logUrl
+                  ? { description: <a href={logUrl}>{t('exec.output.downloadFull')}</a> }
+                  : {})}
               />
             ) : null;
           })()
@@ -207,20 +213,20 @@ export function OutputViewer({
 
       {error ? (
         <InlineError
-          title="Không tải được output"
-          description={error.message}
+          title={t('exec.output.loadError')}
+          description={describeError(error).description}
           {...(onRetry ? { onRetry } : {})}
         />
       ) : null}
       {loading && output.entries.length === 0 && !error ? (
-        <LoadingState label="Đang tải output" />
+        <LoadingState label={t('exec.output.loading')} />
       ) : (
         <div
           ref={logRef}
           className="dwp-output-log"
           role="log"
           aria-live="off"
-          aria-label="Output"
+          aria-label={t('exec.output.log')}
           tabIndex={0}
           onScroll={(event) => {
             const element = event.currentTarget;
@@ -245,7 +251,7 @@ export function OutputViewer({
                   <span className="dwp-output-channel">{entry.stream}</span>
                   <span className="dwp-output-text">
                     {focused ? (
-                      <strong className="dwp-output-focus-label">{focusLabel} · </strong>
+                      <strong className="dwp-output-focus-label">{selectedLabel} · </strong>
                     ) : null}
                     {entryText(entry)}
                   </span>

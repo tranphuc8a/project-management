@@ -5,7 +5,7 @@ import type {
   PortPreflightDto,
 } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
-import { labelTable } from '../../i18n';
+import { errorCodeOf, labelTable, serverContentText, translate } from '../../i18n';
 
 // Pure logic of the Ports screen and of the run preflight, kept apart for unit tests.
 
@@ -43,9 +43,9 @@ export function ownerName(owner: Pick<PortOwnerDto, 'command' | 'args'>): string
 }
 
 export function describeOwner(owner: PortOwnerDto | null | undefined): string {
-  if (!owner) return 'Không rõ chủ cổng (không đủ quyền đọc).';
+  if (!owner) return translate('pt.ownerUnknown');
   const command = [owner.command, ...owner.args].join(' ');
-  return `pid ${owner.pid} · ${command}`;
+  return translate('pt.owner.pidCommand', { pid: owner.pid, command });
 }
 
 export const PORT_MIN = 1;
@@ -62,10 +62,10 @@ export type PortParse = { ok: true; port: number } | { ok: false; error: string 
 /** Parses a typed port: digits only, 1-65535. */
 export function parsePortInput(text: string): PortParse {
   const trimmed = text.trim();
-  if (!trimmed) return { ok: false, error: 'Nhập số cổng (1-65535).' };
-  if (!/^\d+$/.test(trimmed)) return { ok: false, error: 'Cổng chỉ gồm chữ số.' };
+  if (!trimmed) return { ok: false, error: translate('pt.parse.empty') };
+  if (!/^\d+$/.test(trimmed)) return { ok: false, error: translate('pt.parse.digits') };
   const port = Number(trimmed);
-  if (!isValidPort(port)) return { ok: false, error: 'Cổng phải nằm trong khoảng 1-65535.' };
+  if (!isValidPort(port)) return { ok: false, error: translate('pt.parse.range') };
   return { ok: true, port };
 }
 
@@ -126,19 +126,20 @@ export type BindingFailure = { conflict: boolean; message: string };
 
 /** Binding errors: `BINDING_CONFLICT` (409) is shown as such; the rest keep the server message. */
 export function describeBindingError(error: unknown): BindingFailure {
-  if (error instanceof ApiClientError && error.status === 409) {
-    return {
-      conflict: true,
-      message:
-        'Cổng này đã được gán cho project hoặc action khác. Chọn cổng khác hoặc xóa binding cũ trước.',
-    };
+  const code = errorCodeOf(error);
+  const status = error instanceof ApiClientError ? error.status : 0;
+  if (code === 'BINDING_CONFLICT' || status === 409) {
+    return { conflict: true, message: translate('err.BINDING_CONFLICT.desc') };
   }
-  if (error instanceof ApiClientError && error.status === 404) {
-    return { conflict: false, message: 'Project, action hoặc binding không còn tồn tại.' };
+  if (code === 'BINDING_NOT_FOUND' || code === 'BINDING_TARGET_NOT_FOUND' || status === 404) {
+    return { conflict: false, message: translate('err.BINDING_NOT_FOUND.desc') };
+  }
+  if (code === 'INVALID_PORT') {
+    return { conflict: false, message: translate('err.INVALID_PORT.desc') };
   }
   return {
     conflict: false,
-    message: error instanceof Error ? error.message : 'Không rõ nguyên nhân.',
+    message: serverContentText(error instanceof Error ? error.message : null),
   };
 }
 
@@ -150,5 +151,5 @@ export function bindingTargetLabel(
   const project = projectName(binding.projectId);
   return binding.actionId
     ? `${project} · ${actionName(binding.actionId)}`
-    : `${project} (toàn project)`;
+    : translate('pt.target.wholeProject', { project });
 }

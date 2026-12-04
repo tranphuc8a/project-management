@@ -20,7 +20,7 @@ import {
   useListView,
   usePagedItems,
 } from '../../design-system';
-import { useT } from '../../i18n';
+import { useT, describeError } from '../../i18n';
 import { bindingTargetLabel, describeBindingError } from './port-model';
 import { useBindingFields } from './port-fields';
 import { BindingFormModal } from './BindingFormModal';
@@ -35,33 +35,33 @@ function DeleteBindingModal({
   targetLabel: string;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const remove = useMutation({
     mutationFn: () => deletePortBinding(binding.id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: portKeys.all });
-      void message.success(`Đã xóa binding cổng ${binding.port}.`);
+      void message.success(t('pt.bind.deleted', { port: binding.port }));
       onClose();
     },
   });
   return (
     <Modal
       open
-      title={`Xóa binding cổng ${binding.port}?`}
-      okText="Xóa binding"
-      cancelText="Hủy"
+      title={t('pt.bind.delTitle', { port: binding.port })}
+      okText={t('pt.bind.delOk')}
+      cancelText={t('pt.bind.cancel')}
       okButtonProps={{ danger: true, loading: remove.isPending }}
       onOk={() => remove.mutate()}
       onCancel={onClose}
     >
       <Typography.Paragraph>
-        Liên kết cổng <strong>{binding.port}</strong> với <strong>{targetLabel}</strong> sẽ bị xóa.
-        Chỉ cấu hình bị xóa: không có process nào bị dừng và action không bị thay đổi.
+        {t('pt.bind.delBody', { port: binding.port, target: targetLabel })} {t('pt.bind.delNote')}
       </Typography.Paragraph>
       {remove.isError ? (
         <InlineError
-          title="Không xóa được binding"
+          title={t('pt.bind.delFailed')}
           description={describeBindingError(remove.error).message}
         />
       ) : null}
@@ -122,7 +122,7 @@ export function PortBindingsPanel({ projects }: { projects: readonly ProjectList
     body = (
       <ErrorState
         title={t('ports.bindings.error')}
-        description={bindings.error.message}
+        description={describeError(bindings.error).description}
         onRetry={() => void bindings.refetch()}
       />
     );

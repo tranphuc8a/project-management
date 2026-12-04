@@ -3,6 +3,7 @@ import type {
   PortBindingDto,
   UpdatePortBindingRequest,
 } from '@dwp/contracts';
+import { translate } from '../../i18n';
 import { isValidPort } from './port-model';
 
 export type BindingFormValues = {
@@ -38,10 +39,10 @@ export function validateBindingForm(
   editing: boolean,
 ): BindingFormErrors {
   const errors: BindingFormErrors = {};
-  if (!editing && !values.projectId) errors.projectId = 'Chọn project.';
-  if (!isValidPort(values.port)) errors.port = 'Cổng là số nguyên từ 1 đến 65535.';
+  if (!editing && !values.projectId) errors.projectId = translate('pt.form.project');
+  if (!isValidPort(values.port)) errors.port = translate('pt.form.port');
   if (values.label.trim().length > BINDING_LABEL_MAX) {
-    errors.label = `Nhãn tối đa ${BINDING_LABEL_MAX} ký tự.`;
+    errors.label = translate('pt.form.label', { max: BINDING_LABEL_MAX });
   }
   return errors;
 }

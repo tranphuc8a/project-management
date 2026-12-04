@@ -22,7 +22,7 @@ import {
   usePagedItems,
 } from '../../design-system';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { useT } from '../../i18n';
+import { useT, describeError } from '../../i18n';
 import { listenerKey } from './port-model';
 import { useListenerFields } from './port-fields';
 import { PortBindingsPanel } from './PortBindingsPanel';
@@ -62,7 +62,7 @@ function ListenersPanel({ projectName }: { projectName: (id: string) => string }
     body = (
       <ErrorState
         title={t('ports.listeners.error')}
-        description={ports.error.message}
+        description={describeError(ports.error).description}
         onRetry={() => void ports.refetch()}
       />
     );
@@ -179,7 +179,7 @@ function ListenersPanel({ projectName }: { projectName: (id: string) => string }
             {body}
             {ports.isError && ports.data ? (
               <Typography.Text type="danger" role="alert">
-                {t('ports.refreshFailed', { message: ports.error.message })}
+                {t('ports.refreshFailed', { message: describeError(ports.error).description })}
               </Typography.Text>
             ) : null}
           </section>

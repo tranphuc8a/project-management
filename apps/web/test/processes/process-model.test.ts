@@ -131,8 +131,16 @@ describe('stop decisions', () => {
       'acknowledgement',
     );
     const other = describeStopFailure(error(500, 'INTERNAL_ERROR'), 42);
-    expect(other).toMatchObject({ kind: 'other', description: 'server says no' });
-    expect(describeStopFailure(new Error('offline'), 42).description).toBe('offline');
+    expect(other).toMatchObject({ kind: 'other' });
+    expect(other.description).toContain('server says no');
+    expect(describeStopFailure(new Error('offline'), 42).description).toContain('offline');
+    // A stable errorCode wins over the status.
+    expect(
+      describeStopFailure(
+        new ApiClientError(500, 'INTERNAL_ERROR', 'x', { errorCode: 'PROTECTED_PROCESS' }),
+        42,
+      ).kind,
+    ).toBe('protected');
   });
 });
 

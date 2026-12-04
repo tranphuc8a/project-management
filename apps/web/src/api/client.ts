@@ -1,4 +1,5 @@
 import type { ApiErrorCode, ApiErrorResponse } from '@dwp/contracts';
+import { translate } from '../i18n/translate';
 
 const API_BASE = '/api/v1';
 
@@ -45,11 +46,7 @@ function bootstrapSession(): Promise<void> {
   })
     .then((response) => {
       if (!response.ok) {
-        throw new ApiClientError(
-          response.status,
-          'UNAUTHORIZED',
-          'Không thể tạo phiên làm việc cục bộ.',
-        );
+        throw new ApiClientError(response.status, 'UNAUTHORIZED', translate('api.sessionFailed'));
       }
       sessionKnown = true;
     })
@@ -85,7 +82,7 @@ async function toError(response: Response): Promise<ApiClientError> {
   return new ApiClientError(
     response.status,
     'INTERNAL_ERROR',
-    `Yêu cầu thất bại (HTTP ${response.status}).`,
+    translate('api.requestFailed', { status: response.status }),
   );
 }
 

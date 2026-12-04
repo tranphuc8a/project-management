@@ -2,11 +2,8 @@ import type { ReactNode } from 'react';
 import { BorderOutlined } from '@ant-design/icons';
 import { Button, Popconfirm } from 'antd';
 import type { ExecutionStateDto } from '@dwp/contracts';
-import {
-  needsStopConfirmation,
-  STOP_CONFIRM_DESCRIPTION,
-  stopConfirmTitle,
-} from './execution-state';
+import { useT } from '../../i18n';
+import { needsStopConfirmation, stopConfirmDescription, stopConfirmTitle } from './execution-state';
 
 type Props = {
   execution: { actionName: string; state: ExecutionStateDto };
@@ -29,6 +26,7 @@ export function StopExecutionButton({
   size,
   ariaLabel,
 }: Props) {
+  const { t } = useT();
   const button = (
     <Button
       danger
@@ -45,9 +43,9 @@ export function StopExecutionButton({
   return (
     <Popconfirm
       title={stopConfirmTitle(execution.actionName)}
-      description={STOP_CONFIRM_DESCRIPTION}
-      okText="Dừng"
-      cancelText="Không dừng"
+      description={stopConfirmDescription()}
+      okText={t('exec.stop.ok')}
+      cancelText={t('exec.stop.cancel')}
       okButtonProps={{ danger: true }}
       onConfirm={onStop}
     >

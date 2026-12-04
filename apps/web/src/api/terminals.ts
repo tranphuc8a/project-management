@@ -13,6 +13,7 @@ import type {
   TerminalSessionListDto,
   UpdateTerminalProfileRequest,
 } from '@dwp/contracts';
+import { translate } from '../i18n/translate';
 import { ApiClientError, apiRequest, ensureSession } from './client';
 import { getRealtimeClient } from './realtime';
 import { useRealtimeStatus } from './useRealtime';
@@ -157,7 +158,7 @@ export async function fetchTerminalLog(id: string, raw = false): Promise<Termina
     throw new ApiClientError(
       response.status,
       'INTERNAL_ERROR',
-      `Yêu cầu thất bại (HTTP ${response.status}).`,
+      translate('api.requestFailed', { status: response.status }),
     );
   }
   const disposition = response.headers.get('content-disposition') ?? '';
@@ -295,9 +296,7 @@ export function useTerminalSession(
       onDrop: (reason) =>
         pushNotice(
           'error',
-          reason === 'overflow'
-            ? 'Đoạn dán quá lớn nên không được gửi.'
-            : 'Mất kết nối khi đang gửi: phần phím chưa gửi đã bị bỏ để không chạy lại sau này.',
+          reason === 'overflow' ? translate('api.input.overflow') : translate('api.input.lost'),
         ),
     });
     queueRef.current = queue;
@@ -406,8 +405,8 @@ export function useTerminalSession(
         pushNotice(
           'error',
           current === 'connecting'
-            ? 'Đang kết nối nên phím chưa được gửi.'
-            : 'Phiên đã kết thúc nên không nhận phím.',
+            ? translate('api.input.connecting')
+            : translate('api.input.ended'),
         );
         return;
       }

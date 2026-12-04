@@ -6,7 +6,14 @@ import type {
   StopProcessResultDto,
 } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
-import { formatBytes as formatBytesShared, labelTable } from '../../i18n';
+import {
+  formatBytes as formatBytesShared,
+  labelTable,
+  errorCodeOf,
+  serverContentText,
+  translate,
+  translateDynamic,
+} from '../../i18n';
 
 // Pure logic of the Processes screen (labels, grouping, stop decisions) so it can be unit-tested.
 
@@ -40,16 +47,18 @@ export function processStatusDescription(status: ProcessStatusDto): string {
   return processStatusDescriptions[status] ?? '';
 }
 
-export const PROTECTED_REASON =
-  'Process được bảo vệ: chính backend của portal, tiến trình cha của nó hoặc tiến trình hệ thống (pid ≤ 2). Portal không bao giờ dừng các process này.';
+export function protectedReason(): string {
+  return translate('pp.protectedReason');
+}
 
-export const LOST_REASON =
-  'Process này không còn tồn tại hoặc pid đã bị tái sử dụng, nên không có gì để dừng.';
+export function lostReason(): string {
+  return translate('pp.lostReason');
+}
 
 /** Why a process cannot be stopped from the UI, or `null` when it can. */
 export function stopBlockReason(process: ProcessDto): string | null {
-  if (process.protected) return PROTECTED_REASON;
-  if (process.status === 'lost') return LOST_REASON;
+  if (process.protected) return protectedReason();
+  if (process.status === 'lost') return lostReason();
   return null;
 }
 
@@ -91,7 +100,7 @@ export function commandLine(process: Pick<ProcessDto, 'command' | 'args'>): stri
 }
 
 export function processTitle(process: Pick<ProcessDto, 'name' | 'command'>): string {
-  return process.name || process.command || '(không tên)';
+  return process.name || process.command || translate('pp.noName');
 }
 
 /** Case-insensitive match on pid, name, command line, user and the related project name. */
@@ -162,7 +171,7 @@ export function arrangeProcesses(processes: readonly ProcessDto[]): ProcessDto[]
 }
 
 export function scopeLabel(scope: ProcessScope): string {
-  return scope === 'all' ? 'Tất cả process' : 'Của portal';
+  return scope === 'all' ? translate('processes.scope.all') : translate('processes.scope.portal');
 }
 
 export const formatBytes = formatBytesShared;
@@ -170,21 +179,25 @@ export const formatBytes = formatBytesShared;
 /** What the confirmation dialog tells the user about the consequence of stopping. */
 export function stopConsequence(process: Pick<ProcessDto, 'managed' | 'status'>): string {
   if (needsAcknowledgement(process)) {
-    return 'Process này không do portal quản lý. Dừng nó và các process con có thể làm mất dữ liệu chưa lưu của chương trình khác.';
+    return translate('pp.consequence.unmanaged');
   }
   return process.status === 'orphan'
-    ? 'Process mồ côi do portal khởi chạy sẽ được dừng cùng các process con.'
-    : 'Execution tương ứng sẽ được hủy: process và các process con bị kết thúc, không thử lại.';
+    ? translate('pp.consequence.orphan')
+    : translate('pp.consequence.managed');
 }
 
 export function stopSuccessMessage(pid: number, result: StopProcessResultDto): string {
-  if (result.outcome === 'already_exited') return `Process ${pid} đã thoát trước đó.`;
+  if (result.outcome === 'already_exited') return translate('pp.stopOk.exited', { pid });
   if (result.survivors.length > 0) {
-    return `Đã gửi tín hiệu dừng tới process ${pid}, nhưng còn ${result.survivors.length} process con chưa thoát (${result.survivors.join(', ')}).`;
+    return translate('pp.stopOk.survivors', {
+      pid,
+      n: result.survivors.length,
+      list: result.survivors.join(', '),
+    });
   }
   return result.method === 'execution_cancel'
-    ? `Đã hủy execution và dừng process ${pid}.`
-    : `Đã dừng process ${pid}.`;
+    ? translate('pp.stopOk.cancelled', { pid })
+    : translate('pp.stopOk.stopped', { pid });
 }
 
 export type StopFailureKind =
@@ -192,39 +205,49 @@ export type StopFailureKind =
 
 export type StopFailure = { kind: StopFailureKind; title: string; description: string };
 
-/** Maps the stop endpoint's errors (409/403/404/412) onto an explicit, actionable message. */
+const STOP_KIND_CODE = {
+  identity_mismatch: 'IDENTITY_MISMATCH',
+  protected: 'PROTECTED_PROCESS',
+  not_found: 'PROCESS_NOT_FOUND',
+  acknowledgement: 'ACKNOWLEDGEMENT_REQUIRED',
+} as const;
+
+function stopKindOf(error: unknown): StopFailureKind {
+  const code = errorCodeOf(error);
+  for (const [kind, expected] of Object.entries(STOP_KIND_CODE)) {
+    if (code === expected) return kind as StopFailureKind;
+  }
+  switch (error instanceof ApiClientError ? error.status : 0) {
+    case 409:
+      return 'identity_mismatch';
+    case 403:
+      return 'protected';
+    case 404:
+      return 'not_found';
+    case 412:
+      return 'acknowledgement';
+    default:
+      return 'other';
+  }
+}
+
+/**
+ * Maps the stop endpoint's errors (409/403/404/412, or their stable `errorCode`) onto an explicit,
+ * actionable message.
+ */
 export function describeStopFailure(error: unknown, pid: number): StopFailure {
-  const status = error instanceof ApiClientError ? error.status : 0;
-  const fallback = error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
-  if (status === 409) {
+  const kind = stopKindOf(error);
+  if (kind === 'other') {
     return {
-      kind: 'identity_mismatch',
-      title: `Pid ${pid} đã thuộc về một process khác`,
-      description:
-        'Process bạn đã thấy đã thoát và pid được cấp cho process mới, nên portal từ chối dừng để không kết thúc nhầm. Danh sách đã được làm mới.',
+      kind,
+      title: translate('pp.fail.other', { pid }),
+      description: serverContentText(error instanceof Error ? error.message : null),
     };
   }
-  if (status === 403) {
-    return {
-      kind: 'protected',
-      title: 'Process được bảo vệ',
-      description: PROTECTED_REASON,
-    };
-  }
-  if (status === 404) {
-    return {
-      kind: 'not_found',
-      title: `Không tìm thấy process ${pid}`,
-      description: 'Process đã thoát. Danh sách đã được làm mới.',
-    };
-  }
-  if (status === 412) {
-    return {
-      kind: 'acknowledgement',
-      title: 'Cần xác nhận trước khi dừng',
-      description:
-        'Process này không do portal quản lý; hãy xác nhận hậu quả trong hộp thoại rồi thử lại.',
-    };
-  }
-  return { kind: 'other', title: `Không dừng được process ${pid}`, description: fallback };
+  const code = STOP_KIND_CODE[kind];
+  return {
+    kind,
+    title: translateDynamic(`err.${code}.title`, { pid }),
+    description: translateDynamic(`err.${code}.desc`, { pid }),
+  };
 }

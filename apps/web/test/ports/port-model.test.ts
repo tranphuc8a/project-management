@@ -104,7 +104,10 @@ describe('bindings', () => {
     expect(conflict.conflict).toBe(true);
     expect(conflict.message).toContain('đã được gán');
     expect(describeBindingError(new ApiClientError(404, 'NOT_FOUND', 'x')).conflict).toBe(false);
-    expect(describeBindingError(new Error('boom'))).toEqual({ conflict: false, message: 'boom' });
+    expect(describeBindingError(new Error('boom'))).toEqual({
+      conflict: false,
+      message: 'Nội dung từ máy chủ: boom',
+    });
   });
 
   it('labels the target of a binding', () => {

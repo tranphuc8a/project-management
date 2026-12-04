@@ -24,7 +24,7 @@ import {
 } from '../../design-system';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useNarrowViewport } from '../../hooks/useNarrowViewport';
-import { formatTime, useT } from '../../i18n';
+import { formatTime, useT, describeError } from '../../i18n';
 import {
   arrangeProcesses,
   countByStatus,
@@ -134,7 +134,7 @@ export function ProcessesScreen({ initialPid }: { initialPid?: number | undefine
     body = (
       <ErrorState
         title={t('processes.error')}
-        description={data.error.message}
+        description={describeError(data.error).description}
         onRetry={() => void data.refetch()}
       />
     );
@@ -195,7 +195,7 @@ export function ProcessesScreen({ initialPid }: { initialPid?: number | undefine
       ) : null}
       {data.isError && data.data ? (
         <Typography.Text type="danger" role="alert">
-          {t('processes.refreshFailed', { message: data.error.message })}
+          {t('processes.refreshFailed', { message: describeError(data.error).description })}
         </Typography.Text>
       ) : null}
     </>

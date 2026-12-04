@@ -7,6 +7,7 @@ import {
   WarningFilled,
 } from '@ant-design/icons';
 import { Tag } from 'antd';
+import { useT } from '../../i18n';
 import type { ProcessStatusDto } from '@dwp/contracts';
 import type { OwnerKind } from '../ports/port-model';
 import { ownerKindLabels } from '../ports/port-model';
@@ -47,9 +48,10 @@ export function OwnerBadge({ kind }: { kind: OwnerKind }) {
 }
 
 export function ProtectedBadge() {
+  const { t } = useT();
   return (
     <Tag className="dwp-pp-tag dwp-pp-tag-protected" icon={<LockOutlined aria-hidden="true" />}>
-      Được bảo vệ
+      {t('pp.badge.protected')}
     </Tag>
   );
 }

@@ -1,4 +1,9 @@
-import { formatDateTime, formatDuration as formatDurationShared } from '../../i18n';
+import {
+  formatDateTime,
+  formatDuration as formatDurationShared,
+  translate,
+  translateDynamic,
+} from '../../i18n';
 import type { ExecutionDto, ExecutionStateDto } from '@dwp/contracts';
 
 /** States in which the server may still produce output or change state. */
@@ -32,10 +37,12 @@ export function needsStopConfirmation(state: ExecutionStateDto | undefined): boo
 }
 
 export function stopConfirmTitle(actionName: string): string {
-  return `Dừng ${actionName}?`;
+  return translate('exec.stop.confirmTitle', { name: actionName });
 }
 
-export const STOP_CONFIRM_DESCRIPTION = 'Tiến trình đang chạy sẽ bị kết thúc, không thử lại.';
+export function stopConfirmDescription(): string {
+  return translate('exec.stop.confirmDesc');
+}
 
 /** Key of the shared `StatusTag` execution collection (see `statusTokens.*.execution`). */
 export type ExecutionStatusKey =
@@ -64,20 +71,9 @@ export function statusKey(state: ExecutionStateDto | undefined): ExecutionStatus
   return (state && statusKeys[state]) ?? 'Unknown';
 }
 
-/** Lower-case Vietnamese label for running text ("Kết thúc: đã hủy"). */
-const stateTexts: Record<ExecutionStateDto, string> = {
-  pending: 'đang chờ',
-  queued: 'trong hàng đợi',
-  starting: 'đang khởi động',
-  running: 'đang chạy',
-  succeeded: 'thành công',
-  failed: 'thất bại',
-  cancelled: 'đã hủy',
-  timed_out: 'quá thời gian',
-};
-
+/** Lower-case label for running text ("Kết thúc: đã hủy"), in the current language. */
 export function stateLabel(state: ExecutionStateDto): string {
-  return stateTexts[state] ?? state;
+  return state in statusKeys ? translateDynamic(`exec.state.${state}`) : state;
 }
 
 /** Label used in filter options and table headers (capitalised). */

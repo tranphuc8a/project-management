@@ -28,7 +28,7 @@ import {
   usePageKind,
   type FilterChip,
 } from '../../design-system';
-import { useT } from '../../i18n';
+import { useT, describeError } from '../../i18n';
 import { ALL_STATES, stateOptionLabel } from './execution-state';
 import { matchesExecutionQuery } from './execution-list-model';
 import { useExecutionFields } from './execution-fields';
@@ -89,7 +89,7 @@ function QueuePanel({
       {cancel.isError ? (
         <InlineError
           title={t('executions.queue.cancelFailed')}
-          description={cancel.error.message}
+          description={describeError(cancel.error).description}
         />
       ) : null}
       {queue.isPending ? (
@@ -97,7 +97,7 @@ function QueuePanel({
       ) : queue.isError ? (
         <ErrorState
           title={t('executions.queue.error')}
-          description={queue.error.message}
+          description={describeError(queue.error).description}
           onRetry={() => void queue.refetch()}
         />
       ) : items.length === 0 ? (
@@ -210,7 +210,7 @@ export function ExecutionsScreen() {
     body = (
       <ErrorState
         title={t('executions.history.error')}
-        description={history.error.message}
+        description={describeError(history.error).description}
         onRetry={() => void history.refetch()}
       />
     );

@@ -1,4 +1,5 @@
 import type { FirstErrorLocationDto } from '@dwp/contracts';
+import { translate } from '../../i18n';
 import type { OutputChannelFilter, OutputState } from './output-model';
 
 // Jumping to one output line (SC-004: from an alert to the first error line in two actions).
@@ -65,7 +66,7 @@ export function describeMissingFocus(
   if (focusSeq > output.lastSeq) return null;
   const first = output.entries[0]?.seq ?? 0;
   if (focusSeq < first || output.truncated || output.evicted > 0) {
-    return `Dòng #${focusSeq} không còn trong output đang giữ (đã bị xoay vòng hoặc loại khỏi bộ đệm). Tải log đầy đủ để xem.`;
+    return translate('exec.output.focusRotated', { seq: focusSeq });
   }
-  return `Không tìm thấy dòng #${focusSeq} trong output của execution này.`;
+  return translate('exec.output.focusMissing', { seq: focusSeq });
 }

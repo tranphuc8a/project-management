@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, App as AntdApp, Checkbox, Modal, Typography } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ProcessDto } from '@dwp/contracts';
+import { useT } from '../../i18n';
 import { executionKeys } from '../../api/executions';
 import { portKeys } from '../../api/ports';
 import { processKeys, stopProcess } from '../../api/processes';
@@ -31,6 +32,7 @@ type Props = {
  * `acknowledged: true` is sent. The `startTicks` the user saw is always sent as the identity guard.
  */
 export function StopProcessDialog({ process, onClose, onStopped }: Props) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [acknowledged, setAcknowledged] = useState(false);
@@ -59,14 +61,14 @@ export function StopProcessDialog({ process, onClose, onStopped }: Props) {
 
   const failure = stop.isError ? describeStopFailure(stop.error, process.pid) : null;
   const stale = failure?.kind === 'identity_mismatch' || failure?.kind === 'not_found';
-  const title = `Dừng process ${process.pid}?`;
+  const title = t('pp.stop.title', { pid: process.pid });
 
   return (
     <Modal
       open
       title={title}
-      okText={unmanaged ? 'Dừng process không được quản lý' : 'Dừng'}
-      cancelText={stale ? 'Đóng' : 'Không dừng'}
+      okText={unmanaged ? t('pp.stop.okUnmanaged') : t('pp.stop.ok')}
+      cancelText={stale ? t('pp.stop.close') : t('pp.stop.keep')}
       // Enter right after opening must never stop a process.
       cancelButtonProps={{ autoFocus: true }}
       okButtonProps={{
@@ -79,15 +81,15 @@ export function StopProcessDialog({ process, onClose, onStopped }: Props) {
       mask={{ closable: false }}
     >
       <dl className="dwp-pp-facts dwp-pp-confirm-facts">
-        <dt>PID</dt>
+        <dt>{t('pp.stop.fPid')}</dt>
         <dd>{process.pid}</dd>
-        <dt>Tên</dt>
+        <dt>{t('pp.stop.fName')}</dt>
         <dd>{processTitle(process)}</dd>
-        <dt>Lệnh</dt>
+        <dt>{t('pp.stop.fCommand')}</dt>
         <dd>
           <code>{commandLine(process)}</code>
         </dd>
-        <dt>Trạng thái</dt>
+        <dt>{t('pp.stop.fStatus')}</dt>
         <dd>
           <ProcessStatusBadge status={process.status} />
         </dd>
@@ -95,7 +97,7 @@ export function StopProcessDialog({ process, onClose, onStopped }: Props) {
       <Alert
         type={unmanaged ? 'warning' : 'info'}
         showIcon
-        title={unmanaged ? 'Không do portal quản lý' : 'Portal quản lý process này'}
+        title={unmanaged ? t('pp.stop.alertUnmanaged') : t('pp.stop.alertManaged')}
         description={stopConsequence(process)}
       />
       {unmanaged ? (
@@ -104,8 +106,7 @@ export function StopProcessDialog({ process, onClose, onStopped }: Props) {
           checked={acknowledged}
           onChange={(event) => setAcknowledged(event.target.checked)}
         >
-          Tôi hiểu hậu quả: dừng process {process.pid} (<code>{process.command}</code>) có thể làm
-          mất dữ liệu của chương trình khác, và tôi muốn dừng nó.
+          {t('pp.stop.ack', { pid: process.pid, command: process.command })}
         </Checkbox>
       ) : null}
       {failure ? (
@@ -119,7 +120,7 @@ export function StopProcessDialog({ process, onClose, onStopped }: Props) {
         />
       ) : null}
       <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-        Portal dừng process này cùng các process con của nó.
+        {t('pp.stop.note')}
       </Typography.Paragraph>
     </Modal>
   );

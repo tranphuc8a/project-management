@@ -8,6 +8,7 @@ import { Button, Descriptions, Tag, Typography } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ExecutionDetailDto } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
+import { describeError, useT } from '../../i18n';
 import {
   cancelExecution,
   executionKeys,
@@ -40,23 +41,26 @@ const POLL_DISCONNECTED_MS = 1000;
 const POLL_CONNECTED_MS = 5000;
 
 function Attempts({ execution }: { execution: ExecutionDetailDto }) {
+  const { t } = useT();
   const attempts = execution.attempts ?? [];
   return (
     <section className="dwp-exec-panel" aria-labelledby="attempts-heading">
       <Typography.Title level={3} id="attempts-heading" className="dwp-exec-heading">
-        Các lần thử ({attempts.length}/{execution.maxAttempts})
+        {t('exec.detail.attemptsTitle', { n: attempts.length, max: execution.maxAttempts })}
       </Typography.Title>
       {attempts.length === 0 ? (
-        <Typography.Text type="secondary">Chưa có lần thử nào bắt đầu.</Typography.Text>
+        <Typography.Text type="secondary">{t('exec.detail.attemptsNone')}</Typography.Text>
       ) : (
-        <ul className="dwp-exec-list" aria-label="Các lần thử">
+        <ul className="dwp-exec-list" aria-label={t('exec.detail.attemptsAria')}>
           {attempts.map((attempt) => (
             <li key={attempt.attempt} className="dwp-exec-row">
               <div className="dwp-exec-row-meta">
-                <strong>Lần {attempt.attempt}</strong>
+                <strong>{t('exec.detail.attemptN', { n: attempt.attempt })}</strong>
                 <ExecutionStatus state={attempt.state} />
-                <span>exit {attempt.exitCode ?? '—'}</span>
-                {attempt.signal ? <span>tín hiệu {attempt.signal}</span> : null}
+                <span>{t('exec.detail.exitShort', { code: attempt.exitCode ?? '—' })}</span>
+                {attempt.signal ? (
+                  <span>{t('exec.detail.signalShort', { signal: attempt.signal })}</span>
+                ) : null}
               </div>
               <div className="dwp-exec-row-meta">
                 <span>
@@ -65,7 +69,7 @@ function Attempts({ execution }: { execution: ExecutionDetailDto }) {
                 <span>
                   {attempt.endedAt
                     ? formatDuration(attempt.endedAt - attempt.startedAt)
-                    : 'đang chạy'}
+                    : t('exec.detail.running')}
                 </span>
               </div>
             </li>
@@ -77,22 +81,21 @@ function Attempts({ execution }: { execution: ExecutionDetailDto }) {
 }
 
 function Environment({ environment }: { environment: Record<string, string> }) {
+  const { t, locale } = useT();
   const entries = Object.entries(environment ?? {}).sort(([left], [right]) =>
-    left.localeCompare(right),
+    left.localeCompare(right, locale === 'vi' ? 'vi' : 'en'),
   );
   return (
     <section className="dwp-exec-panel" aria-labelledby="env-heading">
       <Typography.Title level={3} id="env-heading" className="dwp-exec-heading">
-        Environment ({entries.length})
+        {t('exec.env.title', { n: entries.length })}
       </Typography.Title>
-      <Typography.Text type="secondary">
-        Ảnh chụp lúc xếp hàng. Giá trị bí mật được che thành <code>***</code>.
-      </Typography.Text>
+      <Typography.Text type="secondary">{t('exec.env.note', { mask: '***' })}</Typography.Text>
       {entries.length === 0 ? (
-        <Typography.Text type="secondary">Không có biến môi trường nào.</Typography.Text>
+        <Typography.Text type="secondary">{t('exec.env.none')}</Typography.Text>
       ) : (
         <details>
-          <summary>Xem {entries.length} biến</summary>
+          <summary>{t('exec.env.show', { n: entries.length })}</summary>
           <dl className="dwp-exec-env">
             {entries.map(([key, value]) => (
               <div key={key} style={{ display: 'contents' }}>
@@ -115,6 +118,7 @@ export function ExecutionDetailScreen({
   /** Output line to mark and scroll to (`?seq=`), e.g. the first error of a failed run. */
   focusSeq?: number | null;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const status = useRealtimeStatus();
   const pollMs = status === 'connected' ? POLL_CONNECTED_MS : POLL_DISCONNECTED_MS;
@@ -163,11 +167,11 @@ export function ExecutionDetailScreen({
       icon={<ArrowLeftOutlined aria-hidden="true" />}
       onClick={() => navigateTo('/executions')}
     >
-      Quay lại Executions
+      {t('exec.detail.back')}
     </Button>
   );
 
-  if (query.isPending) return <LoadingState label="Đang tải execution" />;
+  if (query.isPending) return <LoadingState label={t('exec.detail.loading')} />;
   if (query.isError) {
     const missing = query.error instanceof ApiClientError && query.error.status === 404;
     return (
@@ -175,13 +179,13 @@ export function ExecutionDetailScreen({
         {back}
         {missing ? (
           <EmptyState
-            title="Không tìm thấy execution"
-            description="Execution không tồn tại hoặc lịch sử của nó đã bị dọn."
+            title={t('exec.detail.notFound')}
+            description={t('exec.detail.notFoundDesc')}
           />
         ) : (
           <ErrorState
-            title="Không tải được execution"
-            description={query.error.message}
+            title={t('exec.detail.loadError')}
+            description={describeError(query.error).description}
             onRetry={() => void query.refetch()}
           />
         )}
@@ -202,7 +206,7 @@ export function ExecutionDetailScreen({
             loading={cancel.isPending}
             onStop={() => cancel.mutate()}
           >
-            Hủy execution
+            {t('exec.detail.cancel')}
           </StopExecutionButton>
         ) : null}
         {isTerminalState(data.state) ? (
@@ -213,7 +217,7 @@ export function ExecutionDetailScreen({
             aria-describedby="rerun-note"
             onClick={() => rerun.mutate()}
           >
-            Chạy lại
+            {t('exec.detail.rerun')}
           </Button>
         ) : null}
         <Button
@@ -221,20 +225,26 @@ export function ExecutionDetailScreen({
           href={executionLogUrl(data.id)}
           download
         >
-          Tải log
+          {t('exec.detail.downloadLog')}
         </Button>
       </div>
 
       {isTerminalState(data.state) ? (
         <Typography.Text type="secondary" id="rerun-note" className="dwp-exec-note">
-          Chạy lại dùng đúng lệnh ở mục “Lệnh đã chạy”, không dùng cấu hình action hiện tại.
+          {t('exec.detail.rerunNote')}
         </Typography.Text>
       ) : null}
       {cancel.isError ? (
-        <InlineError title="Không hủy được execution" description={cancel.error.message} />
+        <InlineError
+          title={t('exec.detail.cancelFailed')}
+          description={describeError(cancel.error).description}
+        />
       ) : null}
       {rerun.isError ? (
-        <InlineError title="Không chạy lại được" description={describeRunError(rerun.error)} />
+        <InlineError
+          title={t('exec.detail.rerunFailed')}
+          description={describeRunError(rerun.error)}
+        />
       ) : null}
 
       <section className="dwp-exec-panel" aria-labelledby="execution-title">
@@ -246,10 +256,13 @@ export function ExecutionDetailScreen({
           {/* Screen readers hear state changes and the end of the run without a reload. */}
           <span className="dwp-visually-hidden" role="status">
             {isTerminalState(data.state)
-              ? `Execution kết thúc: ${stateLabel(data.state)}${
-                  data.exitCode !== null ? `, exit code ${data.exitCode}` : ''
-                }`
-              : `Execution ${stateLabel(data.state)}`}
+              ? data.exitCode !== null
+                ? t('exec.detail.srDoneCode', {
+                    state: stateLabel(data.state),
+                    code: data.exitCode,
+                  })
+                : t('exec.detail.srDone', { state: stateLabel(data.state) })
+              : t('exec.detail.srState', { state: stateLabel(data.state) })}
           </span>
         </div>
         <Descriptions
@@ -258,7 +271,7 @@ export function ExecutionDetailScreen({
           items={[
             {
               key: 'project',
-              label: 'Project',
+              label: t('exec.detail.fProject'),
               children: project.isSuccess ? (
                 <Button
                   type="link"
@@ -271,21 +284,43 @@ export function ExecutionDetailScreen({
                 projectName
               ),
             },
-            { key: 'attempt', label: 'Lần thử', children: `${data.attempt}/${data.maxAttempts}` },
-            { key: 'exit', label: 'Exit code', children: data.exitCode ?? '—' },
-            { key: 'signal', label: 'Tín hiệu', children: data.signal ?? '—' },
+            {
+              key: 'attempt',
+              label: t('exec.detail.fAttempt'),
+              children: `${data.attempt}/${data.maxAttempts}`,
+            },
+            { key: 'exit', label: t('exec.detail.fExit'), children: data.exitCode ?? '—' },
+            { key: 'signal', label: t('exec.detail.fSignal'), children: data.signal ?? '—' },
             {
               key: 'timeout',
-              label: 'Timeout',
-              children: data.timeoutMs ? formatDuration(data.timeoutMs) : 'Không giới hạn',
+              label: t('exec.detail.fTimeout'),
+              children: data.timeoutMs
+                ? formatDuration(data.timeoutMs)
+                : t('exec.detail.unlimited'),
             },
-            { key: 'queued', label: 'Xếp hàng', children: formatTimestamp(data.queuedAt) },
-            { key: 'started', label: 'Bắt đầu', children: formatTimestamp(data.startedAt) },
-            { key: 'ended', label: 'Kết thúc', children: formatTimestamp(data.endedAt) },
-            { key: 'duration', label: 'Thời lượng', children: formatDuration(data.durationMs) },
+            {
+              key: 'queued',
+              label: t('exec.detail.fQueued'),
+              children: formatTimestamp(data.queuedAt),
+            },
+            {
+              key: 'started',
+              label: t('exec.detail.fStarted'),
+              children: formatTimestamp(data.startedAt),
+            },
+            {
+              key: 'ended',
+              label: t('exec.detail.fEnded'),
+              children: formatTimestamp(data.endedAt),
+            },
+            {
+              key: 'duration',
+              label: t('exec.detail.fDuration'),
+              children: formatDuration(data.durationMs),
+            },
             {
               key: 'rerun',
-              label: 'Chạy lại từ',
+              label: t('exec.detail.fRerunOf'),
               children: data.rerunOf ? (
                 <Button
                   type="link"
@@ -298,26 +333,32 @@ export function ExecutionDetailScreen({
                 '—'
               ),
             },
-            { key: 'id', label: 'ID', children: <code>{data.id}</code> },
+            { key: 'id', label: t('exec.detail.fId'), children: <code>{data.id}</code> },
           ]}
         />
       </section>
 
       <section className="dwp-exec-panel" aria-labelledby="command-heading">
         <Typography.Title level={3} id="command-heading" className="dwp-exec-heading">
-          Lệnh đã chạy{' '}
+          {t('exec.cmd.title')}{' '}
           {data.command.useShell ? (
             <Tag icon={<WarningFilled aria-hidden="true" />} className="dwp-tag-caution">
-              shell
+              {t('exec.cmd.shell')}
             </Tag>
           ) : null}
         </Typography.Title>
-        <pre className="dwp-exec-command" role="region" tabIndex={0} aria-label="Command snapshot">
+        <pre
+          className="dwp-exec-command"
+          role="region"
+          tabIndex={0}
+          aria-label={t('exec.cmd.aria')}
+        >
           {describeCommand(data.command)}
         </pre>
         <Typography.Text type="secondary">
-          Thư mục làm việc: <code>{data.command.cwd}</code>
-          {data.command.useShell ? ' · chạy qua shell' : ' · không qua shell'}
+          {t('exec.cmd.cwd')} <code>{data.command.cwd}</code>
+          {' · '}
+          {data.command.useShell ? t('exec.cmd.viaShell') : t('exec.cmd.noShell')}
         </Typography.Text>
       </section>
 
@@ -325,7 +366,7 @@ export function ExecutionDetailScreen({
 
       <section className="dwp-exec-panel" aria-labelledby="output-heading">
         <Typography.Title level={3} id="output-heading" className="dwp-exec-heading">
-          Output
+          {t('exec.output.log')}
         </Typography.Title>
         <OutputViewer
           output={output}
@@ -337,8 +378,8 @@ export function ExecutionDetailScreen({
           focusSeq={focusSeq}
           focusLabel={
             data.state === 'failed' || data.state === 'timed_out'
-              ? 'Dòng lỗi đầu tiên'
-              : 'Dòng được chọn'
+              ? t('exec.output.firstError')
+              : t('exec.output.focusDefault')
           }
         />
       </section>

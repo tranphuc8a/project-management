@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ProcessDto } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
 import { getProcess, processKeys } from '../../api/processes';
+import { describeError, useT } from '../../i18n';
 import { ErrorState, LoadingState } from '../../design-system';
 import { formatDuration, formatTimestamp } from '../executions/execution-state';
 import { navigateTo } from '../../shell/navigation';
@@ -35,25 +36,26 @@ function Facts({
   process: ProcessDto;
   projectName: (id: string) => string;
 }) {
+  const { t } = useT();
   return (
     <dl className="dwp-pp-facts">
-      <dt>PID</dt>
+      <dt>{t('pp.d.fPid')}</dt>
       <dd>{process.pid}</dd>
-      <dt>PPID</dt>
+      <dt>{t('pp.d.fPpid')}</dt>
       <dd>{process.ppid ?? '—'}</dd>
-      <dt>Người dùng</dt>
+      <dt>{t('pp.d.fUser')}</dt>
       <dd>{process.user ?? '—'}</dd>
-      <dt>Bắt đầu</dt>
+      <dt>{t('pp.d.fStarted')}</dt>
       <dd>{formatTimestamp(process.startedAt)}</dd>
-      <dt>Trạng thái kernel</dt>
+      <dt>{t('pp.d.fKernel')}</dt>
       <dd>{process.kernelState ?? '—'}</dd>
-      <dt>Thời gian CPU</dt>
+      <dt>{t('pp.d.fCpu')}</dt>
       <dd>{process.cpuTimeMs === null ? '—' : formatDuration(process.cpuTimeMs)}</dd>
-      <dt>Bộ nhớ (RSS)</dt>
+      <dt>{t('pp.d.fRss')}</dt>
       <dd>{formatBytes(process.rssBytes)}</dd>
-      <dt>Luồng</dt>
+      <dt>{t('pp.d.fThreads')}</dt>
       <dd>{process.threads ?? '—'}</dd>
-      <dt>Project</dt>
+      <dt>{t('pp.d.fProject')}</dt>
       <dd>
         {process.projectId ? (
           <Button
@@ -69,7 +71,7 @@ function Facts({
           '—'
         )}
       </dd>
-      <dt>Execution</dt>
+      <dt>{t('pp.d.fExecution')}</dt>
       <dd>
         {process.executionId ? (
           <Button
@@ -79,7 +81,7 @@ function Facts({
               navigateTo(`/executions/${encodeURIComponent(process.executionId as string)}`)
             }
           >
-            Mở execution
+            {t('pp.d.openExecution')}
           </Button>
         ) : (
           '—'
@@ -87,8 +89,8 @@ function Facts({
       </dd>
       {process.rootPid !== null ? (
         <>
-          <dt>Gốc được quản lý</dt>
-          <dd>pid {process.rootPid}</dd>
+          <dt>{t('pp.d.fRoot')}</dt>
+          <dd>{t('pp.d.rootPid', { pid: process.rootPid })}</dd>
         </>
       ) : null}
     </dl>
@@ -105,6 +107,7 @@ export function ProcessDetailDrawer({
   onSelectPid,
   onStop,
 }: Props) {
+  const { t } = useT();
   const detail = useQuery({
     queryKey: processKeys.detail(pid),
     queryFn: () => getProcess(pid),
@@ -119,7 +122,11 @@ export function ProcessDetailDrawer({
     <Drawer
       open
       size={narrow ? '100%' : 520}
-      title={process ? `Process ${process.pid} · ${processTitle(process)}` : `Process ${pid}`}
+      title={
+        process
+          ? t('pp.d.titleOf', { pid: process.pid, name: processTitle(process) })
+          : t('pp.d.title', { pid })
+      }
       onClose={onClose}
       destroyOnHidden
       footer={
@@ -131,26 +138,23 @@ export function ProcessDetailDrawer({
                 icon={<BorderOutlined aria-hidden="true" />}
                 onClick={() => onStop(process)}
               >
-                Dừng process {process.pid}
+                {t('pp.d.stopBtn', { pid: process.pid })}
               </Button>
             ) : null}
-            <Button onClick={onClose}>Đóng</Button>
+            <Button onClick={onClose}>{t('pp.d.close')}</Button>
           </div>
         ) : undefined
       }
     >
       {detail.isPending ? (
-        <LoadingState label="Đang tải chi tiết process" />
+        <LoadingState label={t('pp.d.loading')} />
       ) : detail.isError ? (
         detail.error instanceof ApiClientError && detail.error.status === 404 ? (
-          <ErrorState
-            title={`Process ${pid} đã thoát`}
-            description="Không còn process nào với pid này. Đóng và làm mới danh sách."
-          />
+          <ErrorState title={t('pp.d.gone', { pid })} description={t('pp.d.goneDesc')} />
         ) : (
           <ErrorState
-            title="Không tải được chi tiết process"
-            description={detail.error.message}
+            title={t('pp.d.loadError')}
+            description={describeError(detail.error).description}
             onRetry={() => void detail.refetch()}
           />
         )
@@ -164,18 +168,18 @@ export function ProcessDetailDrawer({
             {processStatusDescription(process.status)}
           </Typography.Text>
           {blockReason ? (
-            <Alert
-              type="info"
-              showIcon
-              title="Không thể dừng process này"
-              description={blockReason}
-            />
+            <Alert type="info" showIcon title={t('pp.d.cannotStop')} description={blockReason} />
           ) : null}
           {process.status === 'lost' && process.lostReason ? (
-            <Alert type="warning" showIcon title="Lý do mất dấu" description={process.lostReason} />
+            <Alert
+              type="warning"
+              showIcon
+              title={t('pp.d.lostReason')}
+              description={process.lostReason}
+            />
           ) : null}
           <div>
-            <Typography.Text strong>Lệnh</Typography.Text>
+            <Typography.Text strong>{t('pp.d.command')}</Typography.Text>
             <pre className="dwp-exec-command">{commandLine(process)}</pre>
           </div>
           <Facts process={process} projectName={projectName} />
@@ -185,9 +189,9 @@ export function ProcessDetailDrawer({
               id="process-tree-heading"
               className="dwp-project-section-title"
             >
-              Cây process ({process.tree.length})
+              {t('pp.d.tree', { n: process.tree.length })}
             </Typography.Title>
-            <ul className="dwp-pp-tree" aria-label="Cây process">
+            <ul className="dwp-pp-tree" aria-label={t('pp.d.treeAria')}>
               {process.tree.map((node) => (
                 <li
                   key={node.pid}
@@ -196,14 +200,14 @@ export function ProcessDetailDrawer({
                 >
                   {node.pid === process.pid ? (
                     <strong>
-                      {node.pid} · {processTitle(node)} (đang xem)
+                      {node.pid} · {processTitle(node)} {t('pp.d.viewing')}
                     </strong>
                   ) : (
                     <Button
                       type="link"
                       className="dwp-pp-link"
                       onClick={() => onSelectPid(node.pid)}
-                      aria-label={`Xem process ${node.pid} ${processTitle(node)}`}
+                      aria-label={t('pp.d.viewOf', { pid: node.pid, name: processTitle(node) })}
                     >
                       {node.pid} · {processTitle(node)}
                     </Button>

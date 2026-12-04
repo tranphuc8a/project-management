@@ -3,6 +3,7 @@ import { CheckCircleFilled, ExclamationCircleFilled } from '@ant-design/icons';
 import { Alert, Button, Input, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { checkPort, portKeys, suggestPorts } from '../../api/ports';
+import { describeError, useT } from '../../i18n';
 import { InlineError, LoadingState } from '../../design-system';
 import { navigateTo } from '../../shell/navigation';
 import { describeOwner, ownerKind, parsePortInput, usableSuggestions } from './port-model';
@@ -15,6 +16,7 @@ const SUGGEST_COUNT = 3;
 
 /** Asks the backend whether one port is free; when it is taken, names the owner and nearby free ports. */
 export function PortCheckPanel() {
+  const { t } = useT();
   const [text, setText] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
   const [checked, setChecked] = useState<number | null>(null);
@@ -50,7 +52,7 @@ export function PortCheckPanel() {
   return (
     <section className="dwp-project-panel" aria-labelledby="port-check-heading">
       <Typography.Title level={2} id="port-check-heading" className="dwp-project-section-title">
-        Kiểm tra một cổng
+        {t('pt.check.title')}
       </Typography.Title>
       <form
         className="dwp-pp-check-form"
@@ -60,11 +62,11 @@ export function PortCheckPanel() {
         }}
         noValidate
       >
-        <label htmlFor="port-check-input">Số cổng (1-65535)</label>
+        <label htmlFor="port-check-input">{t('pt.check.label')}</label>
         <Input
           id="port-check-input"
           inputMode="numeric"
-          placeholder="Ví dụ 3000"
+          placeholder={t('pt.check.placeholder')}
           value={text}
           maxLength={5}
           status={inputError ? 'error' : ''}
@@ -77,7 +79,7 @@ export function PortCheckPanel() {
           style={{ width: 160 }}
         />
         <Button htmlType="submit" type="primary" loading={check.isFetching}>
-          Kiểm tra cổng
+          {t('pt.check.submit')}
         </Button>
       </form>
       {inputError ? (
@@ -88,11 +90,11 @@ export function PortCheckPanel() {
 
       <div aria-live="polite">
         {checked === null ? null : check.isPending ? (
-          <LoadingState label={`Đang kiểm tra cổng ${checked}`} />
+          <LoadingState label={t('pt.check.checking', { port: checked })} />
         ) : check.isError ? (
           <InlineError
-            title={`Không kiểm tra được cổng ${checked}`}
-            description={check.error.message}
+            title={t('pt.check.failed', { port: checked })}
+            description={describeError(check.error).description}
             onRetry={() => void check.refetch()}
           />
         ) : result ? (
@@ -101,11 +103,11 @@ export function PortCheckPanel() {
               type="success"
               showIcon
               icon={<CheckCircleFilled aria-hidden="true" />}
-              title={`Cổng ${result.port} còn trống`}
+              title={t('pt.check.free', { port: result.port })}
               description={
                 result.bindings.length > 0
-                  ? `Cổng đang được gán cho ${result.bindings.length} project/action (xem Binding bên dưới).`
-                  : 'Không có process nào đang lắng nghe và chưa có binding nào.'
+                  ? t('pt.check.freeBound', { n: result.bindings.length })
+                  : t('pt.check.freeNone')
               }
             />
           ) : (
@@ -113,31 +115,27 @@ export function PortCheckPanel() {
               type="warning"
               showIcon
               icon={<ExclamationCircleFilled aria-hidden="true" />}
-              title={`Cổng ${result.port} đang được sử dụng`}
+              title={t('pt.check.used', { port: result.port })}
               description={
                 <div className="dwp-pp-cell">
                   <span className="dwp-pp-badges">
                     <OwnerBadge kind={ownerKind(result.owner)} />
                     <span>{describeOwner(result.owner)}</span>
                   </span>
-                  {result.ownerUnknown ? (
-                    <span>
-                      Backend không đủ quyền đọc chủ cổng. Portal không thể dừng nó từ đây.
-                    </span>
-                  ) : null}
+                  {result.ownerUnknown ? <span>{t('pt.check.unknownOwner')}</span> : null}
                   {result.owner ? (
                     <Button
                       size="small"
                       onClick={() => navigateTo(`/processes?pid=${result.owner?.pid}`)}
                     >
-                      Xem process {result.owner.pid} trong Processes
+                      {t('pt.check.viewProcess', { pid: result.owner.pid })}
                     </Button>
                   ) : null}
                   {suggestions.isPending ? (
-                    <span>Đang tìm cổng thay thế…</span>
+                    <span>{t('pt.check.searching')}</span>
                   ) : alternatives.length > 0 ? (
                     <span className="dwp-pp-suggestions">
-                      <span>Cổng thay thế còn trống:</span>
+                      <span>{t('pt.check.alternatives')}</span>
                       {alternatives.map((port) => (
                         <Button
                           key={port}
@@ -147,16 +145,20 @@ export function PortCheckPanel() {
                             setInputError(null);
                             setChecked(port);
                           }}
-                          aria-label={`Kiểm tra cổng gợi ý ${port}`}
+                          aria-label={t('pt.check.checkSuggested', { port })}
                         >
                           {port}
                         </Button>
                       ))}
                     </span>
                   ) : suggestions.isError ? (
-                    <span>Không lấy được cổng thay thế: {suggestions.error.message}</span>
+                    <span>
+                      {t('pt.check.suggestFailed', {
+                        message: describeError(suggestions.error).serverMessage ?? '',
+                      })}
+                    </span>
                   ) : (
-                    <span>Không tìm thấy cổng thay thế gần đó.</span>
+                    <span>{t('pt.check.noAlternatives')}</span>
                   )}
                 </div>
               }

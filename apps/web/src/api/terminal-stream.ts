@@ -1,4 +1,6 @@
 import type { TerminalAttachDto, TerminalSessionDto } from '@dwp/contracts';
+import { labelTable } from '../i18n/labels';
+import { translate } from '../i18n/translate';
 import type { RealtimeStatus } from './realtime';
 
 /**
@@ -104,14 +106,14 @@ export function deriveConnection(input: {
   return input.everAttached ? 'reconnecting' : 'connecting';
 }
 
-export const CONNECTION_LABEL: Record<TerminalConnection, string> = {
-  connecting: 'Đang kết nối',
-  live: 'Đang chạy',
-  reconnecting: 'Đang nối lại',
-  exited: 'Đã thoát',
-  closed: 'Đã đóng',
-  lost: 'Không khôi phục được',
-};
+export const CONNECTION_LABEL: Record<TerminalConnection, string> = labelTable({
+  connecting: 'api.conn.connecting',
+  live: 'api.conn.live',
+  reconnecting: 'api.conn.reconnecting',
+  exited: 'api.conn.exited',
+  closed: 'api.conn.closed',
+  lost: 'api.conn.lost',
+});
 
 /** The same notice repeated within this window is not shown again (no flashing alert per key). */
 export const NOTICE_DEDUPE_MS = 5000;
@@ -130,20 +132,20 @@ export function shouldShowNotice(
 export function describeSocketError(code: string): string {
   switch (code) {
     case 'RATE_LIMITED':
-      return 'Gửi phím quá nhanh, một phần đã bị bỏ qua. Hãy dán ít hơn hoặc chờ một chút.';
+      return translate('api.sock.rateLimited');
     case 'SESSION_NOT_RUNNING':
-      return 'Phiên đã kết thúc nên không nhận thêm phím hay thay đổi kích thước.';
+      return translate('api.sock.notRunning');
     case 'SESSION_NOT_FOUND':
-      return 'Phiên này không còn trên máy chủ.';
+      return translate('api.sock.notFound');
     case 'NOT_SUBSCRIBED':
-      return 'Chưa gắn vào phiên, thao tác chưa được gửi. Đang nối lại.';
+      return translate('api.sock.notSubscribed');
     case 'INVALID_INPUT':
     case 'INVALID_SIZE':
-      return 'Máy chủ từ chối dữ liệu vừa gửi.';
+      return translate('api.sock.invalid');
     case 'TOO_MANY_TERMINALS':
-      return 'Đang xem quá nhiều terminal cùng lúc (tối đa 32 mỗi kết nối).';
+      return translate('api.sock.tooMany');
     default:
-      return 'Máy chủ báo lỗi terminal.';
+      return translate('api.sock.other');
   }
 }
 
