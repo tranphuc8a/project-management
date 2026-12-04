@@ -408,7 +408,7 @@ describe('describeBackupError', () => {
     ).toBe('confirm-required');
     expect(describeBackupError(new Error('boom'))).toMatchObject({
       kind: 'other',
-      description: 'boom',
+      description: 'Nội dung từ máy chủ: boom',
     });
   });
 });

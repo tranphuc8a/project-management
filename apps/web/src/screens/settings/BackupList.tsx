@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BackupFileDto } from '@dwp/contracts';
 import { backupKeys, createBackup, getBackup, listBackups } from '../../api/backup';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { downloadJson } from '../environments/download';
 import { formatTimestamp } from '../environments/env-model';
 import { describeBackupError, formatBytes } from './settings-model';
@@ -16,6 +17,7 @@ export function BackupList({
 }: {
   onRestoreFrom: (name: string, snapshot: unknown) => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const backups = useQuery({ queryKey: backupKeys.list, queryFn: listBackups });
@@ -43,7 +45,7 @@ export function BackupList({
     <section className="dwp-exec-panel" aria-labelledby="backups-heading">
       <div className="dwp-projects-toolbar">
         <Typography.Title level={3} id="backups-heading" className="dwp-exec-heading">
-          Bản sao lưu của portal
+          {t('settings.backups.heading')}
         </Typography.Title>
         <span className="dwp-projects-toolbar-spacer" />
         <Button
@@ -51,12 +53,12 @@ export function BackupList({
           loading={create.isPending}
           onClick={() => create.mutate()}
         >
-          Tạo bản sao lưu (không secret)
+          {t('settings.backups.create')}
         </Button>
       </div>
       <Typography.Text type="secondary" className="dwp-set-line">
-        <code>backup-*</code> do bạn tạo và không có secret. <code>pre-restore-*</code> được ghi tự
-        động trước mỗi lần khôi phục và giữ secret ở dạng mã hóa của portal.
+        <code>backup-*</code> {t('settings.backups.noteManual')} <code>pre-restore-*</code>{' '}
+        {t('settings.backups.notePre')}
       </Typography.Text>
       {failure ? (
         <InlineError
@@ -65,31 +67,35 @@ export function BackupList({
         />
       ) : null}
       {create.isSuccess ? (
-        <Typography.Text role="status">Đã tạo {create.data.name}.</Typography.Text>
+        <Typography.Text role="status">
+          {t('settings.backups.created', { name: create.data.name })}
+        </Typography.Text>
       ) : null}
       {backups.isPending ? (
-        <LoadingState label="Đang tải danh sách bản sao lưu" />
+        <LoadingState label={t('settings.backups.loading')} />
       ) : backups.isError ? (
         <ErrorState
-          title="Không tải được danh sách bản sao lưu"
+          title={t('settings.backups.loadFailed')}
           description={describeBackupError(backups.error).description}
           onRetry={() => void backups.refetch()}
         />
       ) : items.length === 0 ? (
         <EmptyState
           compact
-          title="Chưa có bản sao lưu nào"
-          description="Tạo một bản trước khi thay đổi lớn; mỗi lần khôi phục cũng tự tạo một bản."
+          title={t('settings.backups.empty')}
+          description={t('settings.backups.emptyHint')}
         />
       ) : (
-        <ul className="dwp-exec-list" aria-label="Danh sách bản sao lưu">
+        <ul className="dwp-exec-list" aria-label={t('settings.backups.listAria')}>
           {items.map((backup) => (
             <li key={backup.name} className="dwp-exec-row" data-backup-kind={backup.kind}>
               <div className="dwp-exec-row-main">
                 <div className="dwp-exec-row-meta">
                   <strong className="dwp-set-code">{backup.name}</strong>
                   <Tag>
-                    {backup.kind === 'pre-restore' ? 'Trước khi khôi phục' : 'Sao lưu thủ công'}
+                    {backup.kind === 'pre-restore'
+                      ? t('settings.backups.kindPre')
+                      : t('settings.backups.kindManual')}
                   </Tag>
                 </div>
                 <span className="dwp-exec-row-meta">
@@ -102,17 +108,17 @@ export function BackupList({
                   icon={<DownloadOutlined aria-hidden="true" />}
                   loading={busy === `download:${backup.name}`}
                   onClick={() => fetchOne.mutate({ backup, action: 'download' })}
-                  aria-label={`Tải về ${backup.name}`}
+                  aria-label={t('settings.backups.downloadAria', { name: backup.name })}
                 >
-                  Tải về
+                  {t('settings.backups.download')}
                 </Button>
                 <Button
                   size="small"
                   loading={busy === `restore:${backup.name}`}
                   onClick={() => fetchOne.mutate({ backup, action: 'restore' })}
-                  aria-label={`Khôi phục từ bản này: ${backup.name}`}
+                  aria-label={t('settings.backups.restoreAria', { name: backup.name })}
                 >
-                  Khôi phục từ bản này
+                  {t('settings.backups.restore')}
                 </Button>
               </div>
             </li>

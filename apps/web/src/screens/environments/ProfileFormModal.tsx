@@ -3,6 +3,7 @@ import { Alert, App as AntdApp, Form, Input, Modal, Select } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { EnvProfileDto } from '@dwp/contracts';
 import { createEnvProfile, envKeys, updateEnvProfile } from '../../api/environments';
+import { translate, useT } from '../../i18n';
 import {
   cycleText,
   describeEnvError,
@@ -27,6 +28,7 @@ type Props = {
 
 /** Create or edit a profile: name, kind, parent (with a cycle warning), description, .env files. */
 export function ProfileFormModal({ profiles, profile, onClose, onSaved }: Props) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [form] = Form.useForm<ProfileFormValues>();
@@ -60,7 +62,9 @@ export function ProfileFormModal({ profiles, profile, onClose, onSaved }: Props)
     },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: envKeys.all });
-      void message.success(editing ? 'Đã lưu profile.' : `Đã tạo profile ${saved.name}.`);
+      void message.success(
+        editing ? translate('env.form.saved') : translate('env.form.created', { name: saved.name }),
+      );
       onSaved?.(saved);
       onClose();
     },
@@ -68,7 +72,7 @@ export function ProfileFormModal({ profiles, profile, onClose, onSaved }: Props)
       const described = describeEnvError(error, nameOf);
       setFailure(described);
       if (described.code === 'ENV_PROFILE_NAME_CONFLICT') {
-        form.setFields([{ name: 'name', errors: ['Tên này đã được dùng.'] }]);
+        form.setFields([{ name: 'name', errors: [translate('env.form.nameTaken')] }]);
       }
     },
   });
@@ -84,9 +88,9 @@ export function ProfileFormModal({ profiles, profile, onClose, onSaved }: Props)
   return (
     <Modal
       open
-      title={editing ? `Sửa profile ${profile.name}` : 'Tạo profile'}
-      okText={editing ? 'Lưu profile' : 'Tạo profile'}
-      cancelText="Hủy"
+      title={editing ? t('env.form.editTitle', { name: profile.name }) : t('env.form.createTitle')}
+      okText={editing ? t('env.form.saveOk') : t('env.form.createOk')}
+      cancelText={t('env.form.cancel')}
       confirmLoading={save.isPending}
       okButtonProps={{ disabled: cycle !== null }}
       onOk={submit}
@@ -102,27 +106,23 @@ export function ProfileFormModal({ profiles, profile, onClose, onSaved }: Props)
         onFinish={submit}
         autoComplete="off"
       >
-        <Form.Item name="name" label="Tên" required>
+        <Form.Item name="name" label={t('env.form.name')} required>
           <Input maxLength={100} />
         </Form.Item>
-        <Form.Item name="kind" label="Loại" extra="Ví dụ dev, staging, ci. Không bắt buộc.">
+        <Form.Item name="kind" label={t('env.form.kind')} extra={t('env.form.kindHint')}>
           <Input maxLength={40} />
         </Form.Item>
-        <Form.Item
-          name="parentId"
-          label="Profile cha"
-          extra="Profile con nhận mọi biến của profile cha và có thể ghi đè từng biến."
-        >
+        <Form.Item name="parentId" label={t('env.form.parent')} extra={t('env.form.parentHint')}>
           <Select
             allowClear
-            placeholder="Không kế thừa"
+            placeholder={t('env.form.noParent')}
             showSearch={{ optionFilterProp: 'label' }}
             options={profiles
               .filter((item) => item.id !== profile?.id)
               .map((item) => ({
                 value: item.id,
                 label: below.has(item.id)
-                  ? `${item.name} (đang kế thừa từ profile này)`
+                  ? t('env.form.inheritingFromThis', { name: item.name })
                   : item.name,
               }))}
             onChange={(value: string | undefined) => form.setFieldValue('parentId', value ?? null)}
@@ -133,18 +133,18 @@ export function ProfileFormModal({ profiles, profile, onClose, onSaved }: Props)
             className="dwp-env-form-alert"
             type="warning"
             showIcon
-            title="Chọn cha này sẽ tạo chu trình kế thừa"
-            description={`${cycleText(cycle, nameOf)}. Chọn profile cha khác hoặc bỏ chọn.`}
+            title={t('env.form.cycleTitle')}
+            description={t('env.form.cycleDesc', { cycle: cycleText(cycle, nameOf) })}
             role="alert"
           />
         ) : null}
-        <Form.Item name="description" label="Mô tả">
+        <Form.Item name="description" label={t('env.form.description')}>
           <Input.TextArea rows={2} maxLength={1000} />
         </Form.Item>
         <Form.Item
           name="envFilesText"
-          label="File .env"
-          extra="Mỗi dòng một đường dẫn; file được nạp theo thứ tự, file sau ghi đè file trước."
+          label={t('env.form.envFiles')}
+          extra={t('env.form.envFilesHint')}
         >
           <Input.TextArea rows={2} spellCheck={false} placeholder=".env.local" />
         </Form.Item>

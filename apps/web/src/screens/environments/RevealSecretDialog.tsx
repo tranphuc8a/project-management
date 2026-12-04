@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Alert, Button, Modal, Typography } from 'antd';
 import { revealEnvSecret } from '../../api/environments';
-import { describeEnvError, REVEAL_AUDIT_TEXT, REVEAL_TTL_MS } from './env-model';
+import { useT } from '../../i18n';
+import { describeEnvError, revealAuditText, REVEAL_TTL_MS } from './env-model';
 
 type Props = {
   profileId: string;
@@ -23,6 +24,7 @@ export function RevealSecretDialog({
   onCancel,
   onRevealed,
 }: Props) {
+  const { t } = useT();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<ReturnType<typeof describeEnvError> | null>(null);
 
@@ -41,29 +43,32 @@ export function RevealSecretDialog({
   return (
     <Modal
       open
-      title={`Xem giá trị của ${secretKey}?`}
+      title={t('env.reveal.title', { key: secretKey })}
       onCancel={onCancel}
       mask={{ closable: false }}
       footer={
         <>
           <Button autoFocus onClick={onCancel}>
-            Hủy
+            {t('env.reveal.cancel')}
           </Button>
           <Button type="primary" loading={pending} onClick={() => void confirm()}>
-            Xem và ghi audit
+            {t('env.reveal.ok')}
           </Button>
         </>
       }
     >
       <Typography.Paragraph>
-        Bạn sắp xem giá trị thật của secret <strong>{secretKey}</strong> trong profile{' '}
+        {t('env.reveal.bodyPre')} <strong>{secretKey}</strong> {t('env.reveal.bodyMid')}{' '}
         <strong>{profileName}</strong>.
       </Typography.Paragraph>
       <Alert
         type="warning"
         showIcon
-        title="Việc xem được ghi audit"
-        description={`${REVEAL_AUDIT_TEXT} Giá trị tự che lại sau ${REVEAL_TTL_MS / 1000} giây và không được lưu trong trình duyệt.`}
+        title={t('env.reveal.alertTitle')}
+        description={t('env.reveal.alertDesc', {
+          audit: revealAuditText(),
+          n: REVEAL_TTL_MS / 1000,
+        })}
       />
       {failure ? (
         <Alert

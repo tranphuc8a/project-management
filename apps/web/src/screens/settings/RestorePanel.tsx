@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ValidationReportDto } from '@dwp/contracts';
 import { backupKeys, previewRestore, restoreConfig, validateSnapshot } from '../../api/backup';
 import { LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { formatTimestamp } from '../environments/env-model';
 import {
   changedImpactRows,
@@ -12,8 +13,8 @@ import {
   impactRows,
   parseSnapshotText,
   replaceConfirmText,
-  RESTORE_REPLACE_TEXT,
   restoreBlockers,
+  restoreReplaceText,
   secretImpactLines,
   type BackupFailure,
 } from './settings-model';
@@ -33,6 +34,7 @@ function useNow(intervalMs: number, active: boolean): number {
 }
 
 function ReportView({ report }: { report: ValidationReportDto }) {
+  const { t } = useT();
   const view = describeReport(report);
   return (
     <div className="dwp-set-report" data-report-valid={view.valid ? 'true' : 'false'}>
@@ -41,20 +43,24 @@ function ReportView({ report }: { report: ValidationReportDto }) {
         showIcon
         role={view.valid ? 'status' : 'alert'}
         title={view.headline}
-        description={`${view.schemaText} · ${view.secretsText} · ${view.totalRows} dòng cấu hình`}
+        description={t('settings.restore.rowsSummary', {
+          schema: view.schemaText,
+          secrets: view.secretsText,
+          n: view.totalRows,
+        })}
       />
       {report.secrets === 'plaintext' ? (
         <Alert
           type="warning"
           showIcon
-          title="Snapshot chứa secret dạng văn bản thường"
-          description="Xóa tệp sau khi dùng. Khôi phục sẽ ghi các secret này vào portal."
+          title={t('settings.restore.plainTitle')}
+          description={t('settings.restore.plainDesc')}
         />
       ) : null}
       {view.errors.length > 0 ? (
         <div>
-          <Typography.Text strong>Lỗi (không kèm giá trị trong tệp)</Typography.Text>
-          <ul className="dwp-set-list" aria-label="Lỗi của snapshot">
+          <Typography.Text strong>{t('settings.restore.errorsHeading')}</Typography.Text>
+          <ul className="dwp-set-list" aria-label={t('settings.restore.errorsAria')}>
             {view.errors.map((message, index) => (
               <li key={`${index}:${message}`}>{message}</li>
             ))}
@@ -63,8 +69,8 @@ function ReportView({ report }: { report: ValidationReportDto }) {
       ) : null}
       {view.warnings.length > 0 ? (
         <div>
-          <Typography.Text strong>Cảnh báo</Typography.Text>
-          <ul className="dwp-set-list" aria-label="Cảnh báo của snapshot">
+          <Typography.Text strong>{t('settings.restore.warningsHeading')}</Typography.Text>
+          <ul className="dwp-set-list" aria-label={t('settings.restore.warningsAria')}>
             {view.warnings.map((message, index) => (
               <li key={`${index}:${message}`}>{message}</li>
             ))}
@@ -72,11 +78,11 @@ function ReportView({ report }: { report: ValidationReportDto }) {
         </div>
       ) : null}
       {view.rows.length > 0 ? (
-        <table className="dwp-set-table" aria-label="Số dòng theo bảng trong snapshot">
+        <table className="dwp-set-table" aria-label={t('settings.restore.rowsAria')}>
           <thead>
             <tr>
-              <th scope="col">Bảng</th>
-              <th scope="col">Số dòng</th>
+              <th scope="col">{t('settings.restore.colTable')}</th>
+              <th scope="col">{t('settings.restore.colRows')}</th>
             </tr>
           </thead>
           <tbody>
@@ -94,6 +100,7 @@ function ReportView({ report }: { report: ValidationReportDto }) {
 }
 
 function FailureView({ failure, onRetry }: { failure: BackupFailure; onRetry?: () => void }) {
+  const { t } = useT();
   return (
     <div className="dwp-set-failure" data-failure-kind={failure.kind}>
       <Alert
@@ -106,7 +113,7 @@ function FailureView({ failure, onRetry }: { failure: BackupFailure; onRetry?: (
           ? {
               action: (
                 <Button size="small" onClick={onRetry}>
-                  Xem trước lại
+                  {t('settings.restore.previewAgain')}
                 </Button>
               ),
             }
@@ -123,6 +130,7 @@ function FailureView({ failure, onRetry }: { failure: BackupFailure; onRetry?: (
  * except the server's report (counts, table names, error positions).
  */
 export function RestorePanel({ incoming }: { incoming: IncomingSnapshot | null }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<{ label: string; snapshot: unknown } | null>(null);
@@ -204,16 +212,15 @@ export function RestorePanel({ incoming }: { incoming: IncomingSnapshot | null }
   return (
     <section className="dwp-exec-panel" aria-labelledby="restore-heading">
       <Typography.Title level={3} id="restore-heading" className="dwp-exec-heading">
-        Nhập và khôi phục cấu hình
+        {t('settings.restore.heading')}
       </Typography.Title>
       <Typography.Paragraph className="dwp-set-line">
-        {RESTORE_REPLACE_TEXT} Luôn có bản sao cấu hình cũ (pre-restore) được ghi trước khi thay;
-        nếu lỗi giữa chừng, cấu hình cũ giữ nguyên.
+        {restoreReplaceText()} {t('settings.restore.safetyNote')}
       </Typography.Paragraph>
 
       <div className="dwp-set-field">
         <label htmlFor="snapshot-file" className="dwp-set-label">
-          Tệp snapshot (.json)
+          {t('settings.restore.file')}
         </label>
         <input
           id="snapshot-file"
@@ -231,11 +238,11 @@ export function RestorePanel({ incoming }: { incoming: IncomingSnapshot | null }
 
       {source ? (
         <Typography.Text type="secondary" role="status">
-          Đang xét: {source.label}
+          {t('settings.restore.considering', { label: source.label })}
         </Typography.Text>
       ) : null}
 
-      {validate.isPending ? <LoadingState label="Đang kiểm tra snapshot" /> : null}
+      {validate.isPending ? <LoadingState label={t('settings.restore.validating')} /> : null}
       {validateFailure ? <FailureView failure={validateFailure} /> : null}
       {report ? <ReportView report={report} /> : null}
 
@@ -250,28 +257,26 @@ export function RestorePanel({ incoming }: { incoming: IncomingSnapshot | null }
               preview.mutate(source.snapshot);
             }}
           >
-            Xem trước khôi phục
+            {t('settings.restore.previewButton')}
           </Button>
         </div>
       ) : null}
       {previewFailure ? <FailureView failure={previewFailure} /> : null}
 
       {previewData && source && !restore.isSuccess ? (
-        <div className="dwp-set-preview" aria-label="Xem trước khôi phục">
+        <div className="dwp-set-preview" aria-label={t('settings.restore.previewAria')}>
           <Typography.Title level={4} className="dwp-exec-heading">
-            Xem trước khôi phục
+            {t('settings.restore.previewButton')}
           </Typography.Title>
           {rows.length === 0 ? (
-            <Typography.Text type="secondary">
-              Số dòng trong mọi bảng không đổi; nội dung vẫn sẽ bị thay bằng snapshot.
-            </Typography.Text>
+            <Typography.Text type="secondary">{t('settings.restore.unchanged')}</Typography.Text>
           ) : (
-            <table className="dwp-set-table" aria-label="Thay đổi số dòng theo bảng">
+            <table className="dwp-set-table" aria-label={t('settings.restore.deltaAria')}>
               <thead>
                 <tr>
-                  <th scope="col">Bảng</th>
-                  <th scope="col">Hiện có</th>
-                  <th scope="col">Sau khôi phục</th>
+                  <th scope="col">{t('settings.restore.colTable')}</th>
+                  <th scope="col">{t('settings.restore.colCurrent')}</th>
+                  <th scope="col">{t('settings.restore.colAfter')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -291,19 +296,19 @@ export function RestorePanel({ incoming }: { incoming: IncomingSnapshot | null }
             <Alert
               type="warning"
               showIcon
-              title={`${previewData.impact.secrets.lost} giá trị secret hiện có sẽ mất`}
-              description="Snapshot không mang giá trị của các secret này nên sau khôi phục chúng không còn. Xuất bản sao kèm secret trước nếu cần giữ."
+              title={t('settings.restore.lostTitle', { n: previewData.impact.secrets.lost })}
+              description={t('settings.restore.lostDesc')}
             />
           ) : null}
-          <ul className="dwp-set-list" aria-label="Secret khi khôi phục">
+          <ul className="dwp-set-list" aria-label={t('settings.restore.secretsAria')}>
             {secretImpactLines(previewData.impact).map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
           {previewData.consequences.length > 0 ? (
             <div>
-              <Typography.Text strong>Hậu quả</Typography.Text>
-              <ul className="dwp-set-list" aria-label="Hậu quả của khôi phục">
+              <Typography.Text strong>{t('settings.restore.consequences')}</Typography.Text>
+              <ul className="dwp-set-list" aria-label={t('settings.restore.consequencesAria')}>
                 {previewData.consequences.map((line) => (
                   <li key={line}>{line}</li>
                 ))}
@@ -314,21 +319,24 @@ export function RestorePanel({ incoming }: { incoming: IncomingSnapshot | null }
             <Alert
               type="warning"
               showIcon
-              title="Đang có tiến trình chạy"
-              description={`${previewData.activeRuns.executions} execution và ${previewData.activeRuns.workflowRuns} workflow run đang hoạt động; khôi phục thay cấu hình dưới chân chúng.`}
+              title={t('settings.restore.activeTitle')}
+              description={t('settings.restore.activeDesc', {
+                executions: previewData.activeRuns.executions,
+                workflowRuns: previewData.activeRuns.workflowRuns,
+              })}
             />
           ) : null}
           <Typography.Text type="secondary" role="status">
             {expired
-              ? 'Bản xem trước đã hết hạn.'
-              : `Mã xác nhận hết hạn lúc ${formatTimestamp(previewData.expiresAt)}.`}
+              ? t('settings.restore.expired')
+              : t('settings.restore.expiresAt', { time: formatTimestamp(previewData.expiresAt) })}
           </Typography.Text>
           <Checkbox checked={replaceAck} onChange={(event) => setReplaceAck(event.target.checked)}>
             {replaceConfirmText(previewData.impact)}
           </Checkbox>
           {previewData.requiresActiveRunsAcknowledgement ? (
             <Checkbox checked={runsAck} onChange={(event) => setRunsAck(event.target.checked)}>
-              Tôi hiểu các execution/workflow run đang chạy sẽ bị ảnh hưởng.
+              {t('settings.restore.ackRuns')}
             </Checkbox>
           ) : null}
           <div>
@@ -346,7 +354,7 @@ export function RestorePanel({ incoming }: { incoming: IncomingSnapshot | null }
                 })
               }
             >
-              Khôi phục cấu hình
+              {t('settings.restore.button')}
             </Button>
             {blockers.length > 0 ? (
               <Typography.Text type="secondary" id="restore-blockers" className="dwp-set-hint">
@@ -368,20 +376,22 @@ export function RestorePanel({ incoming }: { incoming: IncomingSnapshot | null }
           type="success"
           showIcon
           role="status"
-          title={`Đã khôi phục cấu hình lúc ${formatTimestamp(restore.data.restoredAt)}`}
+          title={t('settings.restore.doneTitle', {
+            time: formatTimestamp(restore.data.restoredAt),
+          })}
           description={
             <div>
               <p className="dwp-set-line">
-                Bản sao cấu hình cũ: <code>{restore.data.preRestoreBackup}</code> (xem ở danh sách
-                bản sao lưu bên dưới).
+                {t('settings.restore.doneCopy')} <code>{restore.data.preRestoreBackup}</code>{' '}
+                {t('settings.restore.doneCopyHint')}
               </p>
               {restore.data.retainedSecrets > 0 ? (
                 <p className="dwp-set-line">
-                  Giữ lại {restore.data.retainedSecrets} giá trị secret hiện có.
+                  {t('settings.restore.retained', { n: restore.data.retainedSecrets })}
                 </p>
               ) : null}
               {restore.data.warnings.length > 0 ? (
-                <ul className="dwp-set-list" aria-label="Cảnh báo sau khôi phục">
+                <ul className="dwp-set-list" aria-label={t('settings.restore.doneWarningsAria')}>
                   {restore.data.warnings.map((line) => (
                     <li key={line}>{line}</li>
                   ))}

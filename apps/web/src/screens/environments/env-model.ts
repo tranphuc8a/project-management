@@ -1,4 +1,12 @@
-import { compareText, formatDateTime } from '../../i18n';
+import {
+  compareText,
+  describeError,
+  errorCodeOf,
+  errorDetailsOf,
+  formatDateTime,
+  labelTable,
+  translate,
+} from '../../i18n';
 import type {
   EnvLayerKindDto,
   EnvPreviewDto,
@@ -7,7 +15,6 @@ import type {
   EnvVariableDto,
   ReplaceEnvVariablesRequest,
 } from '@dwp/contracts';
-import { ApiClientError } from '../../api/client';
 
 // Pure logic of the Environments screen (profiles, variable drafts, secret mask/reveal, preview
 // rows, import/export, error mapping), kept apart from the components for unit tests.
@@ -17,18 +24,19 @@ export const MASK = '••••';
 export const REVEAL_TTL_MS = 10_000;
 export const ENV_EXPORT_FORMAT = 'dwp-env-profile';
 
-export const envLayerLabels: Record<EnvLayerKindDto, string> = {
-  host: 'Máy chủ (host)',
-  project: 'Project',
-  profile: 'Profile',
-  workspace: 'Workspace',
-  envFile: 'File .env',
-  action: 'Action',
-  run: 'Override khi chạy',
-};
+export const envLayerLabels: Record<EnvLayerKindDto, string> = labelTable({
+  host: 'env.layer.host',
+  project: 'env.layer.project',
+  profile: 'env.layer.profile',
+  workspace: 'env.layer.workspace',
+  envFile: 'env.layer.envFile',
+  action: 'env.layer.action',
+  run: 'env.layer.run',
+});
 
-export const PRECEDENCE_TEXT =
-  'Thứ tự ưu tiên từ thấp đến cao: host < project < profile (cha → con) < workspace < file .env < action < override khi chạy. Lớp sau thắng lớp trước.';
+export function precedenceText(): string {
+  return translate('env.precedence');
+}
 
 export function layerLabel(layer: EnvLayerKindDto): string {
   return envLayerLabels[layer] ?? layer;
@@ -41,11 +49,7 @@ export function formatTimestamp(value: number | string | null | undefined): stri
 // --- Errors ---------------------------------------------------------------------------------
 
 /** `details.errorCode` of a domain error (docs/16), if the server sent one. */
-export function errorDomainCode(error: unknown): string | undefined {
-  if (!(error instanceof ApiClientError)) return undefined;
-  const code = error.details?.errorCode;
-  return typeof code === 'string' ? code : undefined;
-}
+export const errorDomainCode = errorCodeOf;
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value)
@@ -64,63 +68,19 @@ export function describeEnvError(
   error: unknown,
   nameOf: (id: string) => string = (id) => id,
 ): EnvFailure {
-  const code = errorDomainCode(error) ?? null;
-  const message = error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
-  const details = error instanceof ApiClientError ? error.details : undefined;
-  switch (code) {
-    case 'ENV_PROFILE_NAME_CONFLICT':
+  const { code, title, description } = describeError(error, {
+    params: (details) => {
+      const cycle = stringList(details.cycle);
+      const keys = stringList(details.keys);
       return {
-        code,
-        title: 'Tên profile đã tồn tại',
-        description: 'Đã có profile cùng tên. Chọn tên khác (khi nhập tệp: bật “Đổi tên tự động”).',
+        cycleSuffix: cycle.length > 0 ? `: ${cycleText(cycle, nameOf)}` : '',
+        missingPrefix:
+          keys.length > 0 ? translate('env.err.missingPrefix', { keys: keys.join(', ') }) : '',
       };
-    case 'ENV_INHERITANCE_CYCLE': {
-      const cycle = stringList(details?.cycle);
-      return {
-        code,
-        title: 'Kế thừa tạo chu trình',
-        description: `Profile không thể kế thừa vòng tròn${
-          cycle.length > 0 ? `: ${cycleText(cycle, nameOf)}` : ''
-        }. Chọn profile cha khác.`,
-      };
-    }
-    case 'ENV_REQUIRED_MISSING': {
-      const keys = stringList(details?.keys);
-      return {
-        code,
-        title: 'Thiếu biến bắt buộc',
-        description: `${keys.length > 0 ? `Thiếu: ${keys.join(', ')}. ` : ''}Hãy nhập giá trị cho các biến này.`,
-      };
-    }
-    case 'ENV_SECRET_UNREADABLE':
-      return {
-        code,
-        title: 'Không đọc được secret',
-        description:
-          'Secret không giải mã được (khóa mã hóa đã đổi hoặc bị mất). Nhập lại giá trị secret rồi lưu.',
-      };
-    case 'ENV_IMPORT_INVALID':
-      return { code, title: 'Tệp nhập không hợp lệ', description: message };
-    case 'ENV_INVALID':
-      return { code, title: 'Dữ liệu biến không hợp lệ', description: message };
-    case 'ENV_PROFILE_NOT_FOUND':
-    case 'ENV_VARIABLE_NOT_FOUND':
-      return {
-        code,
-        title: 'Không còn tồn tại',
-        description:
-          'Profile hoặc biến này đã bị xóa. Làm mới danh sách để xem trạng thái mới nhất.',
-      };
-    default:
-      if (error instanceof ApiClientError && error.status === 404) {
-        return {
-          code,
-          title: 'Không còn tồn tại',
-          description: 'Mục này đã bị xóa. Làm mới danh sách để xem trạng thái mới nhất.',
-        };
-      }
-      return { code, title: 'Thao tác thất bại', description: message };
-  }
+    },
+    byStatus: { 404: { title: 'env.err.gone.title', description: 'env.err.gone.desc' } },
+  });
+  return { code, title, description };
 }
 
 /**
@@ -130,23 +90,19 @@ export function describeEnvError(
 export function describeRunError(error: unknown): string {
   const code = errorDomainCode(error);
   if (code === 'ENV_REQUIRED_MISSING') {
-    const keys = stringList(error instanceof ApiClientError ? error.details?.keys : undefined);
-    return `Không chạy được: thiếu biến môi trường bắt buộc${
-      keys.length > 0 ? ` ${keys.join(', ')}` : ''
-    }. Chưa có execution nào được tạo. Nhập giá trị trong Environments hoặc chọn env profile cho action rồi chạy lại.`;
+    const keys = stringList(errorDetailsOf(error).keys);
+    return translate('env.run.requiredMissing', {
+      keys: keys.length > 0 ? ` ${keys.join(', ')}` : '',
+    });
   }
-  if (code === 'ENV_INHERITANCE_CYCLE') {
-    return 'Không chạy được: env profile của action kế thừa vòng tròn. Sửa profile cha trong Environments rồi chạy lại.';
-  }
-  if (code === 'ENV_SECRET_UNREADABLE') {
-    return 'Không chạy được: một secret không giải mã được. Nhập lại giá trị secret trong Environments rồi chạy lại.';
-  }
+  if (code === 'ENV_INHERITANCE_CYCLE') return translate('env.run.cycle');
+  if (code === 'ENV_SECRET_UNREADABLE') return translate('env.run.secretUnreadable');
   if (code === 'ENV_INVALID') {
-    return `Không chạy được: cấu hình biến môi trường không hợp lệ. ${
-      error instanceof Error ? error.message : ''
-    }`.trim();
+    return translate('env.run.invalid', {
+      message: error instanceof Error ? error.message : '',
+    }).trim();
   }
-  return error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
+  return describeError(error).description;
 }
 
 // --- Profiles and inheritance ---------------------------------------------------------------
@@ -267,14 +223,15 @@ export type ProfileFormErrors = Partial<
 export function validateProfileForm(values: ProfileFormValues): ProfileFormErrors {
   const errors: ProfileFormErrors = {};
   const name = values.name.trim();
-  if (!name) errors.name = 'Nhập tên profile.';
-  else if (name.length > 100) errors.name = 'Tên tối đa 100 ký tự.';
-  if (values.kind.trim().length > 40) errors.kind = 'Loại tối đa 40 ký tự.';
-  if (values.description.length > 1000) errors.description = 'Mô tả tối đa 1000 ký tự.';
+  if (!name) errors.name = translate('env.profile.nameRequired');
+  else if (name.length > 100) errors.name = translate('env.profile.nameTooLong');
+  if (values.kind.trim().length > 40) errors.kind = translate('env.profile.kindTooLong');
+  if (values.description.length > 1000)
+    errors.description = translate('env.profile.descriptionTooLong');
   const files = parseEnvFiles(values.envFilesText);
-  if (files.length > 50) errors.envFiles = 'Tối đa 50 file .env.';
+  if (files.length > 50) errors.envFiles = translate('env.profile.tooManyFiles');
   else if (files.some((file) => file.length > 1024))
-    errors.envFiles = 'Mỗi đường dẫn tối đa 1024 ký tự.';
+    errors.envFiles = translate('env.profile.fileTooLong');
   return errors;
 }
 
@@ -364,14 +321,14 @@ export function validateRows(rows: readonly VarRow[]): RowErrors {
   for (const row of rows) {
     const key = row.key;
     const rowErrors: { key?: string; value?: string } = {};
-    if (key.trim() === '') rowErrors.key = 'Nhập tên biến.';
-    else if (key.includes('=')) rowErrors.key = 'Tên biến không được chứa dấu “=”.';
-    else if (key.includes('\0')) rowErrors.key = 'Tên biến không được chứa ký tự NUL.';
-    else if (key.length > 256) rowErrors.key = 'Tên biến tối đa 256 ký tự.';
-    else if (seen.has(key)) rowErrors.key = `Trùng tên biến “${key}”.`;
+    if (key.trim() === '') rowErrors.key = translate('env.var.keyRequired');
+    else if (key.includes('=')) rowErrors.key = translate('env.var.keyEquals');
+    else if (key.includes('\0')) rowErrors.key = translate('env.var.keyNul');
+    else if (key.length > 256) rowErrors.key = translate('env.var.keyTooLong');
+    else if (seen.has(key)) rowErrors.key = translate('env.var.keyDuplicate', { key });
     else seen.set(key, row.id);
-    if (row.value.includes('\0')) rowErrors.value = 'Giá trị không được chứa ký tự NUL.';
-    else if (row.value.length > 32_768) rowErrors.value = 'Giá trị tối đa 32.768 ký tự.';
+    if (row.value.includes('\0')) rowErrors.value = translate('env.var.valueNul');
+    else if (row.value.length > 32_768) rowErrors.value = translate('env.var.valueTooLong');
     if (rowErrors.key || rowErrors.value) errors[row.id] = rowErrors;
   }
   return errors;
@@ -409,15 +366,16 @@ export function hasNewValue(row: VarRow): boolean {
   return row.valueTouched && row.value !== '';
 }
 
-export const SECRET_TOGGLE_HINT =
-  'Muốn chuyển thành biến thường, hãy nhập giá trị mới (nút Đổi) rồi tắt Secret.';
+export function secretToggleHint(): string {
+  return translate('env.secret.toggleHint');
+}
 
 /**
  * Why the Secret switch of this row cannot be turned off yet, or null. A stored secret only
  * becomes a plain variable once a new value was typed; its old value is never exposed.
  */
 export function secretToggleBlockReason(row: VarRow): string | null {
-  return row.secret && isStoredSecret(row) && !hasNewValue(row) ? SECRET_TOGGLE_HINT : null;
+  return row.secret && isStoredSecret(row) && !hasNewValue(row) ? secretToggleHint() : null;
 }
 
 /** A stored secret that will be saved as a plain variable (value shown from then on). */
@@ -425,8 +383,9 @@ export function isDeclassified(row: VarRow): boolean {
   return isStoredSecret(row) && !row.secret && hasNewValue(row);
 }
 
-export const DECLASSIFY_TEXT =
-  'Giá trị sẽ hiển thị ở danh sách, giải biến, lịch sử và xuất tệp, không còn che và không ghi audit.';
+export function declassifyText(): string {
+  return translate('env.save.declassifyText');
+}
 
 export type SaveImpact = {
   removed: number;
@@ -464,15 +423,17 @@ export function needsSaveConfirmation(impact: SaveImpact): boolean {
 export function saveImpactLines(impact: SaveImpact): string[] {
   const lines: string[] = [];
   if (impact.removed > 0) {
-    lines.push(`Lưu sẽ xóa vĩnh viễn ${impact.removed} biến (${impact.removedSecrets} secret).`);
-  }
-  if (impact.overwrittenSecrets > 0) {
     lines.push(
-      `Giá trị cũ của ${impact.overwrittenSecrets} secret sẽ bị ghi đè và không thể khôi phục.`,
+      translate('env.save.removed', { n: impact.removed, secrets: impact.removedSecrets }),
     );
   }
+  if (impact.overwrittenSecrets > 0) {
+    lines.push(translate('env.save.overwritten', { n: impact.overwrittenSecrets }));
+  }
   if (impact.declassified > 0) {
-    lines.push(`${impact.declassified} secret sẽ thành biến thường. ${DECLASSIFY_TEXT}`);
+    lines.push(
+      translate('env.save.declassified', { n: impact.declassified, note: declassifyText() }),
+    );
   }
   return lines;
 }
@@ -526,8 +487,9 @@ export function secretDisplay(row: Pick<VarRow, 'hasValue'>, revealed: string | 
   return row.hasValue ? MASK : '';
 }
 
-export const REVEAL_AUDIT_TEXT =
-  'Việc xem giá trị được ghi vào nhật ký audit (ai xem, khi nào, khóa nào; không ghi giá trị).';
+export function revealAuditText(): string {
+  return translate('env.reveal.auditText');
+}
 
 // --- Preview --------------------------------------------------------------------------------
 
@@ -553,7 +515,7 @@ export function previewRows(preview: EnvPreviewDto): PreviewRow[] {
       required: true,
       missing: true,
       layer: null,
-      sourceText: 'Chưa có giá trị ở lớp nào',
+      sourceText: translate('env.preview.noLayer'),
     }));
   const rows: PreviewRow[] = preview.variables.map((variable) => ({
     key: variable.key,
@@ -595,13 +557,13 @@ export function summarizeSnapshot(snapshot: unknown): SnapshotVariable[] {
   return result;
 }
 
-export const historyReasonLabels: Record<string, string> = {
-  create: 'Tạo profile',
-  update: 'Sửa thông tin',
-  variables: 'Sửa biến',
-  delete: 'Xóa profile',
-  import: 'Nhập từ tệp',
-};
+export const historyReasonLabels: Record<string, string> = labelTable({
+  create: 'env.history.create',
+  update: 'env.history.update',
+  variables: 'env.history.variables',
+  delete: 'env.history.delete',
+  import: 'env.history.import',
+});
 
 /** Reasons the backend records: `profile.created`, `variables.replaced`, `variable.set:KEY`, ... */
 const reasonAliases: Record<string, string> = {
@@ -617,14 +579,18 @@ export function historyReasonLabel(reason: string): string {
   const known = historyReasonLabels[alias];
   if (known) return known;
   const single = /^variable\.(set|removed):(.+)$/.exec(reason);
-  if (single) return `${single[1] === 'set' ? 'Đặt' : 'Xóa'} biến ${single[2]}`;
+  if (single) {
+    return translate(single[1] === 'set' ? 'env.history.varSet' : 'env.history.varRemoved', {
+      key: single[2] ?? '',
+    });
+  }
   return reason;
 }
 
-export const auditActionLabels: Record<'reveal' | 'export', string> = {
-  reveal: 'Xem giá trị',
-  export: 'Xuất kèm secret',
-};
+export const auditActionLabels: Record<'reveal' | 'export', string> = labelTable({
+  reveal: 'env.audit.action.reveal',
+  export: 'env.audit.action.export',
+});
 
 // --- Export / import ------------------------------------------------------------------------
 
@@ -642,34 +608,37 @@ export type ImportParse = { ok: true; data: EnvProfileExport } | { ok: false; er
 
 /** Light client-side check of an export file; the server validates it for real. */
 export function parseImportText(text: string): ImportParse {
-  if (!text.trim()) return { ok: false, error: 'Chọn tệp hoặc dán nội dung JSON.' };
+  if (!text.trim()) return { ok: false, error: translate('env.import.empty') };
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return { ok: false, error: 'Nội dung không phải JSON hợp lệ.' };
+    return { ok: false, error: translate('env.import.invalidJson') };
   }
   if (typeof parsed !== 'object' || parsed === null) {
-    return { ok: false, error: 'Tệp phải là một đối tượng JSON.' };
+    return { ok: false, error: translate('env.import.notObject') };
   }
   const data = parsed as Partial<EnvProfileExport>;
   if (data.format !== ENV_EXPORT_FORMAT) {
     return {
       ok: false,
-      error: `Không phải tệp export của portal (format “${ENV_EXPORT_FORMAT}”).`,
+      error: translate('env.import.wrongFormat', { format: ENV_EXPORT_FORMAT }),
     };
   }
-  if (data.version !== 1) return { ok: false, error: 'Phiên bản tệp chưa được hỗ trợ.' };
+  if (data.version !== 1) return { ok: false, error: translate('env.import.badVersion') };
   if (typeof data.name !== 'string' || data.name.trim() === '') {
-    return { ok: false, error: 'Tệp thiếu tên profile.' };
+    return { ok: false, error: translate('env.import.noName') };
   }
-  if (!Array.isArray(data.variables)) return { ok: false, error: 'Tệp thiếu danh sách biến.' };
+  if (!Array.isArray(data.variables))
+    return { ok: false, error: translate('env.import.noVariables') };
   return { ok: true, data: data as EnvProfileExport };
 }
 
 export function importSummary(data: EnvProfileExport): string {
   const secrets = data.variables.filter((variable) => variable.secret).length;
-  return `${data.variables.length} biến (${secrets} secret)${
-    data.parentName ? `, kế thừa từ “${data.parentName}”` : ''
-  }`;
+  return translate('env.import.summary', {
+    n: data.variables.length,
+    secrets,
+    parent: data.parentName ? translate('env.import.summaryParent', { name: data.parentName }) : '',
+  });
 }

@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { DownloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Checkbox, Typography } from 'antd';
 import { exportConfig } from '../../api/backup';
+import { translate, useT } from '../../i18n';
 import { downloadJson } from '../environments/download';
 import {
   describeBackupError,
-  ENV_OVERRIDE_WARNING,
+  envOverrideWarning,
   exportFileName,
-  SECRET_EXPORT_CONSEQUENCE,
+  secretExportConsequence,
   type BackupFailure,
 } from './settings-model';
 import './settings.css';
@@ -18,6 +19,7 @@ import './settings.css';
  * handed to the download and not kept in memory.
  */
 export function ExportPanel() {
+  const { t } = useT();
   const [includeSecrets, setIncludeSecrets] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [pending, setPending] = useState(false);
@@ -34,8 +36,8 @@ export function ExportPanel() {
       downloadJson(fileName, snapshot);
       setDone(
         includeSecrets
-          ? `Đã xuất ${fileName} KÈM secret dạng văn bản thường. Việc xuất đã được ghi audit; hãy xóa tệp sau khi dùng.`
-          : `Đã xuất ${fileName}. Tệp không chứa giá trị secret.`,
+          ? translate('settings.export.doneSecrets', { file: fileName })
+          : translate('settings.export.done', { file: fileName }),
       );
     } catch (error) {
       setFailure(describeBackupError(error));
@@ -47,18 +49,17 @@ export function ExportPanel() {
   return (
     <section className="dwp-exec-panel" aria-labelledby="export-heading">
       <Typography.Title level={3} id="export-heading" className="dwp-exec-heading">
-        Xuất cấu hình
+        {t('settings.export.heading')}
       </Typography.Title>
       <Typography.Paragraph className="dwp-set-line">
-        Tệp JSON gồm project, action, profile môi trường, workspace, workflow, tùy chọn thông báo,
-        profile ứng dụng và editor. Mặc định <strong>không có giá trị secret</strong>. Lịch sử
-        execution, log, sự kiện và metric không nằm trong tệp.
+        {t('settings.export.introPre')} <strong>{t('settings.export.introStrong')}</strong>
+        {t('settings.export.introPost')}
       </Typography.Paragraph>
       <Alert
         type="warning"
         showIcon
-        title="Biến override không đánh dấu secret vẫn có thể xuất hiện trong tệp"
-        description={ENV_OVERRIDE_WARNING}
+        title={t('settings.export.overrideTitle')}
+        description={envOverrideWarning()}
       />
       <Checkbox
         checked={includeSecrets}
@@ -67,21 +68,21 @@ export function ExportPanel() {
           setAcknowledged(false);
         }}
       >
-        Kèm giá trị secret (không khuyến nghị)
+        {t('settings.export.withSecrets')}
       </Checkbox>
       {includeSecrets ? (
         <>
           <Alert
             type="error"
             showIcon
-            title="Tệp sẽ chứa secret thật"
-            description={SECRET_EXPORT_CONSEQUENCE}
+            title={t('settings.export.secretTitle')}
+            description={secretExportConsequence()}
           />
           <Checkbox
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.target.checked)}
           >
-            Tôi hiểu tệp chứa secret thật và việc xuất được ghi audit.
+            {t('settings.export.acknowledge')}
           </Checkbox>
         </>
       ) : null}
@@ -94,7 +95,7 @@ export function ExportPanel() {
           disabled={includeSecrets && !acknowledged}
           onClick={() => void run()}
         >
-          {includeSecrets ? 'Xuất kèm secret' : 'Xuất cấu hình (không secret)'}
+          {includeSecrets ? t('settings.export.buttonSecrets') : t('settings.export.button')}
         </Button>
       </div>
       {done ? <Alert type="success" showIcon role="status" title={done} /> : null}

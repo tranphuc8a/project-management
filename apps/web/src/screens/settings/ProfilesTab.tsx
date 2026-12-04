@@ -72,7 +72,7 @@ function ProfileFormModal({
   if (values.defaultEditorId && !editorOptions.some((o) => o.value === values.defaultEditorId)) {
     editorOptions.push({
       value: values.defaultEditorId,
-      label: `${values.defaultEditorId} (không còn)`,
+      label: t('settings.profiles.optionMissing', { id: values.defaultEditorId }),
     });
   }
   const set = <K extends keyof ProfileFormValues>(key: K, value: ProfileFormValues[K]) =>
@@ -81,11 +81,15 @@ function ProfileFormModal({
   return (
     <Modal
       open
-      title={profile ? `Sửa profile ${profile.name}` : 'Tạo profile ứng dụng'}
+      title={
+        profile
+          ? t('settings.profiles.editTitle', { name: profile.name })
+          : t('settings.profiles.createTitle')
+      }
       onCancel={onClose}
       mask={{ closable: false }}
-      okText={profile ? 'Lưu' : 'Tạo profile'}
-      cancelText="Hủy"
+      okText={profile ? t('settings.profiles.save') : t('settings.profiles.create')}
+      cancelText={t('settings.profiles.cancel')}
       confirmLoading={save.isPending}
       onOk={() => {
         setTouched(true);
@@ -95,7 +99,7 @@ function ProfileFormModal({
     >
       <div className="dwp-set-form">
         <label htmlFor="profile-name" className="dwp-set-label">
-          Tên profile
+          {t('settings.profiles.name')}
         </label>
         <Input
           id="profile-name"
@@ -113,30 +117,30 @@ function ProfileFormModal({
         ) : null}
 
         <label htmlFor="profile-theme" className="dwp-set-label">
-          Chủ đề
+          {t('settings.profiles.theme')}
         </label>
         <Select
           id="profile-theme"
           value={values.theme}
           onChange={(value) => set('theme', value)}
           options={[
-            { value: '', label: 'Không đặt (giữ nguyên)' },
-            { value: 'system', label: 'Theo hệ thống' },
-            { value: 'light', label: 'Sáng' },
-            { value: 'dark', label: 'Tối' },
+            { value: '', label: t('settings.profile.unset') },
+            { value: 'system', label: t('settings.profiles.themeSystem') },
+            { value: 'light', label: t('settings.profiles.themeLight') },
+            { value: 'dark', label: t('settings.profiles.themeDark') },
           ]}
         />
         <label htmlFor="profile-density" className="dwp-set-label">
-          Mật độ
+          {t('settings.profiles.density')}
         </label>
         <Select
           id="profile-density"
           value={values.density}
           onChange={(value) => set('density', value)}
           options={[
-            { value: '', label: 'Không đặt (giữ nguyên)' },
-            { value: 'compact', label: 'Gọn' },
-            { value: 'comfortable', label: 'Thoáng' },
+            { value: '', label: t('settings.profile.unset') },
+            { value: 'compact', label: t('settings.profiles.densityCompact') },
+            { value: 'comfortable', label: t('settings.profiles.densityComfortable') },
           ]}
         />
         <label htmlFor="profile-language" className="dwp-set-label">
@@ -154,17 +158,17 @@ function ProfileFormModal({
           ]}
         />
         <label htmlFor="profile-editor" className="dwp-set-label">
-          Editor mặc định
+          {t('settings.profiles.editor')}
         </label>
         <Select
           id="profile-editor"
           value={values.defaultEditorId}
           loading={editors.isPending}
           onChange={(value) => set('defaultEditorId', value)}
-          options={[{ value: '', label: 'Không đặt' }, ...editorOptions]}
+          options={[{ value: '', label: t('settings.profiles.editorNone') }, ...editorOptions]}
         />
         <label htmlFor="profile-shell" className="dwp-set-label">
-          Shell của terminal
+          {t('settings.profiles.shell')}
         </label>
         <Input
           id="profile-shell"
@@ -173,8 +177,7 @@ function ProfileFormModal({
           onChange={(event) => set('shell', event.target.value)}
         />
         <Typography.Text type="secondary" className="dwp-set-hint">
-          Editor hoặc shell không chạy được vẫn được ghi nhận; khi kích hoạt, portal báo công cụ nào
-          không khả dụng và không tự thay bằng công cụ khác.
+          {t('settings.profiles.toolHint')}
         </Typography.Text>
       </div>
       {failure ? (
@@ -193,6 +196,7 @@ function ProfileFormModal({
 
 /** Application profiles: create, edit, activate, delete. */
 export function ProfilesTab() {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { setPreference, setDensity } = useDwpTheme();
   const [editing, setEditing] = useState<AppProfileDto | 'new' | null>(null);
@@ -235,7 +239,7 @@ export function ProfilesTab() {
     <section className="dwp-exec-panel" aria-labelledby="profiles-heading">
       <div className="dwp-projects-toolbar">
         <Typography.Title level={2} id="profiles-heading" className="dwp-exec-heading">
-          Profile ứng dụng
+          {t('settings.profiles.heading')}
         </Typography.Title>
         <span className="dwp-projects-toolbar-spacer" />
         <Button
@@ -243,7 +247,7 @@ export function ProfilesTab() {
           icon={<PlusOutlined aria-hidden="true" />}
           onClick={() => setEditing('new')}
         >
-          Tạo profile
+          {t('settings.profiles.create')}
         </Button>
       </div>
 
@@ -252,22 +256,21 @@ export function ProfilesTab() {
           type={view.needsAttention ? 'warning' : 'success'}
           showIcon
           role="status"
-          title={`Đã kích hoạt profile “${activation.profile.name}”`}
+          title={t('settings.profiles.activated', { name: activation.profile.name })}
           description={
             <div>
               <p className="dwp-set-line">
-                Đã áp dụng:{' '}
-                {view.applied.length > 0
-                  ? view.applied.join(', ')
-                  : 'không thiết lập nào cần áp dụng'}
-                .
+                {t('settings.profiles.applied', {
+                  list:
+                    view.applied.length > 0
+                      ? view.applied.join(', ')
+                      : t('settings.profiles.appliedNone'),
+                })}
               </p>
               {view.unavailable.length > 0 ? (
                 <>
-                  <p className="dwp-set-line">
-                    Công cụ không khả dụng (không được áp dụng và không bị thay thế):
-                  </p>
-                  <ul className="dwp-set-list" aria-label="Công cụ không khả dụng">
+                  <p className="dwp-set-line">{t('settings.profiles.unavailableIntro')}</p>
+                  <ul className="dwp-set-list" aria-label={t('settings.profiles.unavailableAria')}>
                     {view.unavailable.map((line) => (
                       <li key={line}>{line}</li>
                     ))}
@@ -281,26 +284,26 @@ export function ProfilesTab() {
       {failure ? <InlineError {...describeProfileError(failure)} /> : null}
 
       {profiles.isPending ? (
-        <LoadingState label="Đang tải profile" />
+        <LoadingState label={t('settings.profiles.loading')} />
       ) : profiles.isError ? (
         <ErrorState
-          title="Không tải được profile"
+          title={t('settings.profiles.loadFailed')}
           description={profiles.error.message}
           onRetry={() => void profiles.refetch()}
         />
       ) : items.length === 0 ? (
         <EmptyState
           compact
-          title="Chưa có profile nào"
-          description="Profile gom chủ đề, mật độ, editor và shell mặc định thành một bộ để chuyển nhanh."
+          title={t('settings.profiles.empty')}
+          description={t('settings.profiles.emptyHint')}
           action={
             <Button type="primary" onClick={() => setEditing('new')}>
-              Tạo profile đầu tiên
+              {t('settings.profiles.createFirst')}
             </Button>
           }
         />
       ) : (
-        <ul className="dwp-exec-list" aria-label="Danh sách profile ứng dụng">
+        <ul className="dwp-exec-list" aria-label={t('settings.profiles.listAria')}>
           {items.map((profile) => {
             const summary = summarizeProfile(profile.settings);
             return (
@@ -312,11 +315,18 @@ export function ProfilesTab() {
                 <div className="dwp-exec-row-main">
                   <div className="dwp-exec-row-meta">
                     <strong>{profile.name}</strong>
-                    {profile.isActive ? <Tag className="dwp-set-active-tag">Đang dùng</Tag> : null}
+                    {profile.isActive ? (
+                      <Tag className="dwp-set-active-tag">{t('settings.profiles.active')}</Tag>
+                    ) : null}
                   </div>
                   <span className="dwp-exec-row-meta">
-                    {summary.length > 0 ? summary.join(' · ') : 'Chưa đặt thiết lập nào'} · sửa{' '}
-                    {formatTimestamp(profile.updatedAt)}
+                    {t('settings.profiles.edited', {
+                      summary:
+                        summary.length > 0
+                          ? summary.join(' · ')
+                          : t('settings.profiles.nothingSet'),
+                      time: formatTimestamp(profile.updatedAt),
+                    })}
                   </span>
                 </div>
                 <div className="dwp-set-actions">
@@ -325,40 +335,45 @@ export function ProfilesTab() {
                     type={profile.isActive ? 'default' : 'primary'}
                     loading={activate.isPending && activate.variables === profile.id}
                     onClick={() => activate.mutate(profile.id)}
-                    aria-label={`${profile.isActive ? 'Áp dụng lại' : 'Kích hoạt'} profile ${profile.name}`}
+                    aria-label={t(
+                      profile.isActive
+                        ? 'settings.profiles.reapplyAria'
+                        : 'settings.profiles.activateAria',
+                      { name: profile.name },
+                    )}
                   >
-                    {profile.isActive ? 'Áp dụng lại' : 'Kích hoạt'}
+                    {profile.isActive
+                      ? t('settings.profiles.reapply')
+                      : t('settings.profiles.activate')}
                   </Button>
                   <Button
                     size="small"
                     onClick={() => setEditing(profile)}
-                    aria-label={`Sửa profile ${profile.name}`}
+                    aria-label={t('settings.profiles.editAria', { name: profile.name })}
                   >
-                    Sửa
+                    {t('settings.profiles.edit')}
                   </Button>
                   <Popconfirm
-                    title={`Xóa profile “${profile.name}”?`}
+                    title={t('settings.profiles.deleteTitle', { name: profile.name })}
                     description={
                       <span className="dwp-ws-confirm">
-                        Chỉ xóa bộ thiết lập này; project, action và editor không bị ảnh hưởng.
-                        {profile.isActive
-                          ? ' Đây là profile đang dùng: ứng dụng quay về thiết lập mặc định.'
-                          : ''}{' '}
-                        Chỉ lấy lại được nếu bạn đã có bản sao lưu cấu hình chứa nó.
+                        {t('settings.profiles.deleteBody')}
+                        {profile.isActive ? t('settings.profiles.deleteActive') : ''}{' '}
+                        {t('settings.profiles.deleteRecover')}
                       </span>
                     }
-                    okText="Xóa profile"
+                    okText={t('settings.profiles.deleteOk')}
                     okButtonProps={{ danger: true }}
-                    cancelText="Hủy"
+                    cancelText={t('settings.profiles.cancel')}
                     onConfirm={() => remove.mutate(profile.id)}
                   >
                     <Button
                       size="small"
                       danger
-                      aria-label={`Xóa profile ${profile.name}`}
+                      aria-label={t('settings.profiles.deleteAria', { name: profile.name })}
                       loading={remove.isPending && remove.variables === profile.id}
                     >
-                      Xóa
+                      {t('settings.profiles.delete')}
                     </Button>
                   </Popconfirm>
                 </div>

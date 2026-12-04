@@ -3,6 +3,7 @@ import { Alert, App as AntdApp, Input, Modal, Radio, Typography } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { EnvProfileDto } from '@dwp/contracts';
 import { envKeys, importEnvProfile } from '../../api/environments';
+import { translate, useT } from '../../i18n';
 import { describeEnvError, importSummary, parseImportText } from './env-model';
 
 /** Import a profile from an export file. It always creates a new profile; nothing is overwritten. */
@@ -13,6 +14,7 @@ export function ImportDialog({
   onClose: () => void;
   onImported: (profile: EnvProfileDto) => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [text, setText] = useState('');
@@ -27,7 +29,7 @@ export function ImportDialog({
     },
     onSuccess: async (profile) => {
       await queryClient.invalidateQueries({ queryKey: envKeys.all });
-      void message.success(`Đã nhập profile ${profile.name}.`);
+      void message.success(translate('env.import.done', { name: profile.name }));
       onImported(profile);
       onClose();
     },
@@ -38,9 +40,9 @@ export function ImportDialog({
   return (
     <Modal
       open
-      title="Nhập profile từ tệp"
-      okText="Nhập profile"
-      cancelText="Hủy"
+      title={t('env.import.title')}
+      okText={t('env.import.ok')}
+      cancelText={t('env.import.cancel')}
       confirmLoading={run.isPending}
       onOk={() => {
         setTouched(true);
@@ -50,12 +52,9 @@ export function ImportDialog({
       mask={{ closable: false }}
       width={560}
     >
-      <Typography.Paragraph type="secondary">
-        Nhập luôn tạo một profile mới và không bao giờ ghi đè profile đang có. Profile cha phải đã
-        tồn tại (theo tên).
-      </Typography.Paragraph>
+      <Typography.Paragraph type="secondary">{t('env.import.intro')}</Typography.Paragraph>
       <div className="dwp-env-import-file">
-        <label htmlFor="env-import-file">Chọn tệp JSON</label>
+        <label htmlFor="env-import-file">{t('env.import.chooseFile')}</label>
         <input
           id="env-import-file"
           type="file"
@@ -71,7 +70,7 @@ export function ImportDialog({
         />
       </div>
       <label htmlFor="env-import-text" className="dwp-env-import-label">
-        Hoặc dán nội dung JSON
+        {t('env.import.paste')}
       </label>
       <Input.TextArea
         id="env-import-text"
@@ -88,7 +87,7 @@ export function ImportDialog({
           style={{ marginTop: 12 }}
           type="error"
           showIcon
-          title="Tệp chưa hợp lệ"
+          title={t('env.import.invalidTitle')}
           description={parsed.error}
           role="alert"
         />
@@ -98,23 +97,27 @@ export function ImportDialog({
           style={{ marginTop: 12 }}
           type={parsed.data.includesSecrets ? 'warning' : 'info'}
           showIcon
-          title={`Sẽ tạo profile “${parsed.data.name}”`}
+          title={t('env.import.willCreate', { name: parsed.data.name })}
           description={`${importSummary(parsed.data)}.${
-            parsed.data.includesSecrets
-              ? ' Tệp này chứa giá trị secret thật; hãy xóa tệp sau khi nhập.'
-              : ' Tệp không có giá trị secret: các secret sẽ chưa có giá trị.'
+            parsed.data.includesSecrets ? t('env.import.hasSecrets') : t('env.import.noSecrets')
           }`}
         />
       ) : null}
-      <div className="dwp-env-import-conflict" role="group" aria-label="Khi trùng tên">
-        <Typography.Text id="env-import-conflict-label">Khi trùng tên:</Typography.Text>
+      <div
+        className="dwp-env-import-conflict"
+        role="group"
+        aria-label={t('env.import.conflictAria')}
+      >
+        <Typography.Text id="env-import-conflict-label">
+          {t('env.import.conflictLabel')}
+        </Typography.Text>
         <Radio.Group
           aria-labelledby="env-import-conflict-label"
           value={onConflict}
           onChange={(event) => setOnConflict(event.target.value as 'fail' | 'rename')}
           options={[
-            { value: 'fail', label: 'Báo lỗi' },
-            { value: 'rename', label: 'Đổi tên tự động' },
+            { value: 'fail', label: t('env.import.conflictFail') },
+            { value: 'rename', label: t('env.import.conflictRename') },
           ]}
         />
       </div>

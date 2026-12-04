@@ -13,6 +13,7 @@ import {
   updateEditorConfig,
 } from '../../api/profiles';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { formatTimestamp } from '../environments/env-model';
 import { describeEditorReason } from '../files/files-model';
 import {
@@ -35,6 +36,7 @@ function EditorFormModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { t } = useT();
   const [values, setValues] = useState<EditorFormValues>(
     editor ? formFromEditor(editor) : emptyEditorForm,
   );
@@ -54,11 +56,15 @@ function EditorFormModal({
   return (
     <Modal
       open
-      title={editor ? `Sửa editor ${editor.name}` : 'Thêm editor ngoài'}
+      title={
+        editor
+          ? t('settings.editors.editTitle', { name: editor.name })
+          : t('settings.editors.createTitle')
+      }
       onCancel={onClose}
       mask={{ closable: false }}
-      okText={editor ? 'Lưu' : 'Thêm editor'}
-      cancelText="Hủy"
+      okText={editor ? t('settings.editors.save') : t('settings.editors.add')}
+      cancelText={t('settings.editors.cancel')}
       confirmLoading={save.isPending}
       onOk={() => {
         setTouched(true);
@@ -68,7 +74,7 @@ function EditorFormModal({
     >
       <div className="dwp-set-form">
         <label htmlFor="editor-name" className="dwp-set-label">
-          Tên editor
+          {t('settings.editors.name')}
         </label>
         <Input
           id="editor-name"
@@ -86,7 +92,7 @@ function EditorFormModal({
         ) : null}
 
         <label htmlFor="editor-executable" className="dwp-set-label">
-          Chương trình (đường dẫn hoặc tên lệnh)
+          {t('settings.editors.executable')}
         </label>
         <Input
           id="editor-executable"
@@ -104,7 +110,7 @@ function EditorFormModal({
         ) : null}
 
         <label htmlFor="editor-args" className="dwp-set-label">
-          Đối số (mỗi dòng một đối số)
+          {t('settings.editors.args')}
         </label>
         <Input.TextArea
           id="editor-args"
@@ -123,7 +129,7 @@ function EditorFormModal({
         >
           {touched && errors.args
             ? errors.args
-            : 'Dùng {file} (bắt buộc) và {line} (tùy chọn). Chương trình chạy trực tiếp, không qua shell; mỗi dòng là đúng một đối số.'}
+            : t('settings.editors.argsHint', { file: '{file}', line: '{line}' })}
         </Typography.Text>
       </div>
       {failure ? (
@@ -142,6 +148,7 @@ function EditorFormModal({
 
 /** External editors: CRUD plus an availability check (no editor is ever substituted). */
 export function EditorsTab() {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<EditorConfigDto | 'new' | null>(null);
   const [checks, setChecks] = useState<Map<string, EditorCheckDto>>(new Map());
@@ -176,7 +183,7 @@ export function EditorsTab() {
     <section className="dwp-exec-panel" aria-labelledby="editors-heading">
       <div className="dwp-projects-toolbar">
         <Typography.Title level={2} id="editors-heading" className="dwp-exec-heading">
-          Editor ngoài
+          {t('settings.editors.heading')}
         </Typography.Title>
         <span className="dwp-projects-toolbar-spacer" />
         <Button
@@ -185,39 +192,39 @@ export function EditorsTab() {
           disabled={items.length === 0}
           onClick={() => check.mutate(undefined)}
         >
-          Kiểm tra tất cả
+          {t('settings.editors.checkAll')}
         </Button>
         <Button
           type="primary"
           icon={<PlusOutlined aria-hidden="true" />}
           onClick={() => setEditing('new')}
         >
-          Thêm editor
+          {t('settings.editors.add')}
         </Button>
       </div>
       {failure ? <InlineError {...describeProfileError(failure)} /> : null}
 
       {editors.isPending ? (
-        <LoadingState label="Đang tải editor" />
+        <LoadingState label={t('settings.editors.loading')} />
       ) : editors.isError ? (
         <ErrorState
-          title="Không tải được danh sách editor"
+          title={t('settings.editors.loadFailed')}
           description={editors.error.message}
           onRetry={() => void editors.refetch()}
         />
       ) : items.length === 0 ? (
         <EmptyState
           compact
-          title="Chưa có editor ngoài nào"
-          description="Thêm editor (ví dụ VS Code) để mở file từ màn Files."
+          title={t('settings.editors.empty')}
+          description={t('settings.editors.emptyHint')}
           action={
             <Button type="primary" onClick={() => setEditing('new')}>
-              Thêm editor đầu tiên
+              {t('settings.editors.addFirst')}
             </Button>
           }
         />
       ) : (
-        <ul className="dwp-exec-list" aria-label="Danh sách editor ngoài">
+        <ul className="dwp-exec-list" aria-label={t('settings.editors.listAria')}>
           {items.map((editor) => {
             const availability = editorAvailability(editor);
             const detail = checks.get(editor.id);
@@ -231,14 +238,18 @@ export function EditorsTab() {
                   <span className="dwp-exec-row-meta">
                     <span data-availability={availability.tone}>{availability.label}</span>
                     {editor.availableCheckedAt
-                      ? ` · kiểm tra lúc ${formatTimestamp(editor.availableCheckedAt)}`
+                      ? t('settings.editors.checkedAt', {
+                          time: formatTimestamp(editor.availableCheckedAt),
+                        })
                       : ''}
                   </span>
                   {detail ? (
                     <span className="dwp-exec-row-meta">
                       {detail.available
-                        ? `Tìm thấy tại ${detail.resolvedPath ?? '—'}`
-                        : `${describeEditorReason(detail.reason)} Portal không đề xuất editor thay thế.`}
+                        ? t('settings.editors.foundAt', { path: detail.resolvedPath ?? '—' })
+                        : t('settings.editors.noSubstitute', {
+                            reason: describeEditorReason(detail.reason),
+                          })}
                     </span>
                   ) : null}
                 </div>
@@ -247,32 +258,33 @@ export function EditorsTab() {
                     size="small"
                     loading={check.isPending && check.variables === editor.id}
                     onClick={() => check.mutate(editor.id)}
-                    aria-label={`Kiểm tra khả dụng của ${editor.name}`}
+                    aria-label={t('settings.editors.checkAria', { name: editor.name })}
                   >
-                    Kiểm tra
+                    {t('settings.editors.check')}
                   </Button>
                   <Button
                     size="small"
                     onClick={() => setEditing(editor)}
-                    aria-label={`Sửa editor ${editor.name}`}
+                    aria-label={t('settings.editors.editAria', { name: editor.name })}
                   >
-                    Sửa
+                    {t('settings.editors.edit')}
                   </Button>
                   <Popconfirm
-                    title={`Xóa editor “${editor.name}”?`}
+                    title={t('settings.editors.deleteTitle', { name: editor.name })}
                     description={
-                      <span className="dwp-ws-confirm">
-                        Profile đặt editor này làm mặc định sẽ báo “không khả dụng” khi kích hoạt;
-                        portal không tự chọn editor khác thay.
-                      </span>
+                      <span className="dwp-ws-confirm">{t('settings.editors.deleteBody')}</span>
                     }
-                    okText="Xóa editor"
+                    okText={t('settings.editors.deleteOk')}
                     okButtonProps={{ danger: true }}
-                    cancelText="Hủy"
+                    cancelText={t('settings.editors.cancel')}
                     onConfirm={() => remove.mutate(editor.id)}
                   >
-                    <Button size="small" danger aria-label={`Xóa editor ${editor.name}`}>
-                      Xóa
+                    <Button
+                      size="small"
+                      danger
+                      aria-label={t('settings.editors.deleteAria', { name: editor.name })}
+                    >
+                      {t('settings.editors.delete')}
                     </Button>
                   </Popconfirm>
                 </div>

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useT } from '../../i18n';
 import { AppLink } from '../../shell/AppLink';
 import { AppearanceTab } from './AppearanceTab';
 import { BackupTab } from './BackupTab';
@@ -21,10 +22,11 @@ const panels: Record<SettingsTabKey, () => ReactNode> = {
  * wrapping list of links (no horizontal scroll or "more" menu at 390 px).
  */
 export function SettingsRoutes({ pathname }: { pathname: string }) {
+  const { t } = useT();
   const active = tabFromPath(pathname);
   return (
     <div className="dwp-projects-screen">
-      <nav aria-label="Mục cài đặt">
+      <nav aria-label={t('settings.nav.aria')}>
         <ul className="dwp-set-nav">
           {SETTINGS_TABS.map((tab) => (
             <li key={tab.key}>

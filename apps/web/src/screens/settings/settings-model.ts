@@ -9,8 +9,15 @@ import type {
   UnavailableToolDto,
   ValidationReportDto,
 } from '@dwp/contracts';
-import { ApiClientError } from '../../api/client';
-import { formatFileSize, LANGUAGE_NATIVE_NAMES, translate } from '../../i18n';
+import {
+  describeError,
+  errorCodeOf,
+  errorDetailsOf,
+  formatFileSize,
+  LANGUAGE_NATIVE_NAMES,
+  translate,
+  translateDynamic,
+} from '../../i18n';
 import { describeEditorReason } from '../files/files-model';
 
 // Pure logic of the Settings screens (docs/18): tabs, application profiles, external editors and
@@ -71,50 +78,15 @@ export function tabPath(key: SettingsTabKey): string {
 
 // --- Errors ---------------------------------------------------------------------------------
 
-export function errorDomainCode(error: unknown): string | undefined {
-  if (!(error instanceof ApiClientError)) return undefined;
-  const code = error.details?.errorCode;
-  return typeof code === 'string' ? code : undefined;
-}
+/** `details.errorCode` of an API error (kept as an export for the other screens' models). */
+export const errorDomainCode = errorCodeOf;
 
 export type SettingsFailure = { code: string | null; title: string; description: string };
 
 /** Errors of profile and editor routes (docs/18 "Ánh xạ lỗi Profiles / Editors"). */
 export function describeProfileError(error: unknown): SettingsFailure {
-  const message = error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
-  const code = errorDomainCode(error) ?? null;
-  switch (code) {
-    case 'PROFILE_NAME_CONFLICT':
-      return {
-        code,
-        title: 'Tên profile đã tồn tại',
-        description: 'Đã có profile cùng tên. Chọn tên khác.',
-      };
-    case 'PROFILE_NOT_FOUND':
-      return {
-        code,
-        title: 'Profile không còn tồn tại',
-        description: 'Profile đã bị xóa ở nơi khác. Danh sách sẽ được làm mới.',
-      };
-    case 'PROFILE_INVALID':
-      return { code, title: 'Thiết lập của profile không hợp lệ', description: message };
-    case 'EDITOR_NAME_CONFLICT':
-      return {
-        code,
-        title: 'Tên editor đã tồn tại',
-        description: 'Đã có editor cùng tên. Chọn tên khác.',
-      };
-    case 'EDITOR_NOT_FOUND':
-      return {
-        code,
-        title: 'Editor không còn tồn tại',
-        description: 'Editor đã bị xóa ở nơi khác. Danh sách sẽ được làm mới.',
-      };
-    case 'EDITOR_INVALID':
-      return { code, title: 'Cấu hình editor không hợp lệ', description: message };
-    default:
-      return { code, title: 'Thao tác thất bại', description: message };
-  }
+  const { code, title, description } = describeError(error);
+  return { code, title, description };
 }
 
 // --- Application profiles -------------------------------------------------------------------
@@ -152,8 +124,8 @@ export function formFromProfile(profile: AppProfileDto): ProfileFormValues {
 
 export function validateProfileForm(values: ProfileFormValues): { name?: string } {
   const name = values.name.trim();
-  if (name === '') return { name: 'Nhập tên profile.' };
-  if (name.length > 100) return { name: 'Tên profile tối đa 100 ký tự.' };
+  if (name === '') return { name: translate('settings.profile.nameRequired') };
+  if (name.length > 100) return { name: translate('settings.profile.nameTooLong') };
   return {};
 }
 
@@ -188,26 +160,41 @@ function languageText(language: 'vi' | 'en' | 'system'): string {
   return language === 'system' ? translate('language.system') : LANGUAGE_NATIVE_NAMES[language];
 }
 
-const themeLabels = { light: 'sáng', dark: 'tối', system: 'theo hệ thống' } as const;
-const densityLabels = { comfortable: 'thoáng', compact: 'gọn' } as const;
-
 /** One-line summary of what a profile sets (so the list is readable at a glance). */
 export function summarizeProfile(settings: AppProfileSettingsDto): string[] {
   const parts: string[] = [];
-  if (settings.theme) parts.push(`Giao diện ${themeLabels[settings.theme]}`);
-  if (settings.density) parts.push(`Mật độ ${densityLabels[settings.density]}`);
+  if (settings.theme) {
+    parts.push(
+      translate('settings.summary.theme', {
+        value: translateDynamic(`settings.themeWord.${settings.theme}`),
+      }),
+    );
+  }
+  if (settings.density) {
+    parts.push(
+      translate('settings.summary.density', {
+        value: translateDynamic(`settings.densityWord.${settings.density}`),
+      }),
+    );
+  }
   if (settings.language)
     parts.push(`${translate('language.label')}: ${languageText(settings.language)}`);
-  if (settings.defaultEditorId) parts.push(`Editor mặc định: ${settings.defaultEditorId}`);
-  if (settings.terminal?.shell) parts.push(`Shell: ${settings.terminal.shell}`);
-  if (settings.defaultWorkspaceId) parts.push(`Workspace mặc định: ${settings.defaultWorkspaceId}`);
+  if (settings.defaultEditorId)
+    parts.push(translate('settings.summary.editor', { value: settings.defaultEditorId }));
+  if (settings.terminal?.shell)
+    parts.push(translate('settings.summary.shell', { value: settings.terminal.shell }));
+  if (settings.defaultWorkspaceId)
+    parts.push(translate('settings.summary.workspace', { value: settings.defaultWorkspaceId }));
   return parts;
 }
 
 export function describeUnavailableTool(tool: UnavailableToolDto): string {
-  const kind = tool.kind === 'editor' ? 'Editor' : 'Shell';
   const name = tool.name ?? tool.ref;
-  return `${kind} ${name}: ${describeEditorReason(tool.reason)}`;
+  return translate('settings.tool.line', {
+    kind: translate(tool.kind === 'editor' ? 'settings.tool.editor' : 'settings.tool.shell'),
+    name,
+    reason: describeEditorReason(tool.reason),
+  });
 }
 
 export type ActivationView = {
@@ -257,13 +244,14 @@ export type EditorFormErrors = { name?: string; executable?: string; args?: stri
 
 export function validateEditorForm(values: EditorFormValues): EditorFormErrors {
   const errors: EditorFormErrors = {};
-  if (values.name.trim() === '') errors.name = 'Nhập tên editor.';
-  else if (values.name.trim().length > 100) errors.name = 'Tên editor tối đa 100 ký tự.';
-  if (values.executable.trim() === '') errors.executable = 'Nhập đường dẫn hoặc tên chương trình.';
+  if (values.name.trim() === '') errors.name = translate('settings.editor.nameRequired');
+  else if (values.name.trim().length > 100) errors.name = translate('settings.editor.nameTooLong');
+  if (values.executable.trim() === '')
+    errors.executable = translate('settings.editor.executableRequired');
   const args = parseArgs(values.argsText);
   if (args.length > 0 || values.argsText.trim() !== '') {
     if (!args.some((arg) => arg.includes('{file}'))) {
-      errors.args = 'Cần có ít nhất một đối số chứa {file}.';
+      errors.args = translate('settings.editor.argsNeedFile', { file: '{file}' });
     } else if (
       args.some((arg) =>
         [...arg.matchAll(/\{([^{}]*)\}/g)].some(
@@ -271,7 +259,10 @@ export function validateEditorForm(values: EditorFormValues): EditorFormErrors {
         ),
       )
     ) {
-      errors.args = 'Chỉ hỗ trợ hai chỗ giữ chỗ {file} và {line}.';
+      errors.args = translate('settings.editor.argsPlaceholders', {
+        file: '{file}',
+        line: '{line}',
+      });
     }
   }
   return errors;
@@ -290,11 +281,14 @@ export type EditorAvailabilityView = { tone: 'ok' | 'bad' | 'unknown'; label: st
 
 /** Availability as of the last check; `null` means it was never checked (not "unavailable"). */
 export function editorAvailability(editor: EditorConfigDto): EditorAvailabilityView {
-  if (editor.available === null) return { tone: 'unknown', label: 'Chưa kiểm tra' };
-  if (editor.available) return { tone: 'ok', label: 'Sẵn sàng' };
+  if (editor.available === null)
+    return { tone: 'unknown', label: translate('settings.editor.unchecked') };
+  if (editor.available) return { tone: 'ok', label: translate('settings.editor.ready') };
   return {
     tone: 'bad',
-    label: `Không khả dụng: ${describeEditorReason(editor.unavailableReason)}`,
+    label: translate('settings.editor.unavailable', {
+      reason: describeEditorReason(editor.unavailableReason),
+    }),
   };
 }
 
@@ -303,25 +297,28 @@ export function editorAvailability(editor: EditorConfigDto): EditorAvailabilityV
 /** The server refuses bodies above this size (docs/18). */
 export const MAX_SNAPSHOT_BYTES = 34 * 1024 * 1024;
 
-export const ENV_OVERRIDE_WARNING =
-  'Biến môi trường ghi trực tiếp trong action hoặc làm override của workspace member mà không đánh dấu secret sẽ nằm trong tệp xuất ở dạng văn bản thường, kể cả khi xuất “không secret”. Hãy chuyển giá trị nhạy cảm vào Environment profile và đánh dấu secret.';
+export function envOverrideWarning(): string {
+  return translate('settings.export.envOverrideWarning');
+}
 
-export const SECRET_EXPORT_CONSEQUENCE =
-  'Tệp sẽ chứa giá trị secret thật dạng văn bản thường: ai đọc được tệp là đọc được chúng. Không commit, không gửi, không lưu lâu. Việc xuất được ghi audit.';
+export function secretExportConsequence(): string {
+  return translate('settings.export.secretConsequence');
+}
 
-export const RESTORE_REPLACE_TEXT =
-  'Khôi phục THAY THẾ TOÀN BỘ cấu hình hiện tại (không gộp). Lịch sử execution, log, sự kiện và metric không bị đụng tới.';
+export function restoreReplaceText(): string {
+  return translate('settings.restore.replaceText');
+}
 
 export function secretsModeText(mode: SecretsModeDto | null): string {
   switch (mode) {
     case 'none':
-      return 'Không có giá trị secret';
+      return translate('settings.secrets.none');
     case 'plaintext':
-      return 'Có secret dạng văn bản thường';
+      return translate('settings.secrets.plaintext');
     case 'encrypted':
-      return 'Secret được mã hóa bằng khóa của portal';
+      return translate('settings.secrets.encrypted');
     default:
-      return 'Không rõ';
+      return translate('settings.secrets.unknown');
   }
 }
 
@@ -344,18 +341,18 @@ export function parseSnapshotText(text: string, sizeBytes = text.length): Snapsh
   if (sizeBytes > MAX_SNAPSHOT_BYTES) {
     return {
       ok: false,
-      error: `Tệp lớn hơn giới hạn ${formatBytes(MAX_SNAPSHOT_BYTES)} của portal.`,
+      error: translate('settings.snapshot.tooLarge', { limit: formatBytes(MAX_SNAPSHOT_BYTES) }),
     };
   }
-  if (text.trim() === '') return { ok: false, error: 'Tệp trống.' };
+  if (text.trim() === '') return { ok: false, error: translate('settings.snapshot.empty') };
   try {
     const value: unknown = JSON.parse(text);
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      return { ok: false, error: 'Tệp không phải một snapshot (cần là đối tượng JSON).' };
+      return { ok: false, error: translate('settings.snapshot.notObject') };
     }
     return { ok: true, snapshot: value };
   } catch {
-    return { ok: false, error: 'Tệp không phải JSON hợp lệ.' };
+    return { ok: false, error: translate('settings.snapshot.invalidJson') };
   }
 }
 
@@ -380,12 +377,14 @@ export function describeReport(report: ValidationReportDto): ReportView {
   return {
     valid: report.valid,
     headline: report.valid
-      ? 'Snapshot hợp lệ, có thể xem trước khôi phục.'
-      : `Snapshot không dùng được${errors.length > 0 ? ` (${errors.length} lỗi)` : ''}.`,
+      ? translate('settings.report.valid')
+      : errors.length > 0
+        ? translate('settings.report.invalidCount', { n: errors.length })
+        : translate('settings.report.invalid'),
     schemaText:
       report.schemaVersion === null
-        ? 'Không đọc được phiên bản'
-        : `Phiên bản ${report.schemaVersion}`,
+        ? translate('settings.report.schemaUnknown')
+        : translate('settings.report.schema', { version: report.schemaVersion }),
     secretsText: secretsModeText(report.secrets),
     rows,
     totalRows,
@@ -416,21 +415,24 @@ export function changedImpactRows(rows: readonly ImpactRow[]): ImpactRow[] {
 /** Sentence of the "replace everything" confirmation; names how many secrets will be lost. */
 export function replaceConfirmText(impact: RestoreImpactDto): string {
   const lost = impact.secrets.lost;
-  return `Tôi hiểu cấu hình hiện tại sẽ bị thay thế hoàn toàn bằng snapshot này${
-    lost > 0 ? `, và ${lost} giá trị secret hiện có sẽ mất` : ''
-  }.`;
+  return lost > 0
+    ? translate('settings.restore.confirmReplaceLost', { lost })
+    : translate('settings.restore.confirmReplace');
 }
 
 export function secretImpactLines(impact: RestoreImpactDto): string[] {
   const { secrets } = impact;
-  const lines = [`Secret hiện có: ${secrets.current}; snapshot định nghĩa: ${secrets.incoming}.`];
+  const lines = [
+    translate('settings.restore.secrets.line', {
+      current: secrets.current,
+      incoming: secrets.incoming,
+    }),
+  ];
   if (secrets.retained > 0) {
-    lines.push(
-      `${secrets.retained} giá trị secret hiện có được giữ lại (cùng biến, snapshot không có giá trị).`,
-    );
+    lines.push(translate('settings.restore.secrets.retained', { n: secrets.retained }));
   }
   if (secrets.lost > 0) {
-    lines.push(`${secrets.lost} giá trị secret hiện có sẽ MẤT sau khi khôi phục.`);
+    lines.push(translate('settings.restore.secrets.lost', { n: secrets.lost }));
   }
   return lines;
 }
@@ -447,10 +449,10 @@ export function restoreBlockers(args: {
   expired: boolean;
 }): string[] {
   const reasons: string[] = [];
-  if (args.expired) reasons.push('Bản xem trước đã hết hạn: bấm “Xem trước” lại.');
-  if (!args.replaceAcknowledged) reasons.push('Tick xác nhận thay thế toàn bộ cấu hình.');
+  if (args.expired) reasons.push(translate('settings.restore.blocker.expired'));
+  if (!args.replaceAcknowledged) reasons.push(translate('settings.restore.blocker.replace'));
   if (args.requiresActiveRunsAcknowledgement && !args.activeRunsAcknowledged) {
-    reasons.push('Tick xác nhận có execution/workflow run đang hoạt động.');
+    reasons.push(translate('settings.restore.blocker.activeRuns'));
   }
   return reasons;
 }
@@ -479,95 +481,74 @@ export type BackupFailure = {
   retryable: boolean;
 };
 
-const TOKEN_REASON_TEXT: Record<string, string> = {
-  unknown: 'Mã xác nhận không được nhận ra.',
-  expired: 'Mã xác nhận đã hết hạn (chỉ hiệu lực 5 phút).',
-  used: 'Mã xác nhận đã được dùng.',
-  mismatch: 'Mã xác nhận thuộc về snapshot khác.',
-};
+const TOKEN_REASONS = ['unknown', 'expired', 'used', 'mismatch'] as const;
+
+function tokenReasonText(reason: string): string {
+  return (TOKEN_REASONS as readonly string[]).includes(reason)
+    ? translateDynamic(`settings.backup.tokenReason.${reason}`)
+    : translate('settings.backup.tokenReason.fallback');
+}
 
 /** Maps config export/validate/restore errors (docs/18 "Ánh xạ lỗi Config") to user wording. */
 export function describeBackupError(error: unknown): BackupFailure {
-  const message = error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
-  const details = error instanceof ApiClientError ? error.details : undefined;
-  switch (errorDomainCode(error)) {
+  const details = errorDetailsOf(error);
+  const numberOf = (value: unknown): number => (typeof value === 'number' ? value : 0);
+  const view = describeError(error, {
+    scope: 'backup',
+    params: (found) => {
+      const reason = typeof found.reason === 'string' ? found.reason : '';
+      return {
+        reasonText: tokenReasonText(reason),
+        executions: numberOf(found.executions),
+        workflowRuns: numberOf(found.workflowRuns),
+        limit: formatBytes(MAX_SNAPSHOT_BYTES),
+        preRestoreBackup: typeof found.preRestoreBackup === 'string' ? found.preRestoreBackup : '',
+      };
+    },
+  });
+  const { title, description } = view;
+  switch (view.code) {
     case 'SNAPSHOT_INVALID': {
-      const report = details?.report as ValidationReportDto | undefined;
+      const report = details.report as ValidationReportDto | undefined;
       return {
         kind: 'snapshot-invalid',
-        title: 'Snapshot không dùng được',
-        description:
-          'Chưa đổi gì. Xem các lỗi bên dưới (chỉ nêu bảng và vị trí, không có giá trị trong tệp).',
+        title,
+        description,
         ...(report ? { report } : {}),
         retryable: false,
       };
     }
-    case 'CONFIRMATION_INVALID': {
-      const reason = typeof details?.reason === 'string' ? details.reason : '';
-      return {
-        kind: 'token',
-        title: 'Cần xem trước lại trước khi khôi phục',
-        description: `${TOKEN_REASON_TEXT[reason] ?? 'Mã xác nhận không còn hiệu lực.'} Chưa đổi gì; bấm “Xem trước” để lấy mã mới.`,
-        retryable: true,
-      };
-    }
+    case 'CONFIRMATION_INVALID':
+      return { kind: 'token', title, description, retryable: true };
     case 'CONFIRMATION_REQUIRED':
-      return {
-        kind: 'confirm-required',
-        title: 'Cần xác nhận',
-        description: 'Máy chủ yêu cầu xác nhận rõ ràng cho thao tác này. Chưa đổi gì.',
-        retryable: false,
-      };
-    case 'ACTIVE_RUNS': {
-      const executions = typeof details?.executions === 'number' ? details.executions : 0;
-      const workflowRuns = typeof details?.workflowRuns === 'number' ? details.workflowRuns : 0;
-      return {
-        kind: 'active-runs',
-        title: 'Đang có tiến trình chạy',
-        description: `${executions} execution và ${workflowRuns} workflow run đang hoạt động. Đã xem trước lại: tick xác nhận execution/workflow run ở bước xem trước rồi khôi phục, hoặc đợi chúng xong. Chưa đổi gì.`,
-        retryable: true,
-      };
-    }
+      return { kind: 'confirm-required', title, description, retryable: false };
+    case 'ACTIVE_RUNS':
+      return { kind: 'active-runs', title, description, retryable: true };
     case 'RESTORE_FAILED': {
       const preRestoreBackup =
-        typeof details?.preRestoreBackup === 'string' ? details.preRestoreBackup : undefined;
-      const intact = details?.previousConfigurationIntact === true;
+        typeof details.preRestoreBackup === 'string' ? details.preRestoreBackup : undefined;
+      const intact = details.previousConfigurationIntact === true;
+      const copy = preRestoreBackup
+        ? translate('settings.backup.preRestoreCopy', { name: preRestoreBackup })
+        : '';
       return {
         kind: 'restore-failed',
-        title: 'Khôi phục lỗi giữa chừng',
+        title,
         description: intact
-          ? `Dữ liệu cũ nguyên vẹn: mọi thay đổi đã được hoàn tác.${
-              preRestoreBackup ? ` Bản sao cấu hình cũ: ${preRestoreBackup}.` : ''
-            }`
-          : `Khôi phục thất bại.${preRestoreBackup ? ` Bản sao cấu hình cũ: ${preRestoreBackup}.` : ''} Kiểm tra lại cấu hình.`,
+          ? translate('settings.backup.restoreIntact', { copy })
+          : translate('settings.backup.restoreNotIntact', { copy }),
         intact,
         ...(preRestoreBackup ? { preRestoreBackup } : {}),
         retryable: true,
       };
     }
     case 'BACKUP_WRITE_FAILED':
-      return {
-        kind: 'write-failed',
-        title: 'Không ghi được bản sao lưu',
-        description:
-          'Không ghi được file sao lưu (hoặc bản sao trước khi khôi phục) nên chưa đổi gì. Kiểm tra dung lượng và quyền ghi của thư mục backup.',
-        retryable: true,
-      };
+      return { kind: 'write-failed', title, description, retryable: true };
     case 'BACKUP_NOT_FOUND':
-      return {
-        kind: 'not-found',
-        title: 'Không tìm thấy bản sao lưu',
-        description: 'Tệp đã bị xóa hoặc tên không đúng. Làm mới danh sách.',
-        retryable: false,
-      };
+      return { kind: 'not-found', title, description, retryable: false };
     case 'PAYLOAD_TOO_LARGE':
-      return {
-        kind: 'too-large',
-        title: 'Snapshot quá lớn',
-        description: `Vượt giới hạn ${formatBytes(MAX_SNAPSHOT_BYTES)}. Chưa đổi gì.`,
-        retryable: false,
-      };
+      return { kind: 'too-large', title, description, retryable: false };
     default:
-      return { kind: 'other', title: 'Thao tác thất bại', description: message, retryable: false };
+      return { kind: 'other', title, description, retryable: false };
   }
 }

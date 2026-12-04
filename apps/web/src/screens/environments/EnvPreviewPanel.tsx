@@ -3,12 +3,15 @@ import { Select, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { listProjects, projectKeys } from '../../api/projects';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
+import { describeEnvError } from './env-model';
 import { EnvPreview } from './EnvPreview';
 import './environments.css';
 import '../projects/projects.css';
 
 /** "Giải biến": pick a project and an action, see the merged masked environment it would get. */
 export function EnvPreviewPanel() {
+  const { t } = useT();
   const projects = useQuery({
     queryKey: projectKeys.list({ includeArchived: true, limit: 200 }),
     queryFn: () => listProjects({ includeArchived: true, limit: 200 }),
@@ -22,36 +25,33 @@ export function EnvPreviewPanel() {
   return (
     <section className="dwp-project-panel" aria-labelledby="env-preview-heading">
       <Typography.Title level={2} id="env-preview-heading" className="dwp-project-section-title">
-        Giải biến theo action
+        {t('env.previewPanel.heading')}
       </Typography.Title>
-      <Typography.Text type="secondary">
-        Xem trước biến môi trường mà một action sẽ nhận khi chạy. Secret luôn được che; biến bắt
-        buộc còn thiếu được nêu rõ trước khi bạn chạy.
-      </Typography.Text>
+      <Typography.Text type="secondary">{t('env.previewPanel.intro')}</Typography.Text>
       {projects.isPending ? (
-        <LoadingState label="Đang tải danh sách project" />
+        <LoadingState label={t('env.previewPanel.loading')} />
       ) : projects.isError ? (
         <ErrorState
-          title="Không tải được danh sách project"
-          description={projects.error.message}
+          title={t('env.previewPanel.loadFailed')}
+          description={describeEnvError(projects.error).description}
           onRetry={() => void projects.refetch()}
         />
       ) : items.length === 0 ? (
         <EmptyState
           compact
-          title="Chưa có project nào"
-          description="Nhập một project để giải biến."
+          title={t('env.previewPanel.noProjects')}
+          description={t('env.previewPanel.noProjectsHint')}
         />
       ) : (
         <>
           <div className="dwp-project-form-row">
             <label htmlFor="env-preview-project" className="dwp-env-field-label">
-              Project
+              {t('env.previewPanel.project')}
             </label>
             <Select
               id="env-preview-project"
               className="dwp-env-select"
-              placeholder="Chọn project"
+              placeholder={t('env.previewPanel.pickProject')}
               showSearch={{ optionFilterProp: 'label' }}
               value={projectId}
               options={items.map((item) => ({ value: item.id, label: item.name }))}
@@ -61,12 +61,14 @@ export function EnvPreviewPanel() {
               }}
             />
             <label htmlFor="env-preview-action" className="dwp-env-field-label">
-              Action
+              {t('env.previewPanel.action')}
             </label>
             <Select
               id="env-preview-action"
               className="dwp-env-select"
-              placeholder={project ? 'Chọn action' : 'Chọn project trước'}
+              placeholder={
+                project ? t('env.previewPanel.pickAction') : t('env.previewPanel.pickProjectFirst')
+              }
               disabled={!project}
               value={actionId}
               options={(project?.actions ?? []).map((item) => ({
@@ -85,8 +87,8 @@ export function EnvPreviewPanel() {
           ) : (
             <EmptyState
               compact
-              title="Chọn project và action"
-              description="Kết quả giải biến hiện ở đây."
+              title={t('env.previewPanel.pickBoth')}
+              description={t('env.previewPanel.pickBothHint')}
             />
           )}
         </>

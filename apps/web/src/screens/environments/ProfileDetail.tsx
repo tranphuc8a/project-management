@@ -5,7 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { EnvProfileDto } from '@dwp/contracts';
 import { envKeys, getEnvProfile } from '../../api/environments';
 import { ErrorState, LoadingState } from '../../design-system';
-import { cycleText } from './env-model';
+import { useT } from '../../i18n';
+import { cycleText, describeEnvError } from './env-model';
 import { DeleteProfileModal } from './DeleteProfileModal';
 import { ExportDialog } from './ExportDialog';
 import { HistoryList } from './HistoryList';
@@ -25,6 +26,7 @@ export function ProfileDetail({
   childCount: number;
   onDeleted: () => void;
 }) {
+  const { t } = useT();
   const [dialog, setDialog] = useState<'edit' | 'delete' | 'export' | null>(null);
   const detail = useQuery({
     queryKey: envKeys.profile(profileId),
@@ -32,12 +34,12 @@ export function ProfileDetail({
   });
   const nameOf = (id: string) => profiles.find((profile) => profile.id === id)?.name ?? id;
 
-  if (detail.isPending) return <LoadingState label="Đang tải profile" />;
+  if (detail.isPending) return <LoadingState label={t('env.detail.loading')} />;
   if (detail.isError) {
     return (
       <ErrorState
-        title="Không tải được profile"
-        description={detail.error.message}
+        title={t('env.detail.loadFailed')}
+        description={describeEnvError(detail.error).description}
         onRetry={() => void detail.refetch()}
       />
     );
@@ -59,40 +61,44 @@ export function ProfileDetail({
           <Tag>{profile.kind}</Tag>
           <span className="dwp-projects-toolbar-spacer" />
           <Button icon={<EditOutlined aria-hidden="true" />} onClick={() => setDialog('edit')}>
-            Sửa
+            {t('env.detail.edit')}
           </Button>
           <Button
             icon={<DownloadOutlined aria-hidden="true" />}
             onClick={() => setDialog('export')}
           >
-            Xuất
+            {t('env.detail.export')}
           </Button>
           <Button
             danger
             icon={<DeleteOutlined aria-hidden="true" />}
             onClick={() => setDialog('delete')}
           >
-            Xóa
+            {t('env.detail.delete')}
           </Button>
         </div>
         {profile.description ? (
           <Typography.Paragraph type="secondary">{profile.description}</Typography.Paragraph>
         ) : null}
         <dl className="dwp-pp-facts">
-          <dt>Kế thừa</dt>
+          <dt>{t('env.detail.inherits')}</dt>
           <dd>
             {profile.chain.length > 1
-              ? `${cycleText(profile.chain, nameOf)} (từ gốc xuống profile này)`
-              : 'Không kế thừa từ profile nào.'}
+              ? t('env.detail.chain', { chain: cycleText(profile.chain, nameOf) })
+              : t('env.detail.noParent')}
           </dd>
-          <dt>File .env</dt>
+          <dt>{t('env.detail.envFiles')}</dt>
           <dd>
             {profile.envFiles.length > 0
               ? profile.envFiles.map((file) => <code key={file}>{file} </code>)
-              : 'Không có.'}
+              : t('env.detail.none')}
           </dd>
-          <dt>Profile con</dt>
-          <dd>{childCount > 0 ? `${childCount} profile kế thừa từ profile này` : 'Không có.'}</dd>
+          <dt>{t('env.detail.children')}</dt>
+          <dd>
+            {childCount > 0
+              ? t('env.detail.childrenCount', { n: childCount })
+              : t('env.detail.none')}
+          </dd>
         </dl>
       </section>
 

@@ -4,7 +4,8 @@ import { Button, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { envKeys, listEnvProfiles } from '../../api/environments';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
-import { profileTree } from './env-model';
+import { useT } from '../../i18n';
+import { describeEnvError, profileTree } from './env-model';
 import { ImportDialog } from './ImportDialog';
 import { ProfileDetail } from './ProfileDetail';
 import { ProfileFormModal } from './ProfileFormModal';
@@ -12,6 +13,7 @@ import './environments.css';
 
 /** Global env profiles as an inheritance tree beside the selected profile's detail. */
 export function ProfilesPanel() {
+  const { t } = useT();
   const profiles = useQuery({ queryKey: envKeys.profiles, queryFn: listEnvProfiles });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'create' | 'import' | null>(null);
@@ -23,33 +25,33 @@ export function ProfilesPanel() {
       <section className="dwp-project-panel dwp-env-list-panel" aria-labelledby="env-list-heading">
         <div className="dwp-project-form-row">
           <Typography.Title level={2} id="env-list-heading" className="dwp-project-section-title">
-            Profile ({profiles.data?.length ?? 0})
+            {t('env.panel.heading', { n: profiles.data?.length ?? 0 })}
           </Typography.Title>
           <span className="dwp-projects-toolbar-spacer" />
           <Button icon={<PlusOutlined aria-hidden="true" />} onClick={() => setDialog('create')}>
-            Tạo profile
+            {t('env.panel.create')}
           </Button>
           <Button icon={<ImportOutlined aria-hidden="true" />} onClick={() => setDialog('import')}>
-            Nhập
+            {t('env.panel.import')}
           </Button>
         </div>
         {profiles.isPending ? (
-          <LoadingState label="Đang tải danh sách profile" />
+          <LoadingState label={t('env.panel.loading')} />
         ) : profiles.isError ? (
           <ErrorState
-            title="Không tải được danh sách profile"
-            description={profiles.error.message}
+            title={t('env.panel.loadFailed')}
+            description={describeEnvError(profiles.error).description}
             onRetry={() => void profiles.refetch()}
           />
         ) : tree.length === 0 ? (
           <EmptyState
             compact
-            title="Chưa có env profile nào"
-            description="Tạo một profile (ví dụ dev) để dùng chung biến cho nhiều action, hoặc nhập từ tệp."
-            action={<Button onClick={() => setDialog('create')}>Tạo profile</Button>}
+            title={t('env.panel.empty')}
+            description={t('env.panel.emptyHint')}
+            action={<Button onClick={() => setDialog('create')}>{t('env.panel.create')}</Button>}
           />
         ) : (
-          <ul className="dwp-env-tree" aria-label="Danh sách env profile">
+          <ul className="dwp-env-tree" aria-label={t('env.panel.listAria')}>
             {tree.map((node) => {
               const current = node.profile.id === selectedId;
               return (
@@ -71,11 +73,13 @@ export function ProfilesPanel() {
                     <span className="dwp-env-tree-meta">
                       <Tag>{node.profile.kind}</Tag>
                       {node.parentName ? (
-                        <span>kế thừa từ {node.parentName}</span>
+                        <span>{t('env.panel.inheritsFrom', { name: node.parentName })}</span>
                       ) : (
-                        <span>profile gốc</span>
+                        <span>{t('env.panel.root')}</span>
                       )}
-                      {node.childCount > 0 ? <span>{node.childCount} profile con</span> : null}
+                      {node.childCount > 0 ? (
+                        <span>{t('env.panel.children', { n: node.childCount })}</span>
+                      ) : null}
                     </span>
                   </button>
                 </li>
@@ -96,11 +100,7 @@ export function ProfilesPanel() {
           />
         ) : (
           <section className="dwp-project-panel">
-            <EmptyState
-              compact
-              title="Chọn một profile"
-              description="Chọn profile ở danh sách để xem và sửa biến, lịch sử và xuất tệp."
-            />
+            <EmptyState compact title={t('env.panel.pick')} description={t('env.panel.pickHint')} />
           </section>
         )}
       </div>

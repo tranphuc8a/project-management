@@ -14,9 +14,10 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { EnvProfileDetailDto } from '@dwp/contracts';
 import { envKeys, replaceEnvVariables } from '../../api/environments';
+import { translate, useT } from '../../i18n';
 import {
   canReveal,
-  DECLASSIFY_TEXT,
+  declassifyText,
   describeEnvError,
   isDeclassified,
   isStoredSecret,
@@ -31,7 +32,7 @@ import {
   saveImpact,
   saveImpactLines,
   secretToggleBlockReason,
-  SECRET_TOGGLE_HINT,
+  secretToggleHint,
   toReplaceRequest,
   validateRows,
   type VarRow,
@@ -46,6 +47,7 @@ import './environments.css';
  * with `key={profile.id}` so drafts and revealed values never leak into another profile.
  */
 export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [rows, setRows] = useState<VarRow[]>(() => rowsFromVariables(profile.variables));
@@ -67,7 +69,11 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
     const gone = previousIds.current.filter((id) => !revealedIds.includes(id));
     previousIds.current = revealedIds;
     if (gone.length > 0) {
-      setAnnouncement(`Đã che lại ${gone.map((id) => id.split('\u0000')[1]).join(', ')}`);
+      setAnnouncement(
+        translate('env.vars.rehidden', {
+          keys: gone.map((id) => id.split('\u0000')[1]).join(', '),
+        }),
+      );
     }
   }, [revealedKeyList]);
 
@@ -87,7 +93,7 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
       setShowErrors(false);
       secrets.hideAll();
       await queryClient.invalidateQueries({ queryKey: envKeys.all });
-      void message.success('Đã lưu biến.');
+      void message.success(translate('env.vars.saved'));
     },
   });
 
@@ -107,7 +113,7 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
     <section className="dwp-env-section" aria-labelledby="env-vars-heading">
       <div className="dwp-project-form-row">
         <Typography.Title level={3} id="env-vars-heading" className="dwp-project-section-title">
-          Biến ({rows.length})
+          {t('env.vars.heading', { n: rows.length })}
         </Typography.Title>
         <span className="dwp-projects-toolbar-spacer" />
         <Button
@@ -118,45 +124,42 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
             setRows((current) => [...current, row]);
           }}
         >
-          Thêm biến
+          {t('env.vars.add')}
         </Button>
       </div>
-      <Typography.Text type="secondary">
-        Secret luôn hiển thị che. Để trống giá trị và bật “Bắt buộc” nghĩa là biến phải được cung
-        cấp ở lớp khác (ví dụ khi chạy). Với secret đã lưu, để nguyên ô giá trị sẽ giữ giá trị cũ.
-      </Typography.Text>
+      <Typography.Text type="secondary">{t('env.vars.intro')}</Typography.Text>
 
       {rows.length === 0 ? (
         <Typography.Text type="secondary" className="dwp-env-empty" role="status">
-          Profile chưa có biến nào. Chọn “Thêm biến” để bắt đầu.
+          {t('env.vars.empty')}
         </Typography.Text>
       ) : (
         <>
           <div className="dwp-env-head" aria-hidden="true">
-            <span>Tên biến</span>
-            <span>Giá trị</span>
-            <span>Secret</span>
-            <span>Bắt buộc</span>
+            <span>{t('env.vars.colName')}</span>
+            <span>{t('env.vars.colValue')}</span>
+            <span>{t('env.vars.colSecret')}</span>
+            <span>{t('env.vars.colRequired')}</span>
             <span />
           </div>
-          <ul className="dwp-env-rows" aria-label={`Biến của profile ${profile.name}`}>
+          <ul className="dwp-env-rows" aria-label={t('env.vars.listAria', { name: profile.name })}>
             {rows.map((row, index) => {
               const rowId = revealKey(profile.id, row.key);
               const shown = secrets.revealed[rowId]?.value;
               const masked = row.secret && row.persisted && row.originalSecret && !row.valueTouched;
-              const label = row.key || `biến ${index + 1}`;
+              const label = row.key || t('env.vars.rowFallback', { n: index + 1 });
               const rowErrors = showErrors ? errors[row.id] : undefined;
               return (
                 <li key={row.id} className="dwp-env-row">
                   <div className="dwp-env-cell">
                     <Input
-                      aria-label={`Tên biến ${index + 1}`}
+                      aria-label={t('env.vars.nameAria', { n: index + 1 })}
                       value={row.key}
                       disabled={row.persisted}
                       spellCheck={false}
                       autoComplete="off"
                       status={rowErrors?.key ? 'error' : ''}
-                      placeholder="TEN_BIEN"
+                      placeholder={t('env.vars.namePlaceholder')}
                       onChange={(event) => update(row.id, { key: event.target.value })}
                     />
                     {rowErrors?.key ? (
@@ -178,11 +181,11 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                             role="img"
                             aria-label={
                               row.hasValue
-                                ? `Giá trị của ${label} được che`
-                                : `${label} chưa có giá trị`
+                                ? t('env.vars.maskedAria', { label })
+                                : t('env.vars.noValueAria', { label })
                             }
                           >
-                            {row.hasValue ? MASK : '(chưa có giá trị)'}
+                            {row.hasValue ? MASK : t('env.vars.noValue')}
                           </span>
                         )}
                         {shown !== undefined ? (
@@ -191,13 +194,14 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                               size="small"
                               icon={<EyeInvisibleOutlined aria-hidden="true" />}
                               onClick={() => secrets.hide(rowId)}
-                              aria-label={`Che lại giá trị của ${label}`}
+                              aria-label={t('env.vars.hideAria', { label })}
                             >
-                              Che lại
+                              {t('env.vars.hide')}
                             </Button>
                             <span className="dwp-env-error" aria-hidden="true">
-                              tự che sau {revealSecondsLeft(secrets.revealed, rowId, secrets.now)}{' '}
-                              giây
+                              {t('env.vars.autoHide', {
+                                n: revealSecondsLeft(secrets.revealed, rowId, secrets.now),
+                              })}
                             </span>
                           </>
                         ) : canReveal(row) ? (
@@ -205,9 +209,9 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                             size="small"
                             icon={<EyeOutlined aria-hidden="true" />}
                             onClick={() => setConfirming(rowId)}
-                            aria-label={`Hiện giá trị của ${label}`}
+                            aria-label={t('env.vars.showAria', { label })}
                           >
-                            Hiện
+                            {t('env.vars.show')}
                           </Button>
                         ) : null}
                         <Button
@@ -216,9 +220,11 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                             secrets.hide(rowId);
                             update(row.id, { valueTouched: true, value: '' });
                           }}
-                          aria-label={`${row.hasValue ? 'Đổi' : 'Đặt'} giá trị của ${label}`}
+                          aria-label={t(row.hasValue ? 'env.vars.changeAria' : 'env.vars.setAria', {
+                            label,
+                          })}
                         >
-                          {row.hasValue ? 'Đổi' : 'Đặt giá trị'}
+                          {row.hasValue ? t('env.vars.change') : t('env.vars.set')}
                         </Button>
                         {secretToggleBlockReason(row) === null ? null : (
                           <Typography.Text
@@ -226,13 +232,13 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                             className="dwp-env-error"
                             {...(blockedToggle === row.id ? { role: 'alert' } : {})}
                           >
-                            {SECRET_TOGGLE_HINT}
+                            {secretToggleHint()}
                           </Typography.Text>
                         )}
                       </span>
                     ) : (
                       <Input
-                        aria-label={`Giá trị của ${label}`}
+                        aria-label={t('env.vars.valueAria', { label })}
                         type={row.secret ? 'password' : 'text'}
                         value={row.value}
                         autoComplete={row.secret ? 'new-password' : 'off'}
@@ -240,9 +246,9 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                         status={rowErrors?.value ? 'error' : ''}
                         placeholder={
                           row.persisted && row.originalSecret && !row.valueTouched
-                            ? 'Giữ nguyên giá trị đã lưu'
+                            ? t('env.vars.keepStored')
                             : row.required
-                              ? 'Cần cung cấp giá trị'
+                              ? t('env.vars.mustSupply')
                               : ''
                         }
                         onChange={(event) => {
@@ -260,7 +266,7 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                     )}
                     {isDeclassified(row) ? (
                       <Typography.Text type="warning" className="dwp-env-error" role="status">
-                        {DECLASSIFY_TEXT}
+                        {declassifyText()}
                       </Typography.Text>
                     ) : null}
                     {rowErrors?.value ? (
@@ -273,7 +279,7 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                     <Switch
                       size="small"
                       checked={row.secret}
-                      aria-label={`${label} là secret`}
+                      aria-label={t('env.vars.secretAria', { label })}
                       onChange={(checked) => {
                         if (!checked && secretToggleBlockReason(row)) {
                           // A stored secret needs a new value first; the switch stays on.
@@ -285,16 +291,16 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                       }}
                     />
                     <span className="dwp-env-flag-label" aria-hidden="true">
-                      Secret
+                      {t('env.vars.colSecret')}
                     </span>
                   </div>
                   <div className="dwp-env-cell dwp-env-flag">
                     <Checkbox
                       checked={row.required}
-                      aria-label={`${label} là bắt buộc`}
+                      aria-label={t('env.vars.requiredAria', { label })}
                       onChange={(event) => update(row.id, { required: event.target.checked })}
                     >
-                      <span className="dwp-env-flag-label">Bắt buộc</span>
+                      <span className="dwp-env-flag-label">{t('env.vars.colRequired')}</span>
                     </Checkbox>
                   </div>
                   <div className="dwp-env-cell">
@@ -302,7 +308,7 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                       size="small"
                       danger
                       icon={<DeleteOutlined aria-hidden="true" />}
-                      aria-label={`Xóa dòng ${label}`}
+                      aria-label={t('env.vars.deleteAria', { label })}
                       onClick={() => {
                         secrets.hide(rowId);
                         setRows((current) => current.filter((item) => item.id !== row.id));
@@ -317,7 +323,7 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
       )}
 
       {rows.some((row) => row.secret && row.persisted && !row.originalSecret) ? (
-        <Tag className="dwp-env-note">Biến vừa bật secret sẽ được che sau khi lưu.</Tag>
+        <Tag className="dwp-env-note">{t('env.vars.newSecretNote')}</Tag>
       ) : null}
       {save.isError ? (
         <Alert
@@ -327,7 +333,7 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
           description={`${describeEnvError(save.error).description}${
             describeEnvError(save.error).code === 'ENV_INVALID' &&
             rows.some((row) => isStoredSecret(row) && !row.secret)
-              ? ' Biến secret đã lưu chỉ chuyển thành biến thường khi bạn nhập giá trị mới.'
+              ? t('env.vars.declassifyNote')
               : ''
           }`}
           role="alert"
@@ -335,7 +341,7 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
       ) : null}
       <div className="dwp-project-form-row">
         <Button type="primary" disabled={!dirty} loading={save.isPending} onClick={submit}>
-          Lưu biến
+          {t('env.vars.save')}
         </Button>
         <Button
           disabled={!dirty || save.isPending}
@@ -347,11 +353,11 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
             nextId.current = original.length + 1;
           }}
         >
-          Hoàn tác thay đổi
+          {t('env.vars.revert')}
         </Button>
         {dirty ? (
           <Typography.Text type="secondary" role="status">
-            Có thay đổi chưa lưu.
+            {t('env.vars.unsaved')}
           </Typography.Text>
         ) : null}
       </div>
@@ -363,13 +369,13 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
       {confirmingSave ? (
         <Modal
           open
-          title="Xác nhận lưu biến"
+          title={t('env.vars.confirmTitle')}
           onCancel={() => setConfirmingSave(false)}
           mask={{ closable: false }}
           footer={
             <>
               <Button autoFocus onClick={() => setConfirmingSave(false)}>
-                Hủy, chưa lưu
+                {t('env.vars.confirmCancel')}
               </Button>
               <Button
                 danger
@@ -379,12 +385,12 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
                   save.mutate();
                 }}
               >
-                Lưu thay đổi
+                {t('env.vars.confirmSave')}
               </Button>
             </>
           }
         >
-          <ul className="dwp-env-warnings" aria-label="Hậu quả của việc lưu">
+          <ul className="dwp-env-warnings" aria-label={t('env.vars.consequencesAria')}>
             {impactLines.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -401,7 +407,10 @@ export function VariablesEditor({ profile }: { profile: EnvProfileDetailDto }) {
           onRevealed={(value) => {
             secrets.reveal(revealKey(profile.id, confirmingRow.key), value);
             setAnnouncement(
-              `Đã hiện giá trị của ${confirmingRow.key}, tự che sau ${REVEAL_TTL_MS / 1000} giây`,
+              t('env.vars.revealedAnnounce', {
+                key: confirmingRow.key,
+                n: REVEAL_TTL_MS / 1000,
+              }),
             );
             setConfirming(null);
           }}

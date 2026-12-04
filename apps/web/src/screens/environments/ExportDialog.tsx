@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Checkbox, Modal, Typography } from 'antd';
 import type { EnvProfileDetailDto } from '@dwp/contracts';
 import { exportEnvProfile } from '../../api/environments';
+import { translate, useT } from '../../i18n';
 import { describeEnvError, exportFileName } from './env-model';
 import { downloadJson } from './download';
 
@@ -16,6 +17,7 @@ export function ExportDialog({
   profile: EnvProfileDetailDto;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const [includeSecrets, setIncludeSecrets] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [pending, setPending] = useState(false);
@@ -33,8 +35,8 @@ export function ExportDialog({
       downloadJson(fileName, data);
       setDone(
         includeSecrets
-          ? `Đã xuất ${fileName} kèm giá trị secret. Mỗi secret đã được ghi audit.`
-          : `Đã xuất ${fileName}. Giá trị secret để trống trong tệp.`,
+          ? translate('env.export.doneSecrets', { file: fileName })
+          : translate('env.export.done', { file: fileName }),
       );
     } catch (error) {
       setFailure(describeEnvError(error));
@@ -46,12 +48,12 @@ export function ExportDialog({
   return (
     <Modal
       open
-      title={`Xuất profile ${profile.name}`}
+      title={t('env.export.title', { name: profile.name })}
       onCancel={onClose}
       mask={{ closable: false }}
       footer={
         <>
-          <Button onClick={onClose}>Đóng</Button>
+          <Button onClick={onClose}>{t('env.export.close')}</Button>
           <Button
             type="primary"
             danger={includeSecrets}
@@ -59,15 +61,16 @@ export function ExportDialog({
             disabled={includeSecrets && !acknowledged}
             onClick={() => void run()}
           >
-            {includeSecrets ? 'Xuất kèm secret' : 'Tải tệp xuất'}
+            {includeSecrets ? t('env.export.withSecretsButton') : t('env.export.download')}
           </Button>
         </>
       }
     >
       <Typography.Paragraph>
-        Tệp JSON gồm tên, loại, mô tả, file .env, profile cha (theo tên) và{' '}
-        {profile.variables.length} biến. Mặc định <strong>không có giá trị secret</strong> (
-        {secretCount} secret để trống).
+        {t('env.export.introPre', { n: profile.variables.length })} {profile.variables.length}{' '}
+        {t('env.export.introVars', { n: profile.variables.length })}{' '}
+        <strong>{t('env.export.introStrong')}</strong>{' '}
+        {t('env.export.introPost', { secrets: secretCount })}
       </Typography.Paragraph>
       <Checkbox
         checked={includeSecrets}
@@ -77,7 +80,7 @@ export function ExportDialog({
           setAcknowledged(false);
         }}
       >
-        Kèm giá trị secret ({secretCount})
+        {t('env.export.withSecrets', { n: secretCount })}
       </Checkbox>
       {includeSecrets ? (
         <>
@@ -85,15 +88,15 @@ export function ExportDialog({
             style={{ marginTop: 12 }}
             type="warning"
             showIcon
-            title="Tệp sẽ chứa giá trị secret thật"
-            description={`${secretCount} secret được ghi ra dạng văn bản thường: ai đọc được tệp là đọc được chúng. Đừng commit hay gửi tệp này. Mỗi secret xuất ra được ghi audit.`}
+            title={t('env.export.warnTitle')}
+            description={t('env.export.warnDesc', { n: secretCount })}
           />
           <Checkbox
             style={{ marginTop: 12, display: 'block', whiteSpace: 'normal' }}
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.target.checked)}
           >
-            Tôi hiểu tệp xuất chứa secret thật và việc xuất được ghi audit.
+            {t('env.export.acknowledge')}
           </Checkbox>
         </>
       ) : null}

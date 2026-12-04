@@ -2,6 +2,7 @@ import { Alert, App as AntdApp, Button, Modal, Typography } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { EnvProfileDetailDto } from '@dwp/contracts';
 import { deleteEnvProfile, envKeys } from '../../api/environments';
+import { translate, useT } from '../../i18n';
 import { describeEnvError } from './env-model';
 
 /** Names what deleting a profile destroys (its variables, secrets included) before it happens. */
@@ -16,6 +17,7 @@ export function DeleteProfileModal({
   onClose: () => void;
   onDeleted: () => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const secrets = profile.variables.filter((variable) => variable.secret).length;
@@ -23,7 +25,7 @@ export function DeleteProfileModal({
     mutationFn: () => deleteEnvProfile(profile.id),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: envKeys.all });
-      void message.success(`Đã xóa profile ${profile.name}.`);
+      void message.success(translate('env.delete.done', { name: profile.name }));
       onDeleted();
       onClose();
     },
@@ -32,13 +34,13 @@ export function DeleteProfileModal({
   return (
     <Modal
       open
-      title={`Xóa profile ${profile.name}?`}
+      title={t('env.delete.title', { name: profile.name })}
       onCancel={onClose}
       mask={{ closable: false }}
       footer={
         <>
           <Button autoFocus onClick={onClose}>
-            Hủy
+            {t('env.delete.cancel')}
           </Button>
           <Button
             danger
@@ -47,27 +49,25 @@ export function DeleteProfileModal({
             disabled={remove.isPending}
             onClick={() => remove.mutate()}
           >
-            Xóa profile
+            {t('env.delete.ok')}
           </Button>
         </>
       }
     >
       <Typography.Paragraph>
-        Profile <strong>{profile.name}</strong> sẽ bị xóa cùng{' '}
-        <strong>{profile.variables.length}</strong> biến của nó ({secrets} secret). Giá trị secret
-        không thể khôi phục sau khi xóa.
+        {t('env.delete.bodyPre')} <strong>{profile.name}</strong> {t('env.delete.bodyMid')}{' '}
+        <strong>{profile.variables.length}</strong>{' '}
+        {t('env.delete.bodyPost', { n: profile.variables.length, secrets })}
       </Typography.Paragraph>
       {childCount > 0 ? (
         <Alert
           type="warning"
           showIcon
-          title={`${childCount} profile con đang kế thừa từ profile này`}
-          description="Chúng sẽ không còn nhận các biến của profile này. Action đang chọn profile này cũng không còn dùng nó."
+          title={t('env.delete.childrenTitle', { n: childCount })}
+          description={t('env.delete.childrenDesc')}
         />
       ) : (
-        <Typography.Paragraph type="secondary">
-          Action đang chọn profile này sẽ không còn dùng nó.
-        </Typography.Paragraph>
+        <Typography.Paragraph type="secondary">{t('env.delete.actionsNote')}</Typography.Paragraph>
       )}
       {failure ? (
         <Alert

@@ -9,7 +9,7 @@ import {
   saveImpact,
   saveImpactLines,
   secretToggleBlockReason,
-  SECRET_TOGGLE_HINT,
+  secretToggleHint,
   cycleText,
   describeEnvError,
   describeRunError,
@@ -348,7 +348,7 @@ describe('error mapping', () => {
       describeEnvError(failure(409, 'CONFLICT', { errorCode: 'ENV_SECRET_UNREADABLE' })).code,
     ).toBe('ENV_SECRET_UNREADABLE');
     expect(describeEnvError(failure(404, 'NOT_FOUND', {})).title).toBe('Không còn tồn tại');
-    expect(describeEnvError(new Error('boom')).description).toBe('boom');
+    expect(describeEnvError(new Error('boom')).description).toBe('Nội dung từ máy chủ: boom');
   });
 
   it('describes a run refused for a missing required variable, not as a generic failure', () => {
@@ -360,8 +360,10 @@ describe('error mapping', () => {
     );
     expect(text).toContain('API_KEY, DB');
     expect(text).toContain('Chưa có execution nào được tạo');
-    expect(describeRunError(new Error('plain'))).toBe('plain');
-    expect(describeRunError(failure(500, 'INTERNAL_ERROR', {}))).toBe('server says');
+    expect(describeRunError(new Error('plain'))).toBe('Nội dung từ máy chủ: plain');
+    expect(describeRunError(failure(500, 'INTERNAL_ERROR', {}))).toBe(
+      'Nội dung từ máy chủ: server says',
+    );
   });
 });
 
@@ -373,9 +375,9 @@ describe('turning a stored secret into a plain variable', () => {
   const [secretRow, plainRow] = rowsFromVariables(stored) as [VarRow, VarRow];
 
   it('is blocked until a new value was typed', () => {
-    expect(secretToggleBlockReason(secretRow)).toBe(SECRET_TOGGLE_HINT);
+    expect(secretToggleBlockReason(secretRow)).toBe(secretToggleHint());
     expect(secretToggleBlockReason({ ...secretRow, valueTouched: true, value: '' })).toBe(
-      SECRET_TOGGLE_HINT,
+      secretToggleHint(),
     );
     expect(secretToggleBlockReason({ ...secretRow, valueTouched: true, value: 'new' })).toBeNull();
     expect(secretToggleBlockReason(plainRow)).toBeNull();
