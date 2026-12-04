@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Input, Select, Typography } from 'antd';
 import type { GitOperationRequest, GitStatus } from '@dwp/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { useT } from '../../i18n';
 import { gitKeys, listGitBranches, listGitRemotes, type GitOwner } from '../../api/git';
 import { groupStatus } from './git-model';
 import { localBranchNames } from './repo-model';
@@ -22,6 +23,7 @@ export function DangerPanel({
   disabled: boolean;
   onDestructive: (request: GitOperationRequest) => void;
 }) {
+  const { t } = useT();
   const [resetRef, setResetRef] = useState('HEAD');
   const [rebaseOnto, setRebaseOnto] = useState<string | null>(null);
   // A force push always names its remote and branch: nothing is chosen for the user.
@@ -46,15 +48,15 @@ export function DangerPanel({
       <Alert
         type="warning"
         showIcon
-        title="Thao tác nguy hiểm"
-        description="Các thao tác dưới đây có thể làm mất thay đổi chưa commit hoặc viết lại lịch sử. Mỗi thao tác chỉ bắt đầu bằng một mô tả chính xác điều sẽ bị ảnh hưởng; bạn phải xác nhận ở bước sau."
+        title={t('git.danger.title')}
+        description={t('git.danger.intro')}
       />
-      <ul className="dwp-git-danger-list" aria-label="Thao tác nguy hiểm">
+      <ul className="dwp-git-danger-list" aria-label={t('git.danger.title')}>
         <li className="dwp-git-danger">
           <div>
-            <strong>Bỏ tất cả thay đổi chưa stage</strong>
+            <strong>{t('git.danger.discard.title')}</strong>
             <Typography.Text type="secondary" className="dwp-git-danger-note">
-              Đưa {discardable.length} file đã theo dõi về trạng thái commit gần nhất.
+              {t('git.danger.discard.note', { n: discardable.length })}
             </Typography.Text>
           </div>
           <Button
@@ -62,14 +64,14 @@ export function DangerPanel({
             disabled={disabled || discardable.length === 0}
             onClick={() => onDestructive({ operation: 'discardChanges', paths: discardable })}
           >
-            Bỏ tất cả thay đổi…
+            {t('git.danger.discard.button')}
           </Button>
         </li>
         <li className="dwp-git-danger">
           <div>
-            <strong>Xóa tất cả file chưa theo dõi</strong>
+            <strong>{t('git.danger.clean.title')}</strong>
             <Typography.Text type="secondary" className="dwp-git-danger-note">
-              git clean: xóa {grouped.untracked.length} file/thư mục chưa theo dõi khỏi ổ đĩa.
+              {t('git.danger.clean.note', { n: grouped.untracked.length })}
             </Typography.Text>
           </div>
           <Button
@@ -77,13 +79,13 @@ export function DangerPanel({
             disabled={disabled || grouped.untracked.length === 0}
             onClick={() => onDestructive({ operation: 'cleanUntracked' })}
           >
-            Xóa file chưa theo dõi…
+            {t('git.danger.clean.button')}
           </Button>
         </li>
         <li className="dwp-git-danger">
           <div>
             <label htmlFor="git-reset-ref">
-              <strong>Reset cứng (reset --hard) về</strong>
+              <strong>{t('git.danger.reset.label')}</strong>
             </label>
             <Input
               id="git-reset-ref"
@@ -97,18 +99,18 @@ export function DangerPanel({
             disabled={disabled || resetRef.trim() === ''}
             onClick={() => onDestructive({ operation: 'resetHard', ref: resetRef.trim() })}
           >
-            Reset cứng…
+            {t('git.danger.reset.button')}
           </Button>
         </li>
         <li className="dwp-git-danger">
           <div>
             <label htmlFor="git-rebase-onto">
-              <strong>Rebase nhánh hiện tại lên</strong>
+              <strong>{t('git.danger.rebase.label')}</strong>
             </label>
             <Select
               id="git-rebase-onto"
               className="dwp-git-select"
-              placeholder="Chọn nhánh"
+              placeholder={t('git.danger.chooseBranch')}
               value={rebaseOnto}
               options={others.map((branch) => ({ value: branch.name, label: branch.name }))}
               onChange={(value: string) => setRebaseOnto(value)}
@@ -119,22 +121,21 @@ export function DangerPanel({
             disabled={disabled || rebaseOnto === null}
             onClick={() => rebaseOnto && onDestructive({ operation: 'rebase', onto: rebaseOnto })}
           >
-            Rebase…
+            {t('git.danger.rebase.button')}
           </Button>
         </li>
         <li className="dwp-git-danger">
           <div>
-            <strong>Force push một nhánh</strong>
+            <strong>{t('git.danger.force.title')}</strong>
             <Typography.Text type="secondary" className="dwp-git-danger-note">
-              Ghi đè lịch sử trên remote; commit người khác đã push có thể bị mất. Phải chọn remote
-              và nhánh cụ thể.
+              {t('git.danger.force.note')}
             </Typography.Text>
             <div className="dwp-project-form-row">
               <Select
                 id="git-force-remote"
                 className="dwp-git-select"
-                aria-label="Remote để force push"
-                placeholder="Chọn remote"
+                aria-label={t('git.danger.force.remoteAria')}
+                placeholder={t('git.danger.chooseRemote')}
                 value={forceRemote}
                 options={(remotes.data ?? []).map((remote) => ({
                   value: remote.name,
@@ -145,8 +146,8 @@ export function DangerPanel({
               <Select
                 id="git-force-branch"
                 className="dwp-git-select"
-                aria-label="Nhánh để force push"
-                placeholder="Chọn nhánh"
+                aria-label={t('git.danger.force.branchAria')}
+                placeholder={t('git.danger.chooseBranch')}
                 value={forceBranch}
                 options={localBranchNames(branches.data?.branches ?? []).map((name) => ({
                   value: name,
@@ -165,7 +166,7 @@ export function DangerPanel({
               onDestructive({ operation: 'forcePush', remote: forceRemote, branch: forceBranch })
             }
           >
-            Force push…
+            {t('git.danger.force.button')}
           </Button>
         </li>
       </ul>

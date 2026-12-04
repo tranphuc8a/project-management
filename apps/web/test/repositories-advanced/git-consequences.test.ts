@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GitOperationDescription } from '@dwp/contracts';
 import {
   translateDescription,
@@ -6,6 +6,7 @@ import {
   translateQuantity,
   translateSideLabel,
 } from '../../src/screens/repositories/git-consequences';
+import { setLanguagePreference } from '../../src/i18n';
 
 // Every row is a sentence the server really emits (packages/modules/src/git/*), with the Vietnamese
 // the UI must show. Numbers, names and shas must come through exactly.
@@ -505,6 +506,28 @@ describe('translateSideLabel', () => {
     expect(translateSideLabel('Current branch')).toBe('nhánh hiện tại');
     expect(translateSideLabel('Branch being merged')).toBe('nhánh đang được merge');
     expect(translateSideLabel('Commit being replayed')).toBe('commit đang được áp lại');
+    expect(translateSideLabel('Something else')).toBe('Something else');
+  });
+});
+
+describe('English: the dictionary reproduces the server sentence', () => {
+  beforeEach(() => setLanguagePreference('en'));
+  afterEach(() => setLanguagePreference('vi'));
+
+  // The server writes "remote-tracking branchs"; English gets the real plural.
+  it.each(TABLE.map(([english]) => english))('%s', (english) => {
+    expect(translateGitText(english)).toBe(english.replace('branchs', 'branches'));
+  });
+
+  it('pluralises quantities properly', () => {
+    expect(translateQuantity('1 untracked file')).toBe('1 untracked file');
+    expect(translateQuantity('3 untracked files')).toBe('3 untracked files');
+    expect(translateQuantity('1 remote-tracking branch')).toBe('1 remote-tracking branch');
+    expect(translateQuantity('2 remote-tracking branchs')).toBe('2 remote-tracking branches');
+  });
+
+  it('names conflict sides in lower case, mid-sentence', () => {
+    expect(translateSideLabel('Branch being merged')).toBe('branch being merged');
     expect(translateSideLabel('Something else')).toBe('Something else');
   });
 });

@@ -1,4 +1,4 @@
-import { formatDateTime } from '../../i18n';
+import { describeError, errorDetailsOf, formatDateTime, labelTable, translate } from '../../i18n';
 import type {
   GitBranchStatus,
   GitChangeKind,
@@ -163,13 +163,16 @@ export const diffSymbols: Record<DiffLineKind, string> = {
 };
 
 /** Spoken prefix for a diff row: colour alone never carries the meaning. */
-export const diffSpoken: Record<DiffLineKind, string> = {
-  add: 'Thêm: ',
-  del: 'Xóa: ',
-  context: '',
-  hunk: 'Đoạn: ',
-  note: 'Ghi chú: ',
-};
+export const diffSpoken: Record<DiffLineKind, string> = Object.defineProperty(
+  labelTable({
+    add: 'git.diff.spoken.add',
+    del: 'git.diff.spoken.del',
+    hunk: 'git.diff.spoken.hunk',
+    note: 'git.diff.spoken.note',
+  }),
+  'context',
+  { enumerable: true, value: '' },
+) as Record<DiffLineKind, string>;
 
 // --- Status ---------------------------------------------------------------------------------
 
@@ -185,16 +188,16 @@ export type ChangeEntry = {
   code?: string;
 };
 
-export const changeKindLabels: Record<ChangeKindLabel, string> = {
-  added: 'Thêm mới',
-  modified: 'Đã sửa',
-  deleted: 'Đã xóa',
-  renamed: 'Đổi tên',
-  copied: 'Sao chép',
-  typechange: 'Đổi kiểu',
-  untracked: 'Chưa theo dõi',
-  conflict: 'Xung đột',
-};
+export const changeKindLabels = labelTable<ChangeKindLabel>({
+  added: 'git.kind.added',
+  modified: 'git.kind.modified',
+  deleted: 'git.kind.deleted',
+  renamed: 'git.kind.renamed',
+  copied: 'git.kind.copied',
+  typechange: 'git.kind.typechange',
+  untracked: 'git.kind.untracked',
+  conflict: 'git.kind.conflict',
+});
 
 export const changeKindLetters: Record<ChangeKindLabel, string> = {
   added: 'A',
@@ -207,12 +210,12 @@ export const changeKindLetters: Record<ChangeKindLabel, string> = {
   conflict: '!',
 };
 
-export const areaTitles: Record<ChangeArea, string> = {
-  conflict: 'Xung đột',
-  staged: 'Đã stage',
-  unstaged: 'Chưa stage',
-  untracked: 'Chưa theo dõi',
-};
+export const areaTitles = labelTable<ChangeArea>({
+  conflict: 'git.area.conflict',
+  staged: 'git.area.staged',
+  unstaged: 'git.area.unstaged',
+  untracked: 'git.area.untracked',
+});
 
 export type GroupedStatus = Record<ChangeArea, ChangeEntry[]> & { total: number };
 
@@ -271,19 +274,22 @@ export function diffTargetFor(entry: ChangeEntry): { path: string; staged: boole
 
 export function describeBranch(branch: GitBranchStatus): string {
   if (branch.detached || branch.name === null) {
-    return `HEAD tách rời${branch.oid ? ` tại ${branch.oid.slice(0, 7)}` : ''}`;
+    return branch.oid
+      ? translate('git.branch.detachedAt', { sha: branch.oid.slice(0, 7) })
+      : translate('git.branch.detached');
   }
   return branch.name;
 }
 
 export function syncText(branch: GitBranchStatus): string {
-  if (branch.detached) return 'Không theo dõi upstream';
-  if (!branch.upstream) return 'Chưa có upstream';
-  if (branch.ahead === 0 && branch.behind === 0) return `Đồng bộ với ${branch.upstream}`;
-  const parts: string[] = [];
-  if (branch.ahead > 0) parts.push(`đi trước ${branch.ahead} commit`);
-  if (branch.behind > 0) parts.push(`phía sau ${branch.behind} commit`);
-  return `${parts.join(', ')} so với ${branch.upstream}`;
+  if (branch.detached) return translate('git.sync.detached');
+  const { upstream, ahead, behind } = branch;
+  if (!upstream) return translate('git.sync.noUpstream');
+  if (ahead === 0 && behind === 0) return translate('git.sync.inSync', { upstream });
+  if (ahead > 0 && behind > 0) return translate('git.sync.diverged', { ahead, behind, upstream });
+  return ahead > 0
+    ? translate('git.sync.ahead', { n: ahead, upstream })
+    : translate('git.sync.behind', { n: behind, upstream });
 }
 
 // --- Commit ---------------------------------------------------------------------------------
@@ -297,12 +303,12 @@ export function commitCheck(
   options: { allowEmpty?: boolean } = {},
 ): CommitCheck {
   if (status.conflicts.length > 0) {
-    return { ok: false, reason: 'Còn file xung đột: giải quyết rồi stage trước khi commit.' };
+    return { ok: false, reason: translate('git.commit.check.conflicts') };
   }
   if (status.staged.length === 0 && !options.allowEmpty) {
-    return { ok: false, reason: 'Chưa có file nào được stage.' };
+    return { ok: false, reason: translate('git.commit.check.noStaged') };
   }
-  if (message.trim() === '') return { ok: false, reason: 'Nhập thông điệp commit.' };
+  if (message.trim() === '') return { ok: false, reason: translate('git.commit.check.noMessage') };
   return { ok: true };
 }
 
@@ -337,25 +343,25 @@ export function isDestructiveOperation(operation: GitOperationId): boolean {
 }
 
 /** The confirm button is named after the dangerous action itself, never a bare "OK". */
-export const destructiveLabels: Partial<Record<GitOperationId, string>> = {
-  discardChanges: 'Bỏ thay đổi',
-  resetHard: 'Reset cứng (reset --hard)',
-  cleanUntracked: 'Xóa file chưa theo dõi',
-  forcePush: 'Force push',
-  deleteBranchForce: 'Xóa nhánh (force)',
-  amend: 'Sửa commit cuối (amend)',
-  rebase: 'Rebase',
-  remoteRemove: 'Xóa remote',
-  pullRebase: 'Pull bằng rebase',
-  rebaseInteractive: 'Rebase tương tác (rebase -i)',
-  resetSoft: 'Reset mềm (reset --soft)',
-  resetMixed: 'Reset (reset --mixed)',
-  stashDrop: 'Xóa stash',
-  checkoutForce: 'Checkout và bỏ thay đổi',
-};
+export const destructiveLabels: Partial<Record<GitOperationId, string>> = labelTable({
+  discardChanges: 'git.destructive.discardChanges',
+  resetHard: 'git.destructive.resetHard',
+  cleanUntracked: 'git.destructive.cleanUntracked',
+  forcePush: 'git.destructive.forcePush',
+  deleteBranchForce: 'git.destructive.deleteBranchForce',
+  amend: 'git.destructive.amend',
+  rebase: 'git.destructive.rebase',
+  remoteRemove: 'git.destructive.remoteRemove',
+  pullRebase: 'git.destructive.pullRebase',
+  rebaseInteractive: 'git.destructive.rebaseInteractive',
+  resetSoft: 'git.destructive.resetSoft',
+  resetMixed: 'git.destructive.resetMixed',
+  stashDrop: 'git.destructive.stashDrop',
+  checkoutForce: 'git.destructive.checkoutForce',
+});
 
 export function destructiveLabel(operation: GitOperationId): string {
-  return destructiveLabels[operation] ?? 'Thực hiện';
+  return destructiveLabels[operation] ?? translate('git.destructive.default');
 }
 
 /** A description needs the user's explicit confirmation when it is destructive. */
@@ -386,13 +392,13 @@ export function secondsUntilExpiry(
 
 export type ConfirmationReason = 'missing' | 'invalid' | 'expired' | 'used' | 'stale';
 
-export const confirmationReasonText: Record<ConfirmationReason, string> = {
-  missing: 'Thiếu mã xác nhận.',
-  invalid: 'Mã xác nhận không hợp lệ.',
-  expired: 'Mã xác nhận đã hết hạn.',
-  used: 'Mã xác nhận đã được dùng.',
-  stale: 'Trạng thái repository đã thay đổi kể từ lần mô tả trước.',
-};
+export const confirmationReasonText = labelTable<ConfirmationReason>({
+  missing: 'git.confirm.missing',
+  invalid: 'git.confirm.invalid',
+  expired: 'git.confirm.expired',
+  used: 'git.confirm.used',
+  stale: 'git.confirm.stale',
+});
 
 export type ConfirmationFailure = {
   reason: ConfirmationReason | null;
@@ -483,246 +489,66 @@ function strings(value: unknown): string[] {
     : [];
 }
 
-/** What to do when a remote refuses the credentials the machine has. */
-export const AUTH_HINT =
-  'Xác thực dùng ssh key hoặc credential helper của máy chạy portal; portal không lưu và không hỏi mật khẩu.';
-
-function stderrOf(error: ApiClientError): string | null {
-  const stderr = typeof error.details?.stderr === 'string' ? error.details.stderr.trim() : '';
+/** Git's own (credential-masked) output of a failed operation. */
+function stderrOf(details: Record<string, unknown>): string | null {
+  const stderr = typeof details.stderr === 'string' ? details.stderr.trim() : '';
   return stderr || null;
 }
 
+/** Failure kind of each Git `details.errorCode` the server sends (docs/04-api-contract.md). */
+const FAILURE_KINDS: Record<string, GitFailureKind> = {
+  NOT_A_REPOSITORY: 'not_repository',
+  GIT_UNAVAILABLE: 'git_unavailable',
+  DIRTY_WORKING_TREE: 'dirty',
+  NOTHING_TO_COMMIT: 'nothing_to_commit',
+  PATH_NOT_ALLOWED: 'path',
+  REF_NOT_FOUND: 'ref_not_found',
+  REMOTE_NOT_FOUND: 'remote_not_found',
+  OPERATION_FAILED: 'operation_failed',
+  TIMEOUT: 'timeout',
+  AUTH_FAILED: 'auth_failed',
+  REMOTE_UNREACHABLE: 'remote_unreachable',
+  INVALID_URL: 'invalid_url',
+  REMOTE_REQUIRED: 'remote_required',
+  BRANCH_REQUIRED: 'branch_required',
+  BRANCH_NOT_FOUND: 'branch_not_found',
+  TAG_NOT_FOUND: 'tag_not_found',
+  ALREADY_EXISTS: 'already_exists',
+  CANCELLED: 'cancelled',
+  INVALID_ARGUMENT: 'invalid',
+  CONFIRMATION_REQUIRED: 'confirmation',
+  CONFLICTS: 'conflicts',
+  OPERATION_IN_PROGRESS: 'in_progress',
+  NOTHING_TO_CONTINUE: 'nothing_to_continue',
+  REBASE_TODO_INVALID: 'todo_invalid',
+  NOTHING_TO_STASH: 'nothing_to_stash',
+  STASH_NOT_FOUND: 'not_found',
+  CONFLICT_NOT_FOUND: 'not_found',
+  CONFLICT_MARKERS_REMAIN: 'markers_remain',
+};
+
+/** Words come from the dictionary (`err.git.<CODE>.title/desc`); the kind drives the layout. */
 export function describeGitError(error: unknown): GitFailure {
-  const message = error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
-  const base = { files: [] as string[], stderr: null as string | null };
-  if (!(error instanceof ApiClientError)) {
-    return { kind: 'other', title: 'Thao tác thất bại', description: message, ...base };
-  }
-  const code = typeof error.details?.errorCode === 'string' ? error.details.errorCode : null;
-  switch (code) {
-    case 'NOT_A_REPOSITORY':
-      return {
-        kind: 'not_repository',
-        title: 'Thư mục này chưa phải repository Git',
-        description:
-          'Thư mục không phải gốc của một working tree Git (hoặc không còn tồn tại). Khởi tạo git (git init) cho thư mục hoặc làm mới trạng thái repository.',
-        ...base,
-      };
-    case 'GIT_UNAVAILABLE':
-      return {
-        kind: 'git_unavailable',
-        title: 'Không chạy được git',
-        description:
-          'Máy chủ không tìm thấy hoặc không chạy được lệnh git. Kiểm tra git đã được cài đặt.',
-        ...base,
-      };
-    case 'DIRTY_WORKING_TREE':
-      return {
-        kind: 'dirty',
-        title: 'Working tree có thay đổi chưa commit',
-        description:
-          'Thao tác bị từ chối để không mất thay đổi. Commit hoặc bỏ các file dưới đây trước, hoặc dùng thao tác force có xác nhận.',
-        ...base,
-        files: strings(error.details?.files),
-      };
-    case 'NOTHING_TO_COMMIT':
-      return {
-        kind: 'nothing_to_commit',
-        title: 'Không có gì để commit',
-        description: 'Chưa có thay đổi nào được stage.',
-        ...base,
-      };
-    case 'PATH_NOT_ALLOWED':
-      return {
-        kind: 'path',
-        title: 'Đường dẫn không được phép',
-        description:
-          'File nằm ngoài repository, trong .git hoặc đi qua symlink thoát khỏi repository.',
-        ...base,
-      };
-    case 'REF_NOT_FOUND':
-      return {
-        kind: 'ref_not_found',
-        title: 'Không tìm thấy nhánh hoặc commit',
-        description: 'Nhánh, tag hoặc commit này không tồn tại. Làm mới danh sách nhánh.',
-        ...base,
-      };
-    case 'REMOTE_NOT_FOUND':
-      return {
-        kind: 'remote_not_found',
-        title: 'Không tìm thấy remote',
-        description: 'Remote này không tồn tại trong repository.',
-        ...base,
-      };
-    case 'OPERATION_FAILED': {
-      const stderr = typeof error.details?.stderr === 'string' ? error.details.stderr.trim() : '';
-      return {
-        kind: 'operation_failed',
-        title: 'Git báo lỗi',
-        description:
-          'Git đã chạy nhưng thao tác thất bại (ví dụ non-fast-forward hoặc xung đột). Repository không bị thay đổi thêm.',
-        files: [],
-        stderr: stderr || null,
-      };
-    }
-    case 'TIMEOUT':
-      return {
-        kind: 'timeout',
-        title: 'Git quá thời gian',
-        description: 'Thao tác chạy quá lâu và đã bị dừng. Kiểm tra mạng/remote rồi thử lại.',
-        ...base,
-      };
-    case 'AUTH_FAILED':
-      return {
-        kind: 'auth_failed',
-        title: 'Remote từ chối xác thực',
-        description: `${AUTH_HINT} Chưa có gì bị thay đổi.`,
-        files: [],
-        stderr: stderrOf(error),
-      };
-    case 'REMOTE_UNREACHABLE':
-      return {
-        kind: 'remote_unreachable',
-        title: 'Không kết nối được remote',
-        description:
-          'Không phân giải được máy chủ, không kết nối được, remote không tồn tại hoặc lỗi TLS. Kiểm tra URL của remote và mạng rồi thử lại.',
-        files: [],
-        stderr: stderrOf(error),
-      };
-    case 'INVALID_URL':
-      return {
-        kind: 'invalid_url',
-        title: 'URL không hợp lệ hoặc không an toàn',
-        description:
-          'Chỉ nhận https://, ssh://, user@host:đường-dẫn, file:// hoặc đường dẫn cục bộ tuyệt đối. URL không được chứa mật khẩu/token (portal không lưu thông tin xác thực).',
-        ...base,
-      };
-    case 'REMOTE_REQUIRED':
-      return {
-        kind: 'remote_required',
-        title: 'Cần chọn remote',
-        description: 'Portal không đoán remote: chọn remote cụ thể trước khi chạy.',
-        ...base,
-      };
-    case 'BRANCH_REQUIRED':
-      return {
-        kind: 'branch_required',
-        title: 'Cần chọn nhánh',
-        description: 'Portal không đoán nhánh: chọn nhánh cụ thể trước khi pull hoặc push.',
-        ...base,
-      };
-    case 'BRANCH_NOT_FOUND':
-      return {
-        kind: 'branch_not_found',
-        title: 'Không tìm thấy nhánh',
-        description:
-          'Nhánh này không có trên remote (hoặc chưa có tracking ref: fetch nhánh đó trước). Kiểm tra tên nhánh.',
-        ...base,
-      };
-    case 'TAG_NOT_FOUND':
-      return {
-        kind: 'tag_not_found',
-        title: 'Không tìm thấy tag',
-        description: 'Tag này không tồn tại trong repository. Làm mới danh sách tag.',
-        ...base,
-      };
-    case 'ALREADY_EXISTS':
-      return {
-        kind: 'already_exists',
-        title: 'Tên đã được dùng',
-        description: 'Remote, nhánh hoặc tag với tên này đã tồn tại. Chọn tên khác.',
-        ...base,
-      };
-    case 'CANCELLED':
-      return {
-        kind: 'cancelled',
-        title: 'Đã hủy',
-        description: 'Thao tác đã bị hủy; không có thay đổi nào được giữ lại.',
-        ...base,
-      };
-    case 'INVALID_ARGUMENT':
-      return { kind: 'invalid', title: 'Tham số không hợp lệ', description: message, ...base };
-    case 'CONFIRMATION_REQUIRED':
-      return {
-        kind: 'confirmation',
-        title: 'Cần xác nhận lại',
-        description: 'Thao tác cần xác nhận mới. Xem mô tả mới và xác nhận lại.',
-        ...base,
-      };
-    case 'CONFLICTS':
-      return {
-        kind: 'conflicts',
-        title: 'Thao tác dừng vì xung đột',
-        description:
-          'Repository ở lại giữa thao tác để bạn giải quyết: mở tab Xung đột, chọn cách giải quyết từng file rồi Tiếp tục (hoặc Bỏ qua / Hủy thao tác). Portal không tự hủy.',
-        ...base,
-        files: conflictPaths(error.details?.conflicts),
-      };
-    case 'OPERATION_IN_PROGRESS':
-      return {
-        kind: 'in_progress',
-        title: 'Repository đang ở giữa một thao tác',
-        description:
-          'Thao tác ghi bị chặn cho tới khi thao tác đang dở kết thúc. Tiếp tục, bỏ qua hoặc hủy thao tác đang dở trước.',
-        ...base,
-      };
-    case 'NOTHING_TO_CONTINUE':
-      return {
-        kind: 'nothing_to_continue',
-        title: 'Không có thao tác nào đang dở',
-        description: 'Repository đang ở trạng thái bình thường nên không có gì để tiếp tục.',
-        ...base,
-      };
-    case 'REBASE_TODO_INVALID':
-      return {
-        kind: 'todo_invalid',
-        title: 'Danh sách rebase không hợp lệ',
-        description:
-          'Máy chủ từ chối danh sách commit. Chưa có gì bị thay đổi. Sửa các điểm dưới đây rồi thử lại.',
-        ...base,
-        files: strings(error.details?.problems),
-      };
-    case 'NOTHING_TO_STASH':
-      return {
-        kind: 'nothing_to_stash',
-        title: 'Không có gì để cất vào stash',
-        description: 'Không có thay đổi nào đang theo dõi (hoặc chưa theo dõi nếu bật tùy chọn).',
-        ...base,
-      };
-    case 'STASH_NOT_FOUND':
-      return {
-        kind: 'not_found',
-        title: 'Không tìm thấy stash',
-        description: 'Stash này không còn tồn tại. Làm mới danh sách stash.',
-        ...base,
-      };
-    case 'CONFLICT_NOT_FOUND':
-      return {
-        kind: 'not_found',
-        title: 'File không còn xung đột',
-        description: 'File này không nằm trong danh sách xung đột. Làm mới danh sách xung đột.',
-        ...base,
-      };
-    case 'CONFLICT_MARKERS_REMAIN':
-      return {
-        kind: 'markers_remain',
-        title: 'Nội dung còn dấu xung đột',
-        description:
-          'File vẫn còn dòng <<<<<<<, ======= hoặc >>>>>>>. File chưa được ghi. Xóa các dòng này hoặc chọn Lấy ours / Lấy theirs.',
-        ...base,
-      };
-    default:
-      break;
-  }
-  if (error.status === 404) {
-    return {
-      kind: 'not_found',
-      title: 'Không còn tồn tại',
-      description: 'Repository hoặc đối tượng này không còn tồn tại. Làm mới danh sách.',
-      ...base,
-    };
-  }
-  return { kind: 'other', title: 'Thao tác thất bại', description: message, ...base };
+  const view = describeError(error, {
+    scope: 'git',
+    byStatus: { 404: { title: 'err.git.status404.title', description: 'err.git.status404.desc' } },
+  });
+  const details = errorDetailsOf(error);
+  const byCode = view.known && view.code !== null ? FAILURE_KINDS[view.code] : undefined;
+  const kind: GitFailureKind = byCode ?? (view.known ? 'not_found' : 'other');
+  const stderr =
+    kind === 'operation_failed' || kind === 'auth_failed' || kind === 'remote_unreachable'
+      ? stderrOf(details)
+      : null;
+  const files =
+    kind === 'dirty'
+      ? strings(details.files)
+      : kind === 'conflicts'
+        ? conflictPaths(details.conflicts)
+        : kind === 'todo_invalid'
+          ? strings(details.problems)
+          : [];
+  return { kind, title: view.title, description: view.description, files, stderr };
 }
 
 // --- Remotes --------------------------------------------------------------------------------
@@ -741,5 +567,5 @@ export function formatCommitTime(value: string): string {
 }
 
 export function pluralFiles(count: number): string {
-  return `${count} file`;
+  return translate('git.fileCount', { n: count });
 }

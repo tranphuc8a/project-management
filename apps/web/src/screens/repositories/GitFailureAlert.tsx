@@ -1,8 +1,10 @@
 import { Alert } from 'antd';
+import { useT } from '../../i18n';
 import type { GitFailure } from './git-model';
 
 /** The files involved and git's own message of a failure (the part that is too long for a strip). */
 export function GitFailureDetails({ failure }: { failure: GitFailure }) {
+  const { t } = useT();
   return (
     <>
       {failure.files.length > 0 ? (
@@ -10,10 +12,10 @@ export function GitFailureDetails({ failure }: { failure: GitFailure }) {
           className="dwp-git-file-list"
           aria-label={
             failure.kind === 'todo_invalid'
-              ? 'Các điểm không hợp lệ'
+              ? t('git.failure.problems')
               : failure.kind === 'conflicts'
-                ? 'File xung đột'
-                : 'File có thay đổi chưa commit'
+                ? t('git.failure.conflictFiles')
+                : t('git.failure.dirtyFiles')
           }
         >
           {failure.files.map((file) => (

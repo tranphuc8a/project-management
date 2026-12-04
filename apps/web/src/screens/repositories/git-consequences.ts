@@ -1,528 +1,516 @@
 import type { GitOperationDescription } from '@dwp/contracts';
+import { translateDynamic, type MessageParams } from '../../i18n';
 
 // The server describes what an operation does (summary, consequences) and reports what it did in
-// English (`packages/modules/src/git/{planners,advanced-planners,rebase-todo}.ts`). The UI is
-// Vietnamese, so every known sentence pattern is translated here, keeping the numbers, names and
-// shas exactly. A line that matches no pattern is shown unchanged (never guessed at).
+// English (`packages/modules/src/git/{planners,advanced-planners,rebase-todo}.ts`). Every known
+// sentence pattern is matched here and rendered from the dictionary (`gc.*` keys, one per pattern,
+// in both languages), keeping the numbers, names and shas exactly. A line that matches no pattern
+// is shown unchanged (never guessed at).
 
 /** "3 untracked files", "1 commit", "2 remote-tracking branchs" (the server appends a bare "s"). */
 const QTY =
   '(\\d+ (?:(?:tracked|untracked|staged|conflicted|changed) )?(?:files?|commits?|remote-tracking branch(?:es|s)?))';
 
-const QTY_NOUN: Array<[RegExp, string]> = [
-  [/^(\d+) tracked files?$/, 'file đang theo dõi'],
-  [/^(\d+) untracked files?$/, 'file chưa theo dõi'],
-  [/^(\d+) staged files?$/, 'file đã stage'],
-  [/^(\d+) conflicted files?$/, 'file xung đột'],
-  [/^(\d+) changed files?$/, 'file thay đổi'],
-  [/^(\d+) files?$/, 'file'],
-  [/^(\d+) commits?$/, 'commit'],
-  [/^(\d+) remote-tracking branch(?:es|s)?$/, 'nhánh theo dõi remote'],
+const QTY_KEYS: Array<[RegExp, string]> = [
+  [/^(\d+) tracked files?$/, 'gc.qty.trackedFile'],
+  [/^(\d+) untracked files?$/, 'gc.qty.untrackedFile'],
+  [/^(\d+) staged files?$/, 'gc.qty.stagedFile'],
+  [/^(\d+) conflicted files?$/, 'gc.qty.conflictedFile'],
+  [/^(\d+) changed files?$/, 'gc.qty.changedFile'],
+  [/^(\d+) files?$/, 'gc.qty.file'],
+  [/^(\d+) commits?$/, 'gc.qty.commit'],
+  [/^(\d+) remote-tracking branch(?:es|s)?$/, 'gc.qty.branch'],
 ];
 
-/** "3 untracked files" -> "3 file chưa theo dõi" (Vietnamese has no plural, so 1 and 3 read alike). */
+/**
+ * "3 untracked files" in the current language ("3 file chưa theo dõi" in Vietnamese, which has no
+ * plural; English gets the right singular/plural, which the server does not).
+ */
 export function translateQuantity(text: string): string {
-  for (const [pattern, noun] of QTY_NOUN) {
+  for (const [pattern, key] of QTY_KEYS) {
     const match = pattern.exec(text);
-    if (match) return `${match[1]} ${noun}`;
+    if (match) return translateDynamic(key, { n: Number(match[1]) });
   }
   return text;
 }
 
-type Rule = [RegExp, (...groups: string[]) => string];
-
-const q = translateQuantity;
-
-const NOUN_VI: Record<string, string> = {
-  operation: 'thao tác',
-  merge: 'merge',
-  rebase: 'rebase',
-  'cherry-pick': 'cherry-pick',
-  revert: 'revert',
-  bisect: 'bisect',
-};
-const noun = (value: string) => NOUN_VI[value] ?? value;
+/**
+ * One server sentence: the pattern, its dictionary key and the placeholder names of its capture
+ * groups in order. `#name` is a quantity ("3 files"), `~name` an operation noun ("merge",
+ * "operation").
+ */
+type Rule = readonly [pattern: RegExp, key: string, names?: readonly string[]];
 
 const RULES: Rule[] = [
   // Specific sentences first: some generic patterns below would otherwise swallow them.
-  [/^Create branch (.+) from (stash@\{\d+\})\.$/, (name, sel) => `Tạo nhánh ${name} từ ${sel}.`],
+  [
+    /^Create branch (.+) from (stash@\{\d+\})\.$/,
+    'gc.create_branch_name_from_sel',
+    ['name', 'sel'],
+  ],
   [
     /^Branch (.+) created from (stash@\{\d+\})\.$/,
-    (name, sel) => `Đã tạo nhánh ${name} từ ${sel}.`,
+    'gc.branch_name_created_from_sel',
+    ['name', 'sel'],
   ],
-
-  [/^Revert of (\w+)\.$/, (sha) => `Đã revert ${sha}.`],
-
-  [/^Push tag (.+) to (.+)\.$/, (name, remote) => `Push tag ${name} lên ${remote}.`],
-  [/^Pushed tag (.+) to (.+)\.$/, (name, remote) => `Đã push tag ${name} lên ${remote}.`],
-
-  // --- Index, commit, branch, checkout ---------------------------------------------------------
-  [new RegExp(`^Stage ${QTY}\\.$`), (n) => `Đưa ${q(n as string)} vào stage.`],
-  [new RegExp(`^Staged ${QTY}\\.$`), (n) => `Đã stage ${q(n as string)}.`],
-  [new RegExp(`^Unstage ${QTY}\\.$`), (n) => `Bỏ stage ${q(n as string)}.`],
-  [new RegExp(`^Unstaged ${QTY}\\.$`), (n) => `Đã bỏ stage ${q(n as string)}.`],
-  [
-    /^The files keep their current content on disk\.$/,
-    () => 'Nội dung file trên đĩa được giữ nguyên.',
-  ],
-  [/^Create an empty commit\.$/, () => 'Tạo một commit rỗng.'],
-  [new RegExp(`^Commit ${QTY}\\.$`), (n) => `Commit ${q(n as string)}.`],
-  [/^Created a commit\.$/, () => 'Đã tạo commit.'],
-  [
-    /^Create branch (.+?)( and switch to it)?\.$/,
-    (name, sw) => `Tạo nhánh ${name}${sw ? ' và chuyển sang nhánh đó' : ''}.`,
-  ],
-  [/^Created branch (.+)\.$/, (name) => `Đã tạo nhánh ${name}.`],
+  [/^Revert of (\w+)\.$/, 'gc.revert_of_sha', ['sha']],
+  [/^Push tag (.+) to (.+)\.$/, 'gc.push_tag_name_to_remote', ['name', 'remote']],
+  [/^Pushed tag (.+) to (.+)\.$/, 'gc.pushed_tag_name_to_remote', ['name', 'remote']],
+  [new RegExp(`^Stage ${QTY}\\.$`), 'gc.stage_qty', ['#qty']],
+  [new RegExp(`^Staged ${QTY}\\.$`), 'gc.staged_qty', ['#qty']],
+  [new RegExp(`^Unstage ${QTY}\\.$`), 'gc.unstage_qty', ['#qty']],
+  [new RegExp(`^Unstaged ${QTY}\\.$`), 'gc.unstaged_qty', ['#qty']],
+  [/^The files keep their current content on disk\.$/, 'gc.the_files_keep_their_current_content'],
+  [/^Create an empty commit\.$/, 'gc.create_an_empty_commit'],
+  [new RegExp(`^Commit ${QTY}\\.$`), 'gc.commit_qty', ['#qty']],
+  [/^Created a commit\.$/, 'gc.created_a_commit'],
+  [/^Create branch (.+) and switch to it\.$/, 'gc.create_branch_name_and_switch_to', ['name']],
+  [/^Create branch (.+)\.$/, 'gc.create_branch_name', ['name']],
+  [/^Created branch (.+)\.$/, 'gc.created_branch_name', ['name']],
   [
     /^Switch to (.+) and discard uncommitted changes in (.+)\.$/,
-    (ref, n) => `Chuyển sang ${ref} và bỏ thay đổi chưa commit ở ${q(n as string)}.`,
+    'gc.switch_to_ref_and_discard_uncommitted',
+    ['ref', '#qty'],
   ],
-  [/^Switch to (.+)\.$/, (ref) => `Chuyển sang ${ref}.`],
-  [
-    /^Switched to (.+), discarding changes\.$/,
-    (ref) => `Đã chuyển sang ${ref} và bỏ thay đổi chưa commit.`,
-  ],
-  [/^Switched to (.+)\.$/, (ref) => `Đã chuyển sang ${ref}.`],
+  [/^Switch to (.+)\.$/, 'gc.switch_to_ref', ['ref']],
+  [/^Switched to (.+), discarding changes\.$/, 'gc.switched_to_ref_discarding_changes', ['ref']],
+  [/^Switched to (.+)\.$/, 'gc.switched_to_ref', ['ref']],
   [
     new RegExp(`^Uncommitted changes to ${QTY} will be permanently lost\\.$`),
-    (n) => `Thay đổi chưa commit ở ${q(n as string)} sẽ mất vĩnh viễn.`,
+    'gc.uncommitted_changes_to_qty_will_be',
+    ['#qty'],
   ],
-  [/^Untracked files are kept\.$/, () => 'File chưa theo dõi được giữ nguyên.'],
-
-  // --- Fetch, pull, push -----------------------------------------------------------------------
-  [/^Fetch from (.+)\.$/, (what) => `Fetch từ ${what}.`],
-  [/^Fetched from (.+)\.$/, (what) => `Đã fetch từ ${what}.`],
+  [/^Untracked files are kept\.$/, 'gc.untracked_files_are_kept'],
+  [/^Fetch from (.+)\.$/, 'gc.fetch_from_what', ['what']],
+  [/^Fetched from (.+)\.$/, 'gc.fetched_from_what', ['what']],
   [
     /^Only remote-tracking refs change; your branches and files are untouched\.$/,
-    () => 'Chỉ các nhánh theo dõi remote thay đổi; nhánh và file của bạn không bị đụng tới.',
+    'gc.only_remote_tracking_refs_change_your',
   ],
-  [/^Fast-forward from (.+)\.$/, (target) => `Fast-forward từ ${target}.`],
-  [/^Merge (.+) into the current branch\.$/, (target) => `Merge ${target} vào nhánh hiện tại.`],
-  [/^Rebase the current branch onto (.+)\.$/, (target) => `Rebase nhánh hiện tại lên ${target}.`],
-  [/^Pulled from (.+)\.$/, (target) => `Đã pull từ ${target}.`],
+  [/^Fast-forward from (.+)\.$/, 'gc.fast_forward_from_target', ['target']],
+  [/^Merge (.+) into the current branch\.$/, 'gc.merge_target_into_the_current_branch', ['target']],
+  [
+    /^Rebase the current branch onto (.+)\.$/,
+    'gc.rebase_the_current_branch_onto_target',
+    ['target'],
+  ],
+  [/^Pulled from (.+)\.$/, 'gc.pulled_from_target', ['target']],
   [
     /^Fast-forward only: git refuses if it would need a merge or overwrite changes\.$/,
-    () => 'Chỉ fast-forward: git từ chối nếu cần merge hoặc sẽ ghi đè thay đổi.',
+    'gc.fast_forward_only_git_refuses_if',
   ],
   [
     /^May create a merge commit; conflicts leave the merge in progress \(see status to resolve it\)\.$/,
-    () =>
-      'Có thể tạo commit merge; nếu xung đột, merge được giữ dở dang để bạn giải quyết (xem trạng thái).',
+    'gc.may_create_a_merge_commit_conflicts',
   ],
   [
     /^Local commits that are not on the remote are replayed on top of it and get new ids\.$/,
-    () => 'Các commit cục bộ chưa có trên remote được áp dụng lại lên trên nó và có mã (sha) mới.',
+    'gc.local_commits_that_are_not_on',
   ],
   [
     /^Conflicts leave the rebase in progress \(see status to resolve it\)\.$/,
-    () => 'Nếu xung đột, rebase được giữ dở dang để bạn giải quyết (xem trạng thái).',
+    'gc.conflicts_leave_the_rebase_in_progress',
   ],
-  [
-    /^Push (.+?) to (.+?)( with tags)?\.$/,
-    (b, r, t) => `Push ${b} lên ${r}${t ? ' kèm tag' : ''}.`,
-  ],
-  [/^Pushed (.+) to (.+)\.$/, (b, r) => `Đã push ${b} lên ${r}.`],
+  [/^Push (.+) to (.+) with tags\.$/, 'gc.push_branch_to_remote_with_tags', ['branch', 'remote']],
+  [/^Push (.+) to (.+)\.$/, 'gc.push_branch_to_remote', ['branch', 'remote']],
+  [/^Pushed (.+) to (.+)\.$/, 'gc.pushed_branch_to_remote', ['branch', 'remote']],
   [
     /^Not forced: the remote rejects the push if it would drop commits\.$/,
-    () => 'Không dùng force: remote sẽ từ chối push nếu nó làm mất commit.',
+    'gc.not_forced_the_remote_rejects_the',
   ],
-
-  // --- Delete branch, discard, reset, clean ----------------------------------------------------
-  [/^Delete merged branch (.+)\.$/, (b) => `Xóa nhánh đã merge ${b}.`],
+  [/^Delete merged branch (.+)\.$/, 'gc.delete_merged_branch_branch', ['branch']],
   [
     /^git refuses if the branch has unmerged commits; use the force variant then\.$/,
-    () => 'Git từ chối nếu nhánh còn commit chưa merge; khi đó hãy dùng xóa nhánh (force).',
+    'gc.git_refuses_if_the_branch_has',
   ],
-  [/^Deleted branch (.+)\.$/, (b) => `Đã xóa nhánh ${b}.`],
+  [/^Deleted branch (.+)\.$/, 'gc.deleted_branch_branch', ['branch']],
   [
     new RegExp(`^Force-delete branch (.+) \\(${QTY} only exist there\\)\\.$`),
-    (b, n) => `Xóa nhánh ${b} (force); ${q(n as string)} chỉ tồn tại trên nhánh này.`,
+    'gc.force_delete_branch_branch_qty_only',
+    ['branch', '#qty'],
   ],
   [
     /^Every commit of this branch is also reachable from another branch, tag or remote\.$/,
-    () => 'Mọi commit của nhánh này đều còn truy cập được từ nhánh, tag hoặc remote khác.',
+    'gc.every_commit_of_this_branch_is',
   ],
   [
     new RegExp(`^${QTY} will become unreachable \\(recoverable only through the reflog\\):$`),
-    (n) => `${q(n as string)} sẽ không còn nhánh nào trỏ tới (chỉ cứu lại được qua reflog):`,
+    'gc.qty_will_become_unreachable_recoverable_only',
+    ['#qty'],
   ],
   [
     new RegExp(`^Discard unstaged changes in ${QTY}\\.$`),
-    (n) => `Bỏ thay đổi chưa stage ở ${q(n as string)}.`,
+    'gc.discard_unstaged_changes_in_qty',
+    ['#qty'],
   ],
   [
     new RegExp(`^Unstaged edits to ${QTY} will be permanently lost\\.$`),
-    (n) => `Chỉnh sửa chưa stage ở ${q(n as string)} sẽ mất vĩnh viễn.`,
+    'gc.unstaged_edits_to_qty_will_be',
+    ['#qty'],
   ],
-  [
-    /^Staged changes and untracked files are kept\.$/,
-    () => 'Thay đổi đã stage và file chưa theo dõi được giữ nguyên.',
-  ],
-  [new RegExp(`^Discarded changes in ${QTY}\\.$`), (n) => `Đã bỏ thay đổi ở ${q(n as string)}.`],
+  [/^Staged changes and untracked files are kept\.$/, 'gc.staged_changes_and_untracked_files_are'],
+  [new RegExp(`^Discarded changes in ${QTY}\\.$`), 'gc.discarded_changes_in_qty', ['#qty']],
   [
     new RegExp(
       `^${QTY} will no longer be on the current branch \\(recoverable only through the reflog\\):$`,
     ),
-    (n) => `${q(n as string)} sẽ không còn nằm trên nhánh hiện tại (chỉ cứu lại được qua reflog):`,
+    'gc.qty_will_no_longer_be_on',
+    ['#qty'],
   ],
   [
     /^No uncommitted changes or commits would be lost\.$/,
-    () => 'Không mất thay đổi chưa commit hay commit nào.',
+    'gc.no_uncommitted_changes_or_commits_would',
   ],
   [
     /^Untracked files are kept unless the target commit contains them\.$/,
-    () => 'File chưa theo dõi được giữ nguyên, trừ khi commit đích có chứa chúng.',
+    'gc.untracked_files_are_kept_unless_the',
   ],
   [
     /^Hard-reset the current branch to (.+) \((\w+)\)\.$/,
-    (ref, sha) => `Reset cứng (--hard) nhánh hiện tại về ${ref} (${sha}).`,
+    'gc.hard_reset_the_current_branch_to',
+    ['ref', 'sha'],
   ],
-  [/^Reset to (\w+)\.$/, (sha) => `Đã reset về ${sha}.`],
-  [new RegExp(`^Delete ${QTY} from disk\\.$`), (n) => `Xóa ${q(n as string)} khỏi đĩa.`],
+  [/^Reset to (\w+)\.$/, 'gc.reset_to_sha', ['sha']],
+  [new RegExp(`^Delete ${QTY} from disk\\.$`), 'gc.delete_qty_from_disk', ['#qty']],
   [
     new RegExp(`^${QTY} will be permanently deleted; they are in no commit\\.$`),
-    (n) => `${q(n as string)} sẽ bị xóa vĩnh viễn; chúng không nằm trong commit nào.`,
+    'gc.qty_will_be_permanently_deleted_they',
+    ['#qty'],
   ],
   [
     /^Ignored files and nested repositories are kept\.$/,
-    () => 'File bị .gitignore và repository lồng bên trong được giữ nguyên.',
+    'gc.ignored_files_and_nested_repositories_are',
   ],
-  [new RegExp(`^Deleted ${QTY}\\.$`), (n) => `Đã xóa ${q(n as string)}.`],
-
-  // --- Force push ------------------------------------------------------------------------------
+  [new RegExp(`^Deleted ${QTY}\\.$`), 'gc.deleted_qty', ['#qty']],
   [
     /^(.+)\/(.+) will be overwritten with your local (.+)\.$/,
-    (remote, branch) => `${remote}/${branch} sẽ bị ghi đè bằng nhánh ${branch} cục bộ của bạn.`,
+    'gc.remote_branch_will_be_overwritten_with',
+    ['remote', 'branch', 'local'],
   ],
   [
     /^The push is refused if the remote changed since your last fetch \(--force-with-lease\)\.$/,
-    () =>
-      'Push bị từ chối nếu remote đã thay đổi kể từ lần fetch gần nhất của bạn (--force-with-lease).',
+    'gc.the_push_is_refused_if_the',
   ],
   [
     new RegExp(`^${QTY} on (.+) that you do not have locally will be lost for everyone:$`),
-    (n, ref) => `${q(n as string)} trên ${ref} mà bạn không có ở máy sẽ mất với mọi người:`,
+    'gc.qty_on_ref_that_you_do',
+    ['#qty', 'ref'],
   ],
   [
     /^No remote-tracking branch for (.+): fetch first to see what is there\.$/,
-    (ref) => `Chưa có nhánh theo dõi remote cho ${ref}: hãy fetch trước để biết trên remote có gì.`,
+    'gc.no_remote_tracking_branch_for_ref',
+    ['ref'],
   ],
-  [/^Force-push (.+) to (.+)\.$/, (b, r) => `Force push ${b} lên ${r}.`],
-  [/^Force-pushed (.+) to (.+)\.$/, (b, r) => `Đã force push ${b} lên ${r}.`],
-
-  // --- Amend, rebase ---------------------------------------------------------------------------
+  [/^Force-push (.+) to (.+)\.$/, 'gc.force_push_branch_to_remote', ['branch', 'remote']],
+  [/^Force-pushed (.+) to (.+)\.$/, 'gc.force_pushed_branch_to_remote', ['branch', 'remote']],
   [
     /^Commit (\w*) "(.*)" will be replaced by a new commit with a different id\.$/,
-    (sha, subject) =>
-      `Commit ${sha} "${subject}" sẽ được thay bằng một commit mới có mã (sha) khác.`,
+    'gc.commit_sha_subject_will_be_replaced',
+    ['sha', 'subject'],
   ],
-  [
-    new RegExp(`^${QTY} will be folded into it\\.$`),
-    (n) => `${q(n as string)} sẽ được gộp vào commit đó.`,
-  ],
+  [new RegExp(`^${QTY} will be folded into it\\.$`), 'gc.qty_will_be_folded_into_it', ['#qty']],
   [
     /^No staged changes: only the message \/ commit metadata changes\.$/,
-    () => 'Không có thay đổi đã stage: chỉ message / thông tin commit thay đổi.',
+    'gc.no_staged_changes_only_the_message',
   ],
   [
     /^This commit is already on (.+): publishing the amended commit will need a force push\.$/,
-    (refs) => `Commit này đã có trên ${refs}: để đẩy commit đã sửa lên sẽ cần force push.`,
+    'gc.this_commit_is_already_on_refs',
+    ['refs'],
   ],
-  [/^Amend the last commit\.$/, () => 'Sửa commit cuối (amend).'],
-  [/^Amended the last commit\.$/, () => 'Đã sửa commit cuối.'],
-  [/^Rebase (.+) onto (.+)\.$/, (b, onto) => `Rebase ${b} lên ${onto}.`],
-  [
-    /^No commits to replay: the branch is simply moved\.$/,
-    () => 'Không có commit nào cần áp dụng lại: nhánh chỉ được di chuyển.',
-  ],
+  [/^Amend the last commit\.$/, 'gc.amend_the_last_commit'],
+  [/^Amended the last commit\.$/, 'gc.amended_the_last_commit'],
+  [/^Rebase (.+) onto (.+)\.$/, 'gc.rebase_branch_onto_onto', ['branch', 'onto']],
+  [/^No commits to replay: the branch is simply moved\.$/, 'gc.no_commits_to_replay_the_branch'],
   [
     new RegExp(`^${QTY} will be rewritten and get new ids:$`),
-    (n) => `${q(n as string)} sẽ được viết lại và có mã (sha) mới:`,
+    'gc.qty_will_be_rewritten_and_get',
+    ['#qty'],
   ],
   [
     /^If a conflict occurs the rebase stops: resolve it and continue, skip the commit, or abort\.$/,
-    () => 'Nếu xung đột, rebase dừng lại: giải quyết rồi tiếp tục, bỏ qua commit đó, hoặc hủy.',
+    'gc.if_a_conflict_occurs_the_rebase',
   ],
   [
     /^If a conflict occurs the rebase is aborted and the repository is left as it was\.$/,
-    () => 'Nếu xung đột, rebase tự hủy và repository được giữ nguyên như cũ.',
+    'gc.if_a_conflict_occurs_the_rebase_2',
   ],
-  [/^Rebase onto (.+) stopped\.$/, (onto) => `Rebase lên ${onto} đã dừng.`],
+  [/^Rebase onto (.+) stopped\.$/, 'gc.rebase_onto_onto_stopped', ['onto']],
   [
     /^The rebase stopped \(conflicts\?\) and was aborted; the repository is unchanged\.$/,
-    () => 'Rebase đã dừng (có thể do xung đột) và bị hủy; repository không thay đổi.',
+    'gc.the_rebase_stopped_conflicts_and_was',
   ],
-  [/^Rebased onto (.+)\.$/, (onto) => `Đã rebase lên ${onto}.`],
-
-  // --- Remotes, branches, tags -----------------------------------------------------------------
-  [/^Add remote (.+?) \((.*)\)\.$/, (name, url) => `Thêm remote ${name} (${url}).`],
+  [/^Rebased onto (.+)\.$/, 'gc.rebased_onto_onto', ['onto']],
+  [/^Add remote (.+?) \((.*)\)\.$/, 'gc.add_remote_name_url', ['name', 'url']],
   [
     /^Nothing is downloaded; run fetch to see its branches\.$/,
-    () => 'Chưa tải gì về; hãy fetch để thấy các nhánh của nó.',
+    'gc.nothing_is_downloaded_run_fetch_to',
   ],
-  [/^Added remote (.+)\.$/, (name) => `Đã thêm remote ${name}.`],
-  [/^Rename remote (.+) to (.+)\.$/, (a, b) => `Đổi tên remote ${a} thành ${b}.`],
+  [/^Added remote (.+)\.$/, 'gc.added_remote_name', ['name']],
+  [/^Rename remote (.+) to (.+)\.$/, 'gc.rename_remote_from_to_to', ['from', 'to']],
   [
     /^Remote-tracking branches and upstream settings are renamed with it\.$/,
-    () => 'Các nhánh theo dõi remote và cấu hình upstream được đổi tên theo.',
+    'gc.remote_tracking_branches_and_upstream_settings',
   ],
-  [/^Renamed remote (.+) to (.+)\.$/, (a, b) => `Đã đổi tên remote ${a} thành ${b}.`],
+  [/^Renamed remote (.+) to (.+)\.$/, 'gc.renamed_remote_from_to_to', ['from', 'to']],
   [
     /^Set the (push|fetch) URL of (.+) to (.*)\.$/,
-    (kind, name, url) => `Đặt URL ${kind === 'push' ? 'push' : 'fetch'} của ${name} thành ${url}.`,
+    'gc.set_the_kind_url_of_name',
+    ['kind', 'name', 'url'],
   ],
-  [/^Updated the URL of (.+)\.$/, (name) => `Đã cập nhật URL của ${name}.`],
-  [/^Remove remote (.+)\.$/, (name) => `Gỡ remote ${name}.`],
-  [/^The URL (.*) is forgotten\.$/, (url) => `URL ${url} sẽ bị quên.`],
+  [/^Updated the URL of (.+)\.$/, 'gc.updated_the_url_of_name', ['name']],
+  [/^Remove remote (.+)\.$/, 'gc.remove_remote_name', ['name']],
+  [/^The URL (.*) is forgotten\.$/, 'gc.the_url_url_is_forgotten', ['url']],
   [
     new RegExp(`^${QTY} will be deleted locally; the remote itself is untouched\\.$`),
-    (n) => `${q(n as string)} sẽ bị xóa ở máy bạn; bản thân remote không bị đụng tới.`,
+    'gc.qty_will_be_deleted_locally_the',
+    ['#qty'],
   ],
-  [/^Removed remote (.+)\.$/, (name) => `Đã gỡ remote ${name}.`],
-  [/^Rename branch (.+) to (.+)\.$/, (a, b) => `Đổi tên nhánh ${a} thành ${b}.`],
+  [/^Removed remote (.+)\.$/, 'gc.removed_remote_name', ['name']],
+  [/^Rename branch (.+) to (.+)\.$/, 'gc.rename_branch_from_to_to', ['from', 'to']],
   [
     /^The remote branch is not renamed; push the new name to publish it\.$/,
-    () => 'Nhánh trên remote không được đổi tên; hãy push tên mới để công bố.',
+    'gc.the_remote_branch_is_not_renamed',
   ],
-  [/^Renamed branch (.+) to (.+)\.$/, (a, b) => `Đã đổi tên nhánh ${a} thành ${b}.`],
-  [/^Unset the upstream of (.+)\.$/, (b) => `Bỏ upstream của ${b}.`],
-  [/^Track (.+) from (.+)\.$/, (tracking, b) => `Cho ${b} theo dõi ${tracking}.`],
-  [/^(.+) now tracks (.+)\.$/, (b, tracking) => `${b} giờ theo dõi ${tracking}.`],
-  [
-    /^Create (annotated|lightweight) tag (.+)\.$/,
-    (kind, name) =>
-      `Tạo tag ${kind === 'annotated' ? 'có chú thích' : 'nhẹ (lightweight)'} ${name}.`,
-  ],
-  [/^The tag is local until pushed\.$/, () => 'Tag chỉ nằm ở máy bạn cho tới khi được push.'],
-  [/^Created tag (.+)\.$/, (name) => `Đã tạo tag ${name}.`],
-  [/^Delete local tag (.+)\.$/, (name) => `Xóa tag cục bộ ${name}.`],
+  [/^Renamed branch (.+) to (.+)\.$/, 'gc.renamed_branch_from_to_to', ['from', 'to']],
+  [/^Unset the upstream of (.+)\.$/, 'gc.unset_the_upstream_of_branch', ['branch']],
+  [/^Track (.+) from (.+)\.$/, 'gc.track_tracking_from_branch', ['tracking', 'branch']],
+  [/^(.+) now tracks (.+)\.$/, 'gc.branch_now_tracks_tracking', ['branch', 'tracking']],
+  [/^Create annotated tag (.+)\.$/, 'gc.create_annotated_tag_name', ['name']],
+  [/^Create lightweight tag (.+)\.$/, 'gc.create_lightweight_tag_name', ['name']],
+  [/^The tag is local until pushed\.$/, 'gc.the_tag_is_local_until_pushed'],
+  [/^Created tag (.+)\.$/, 'gc.created_tag_name', ['name']],
+  [/^Delete local tag (.+)\.$/, 'gc.delete_local_tag_name', ['name']],
   [
     /^Only the local tag is deleted; a tag already pushed stays on the remote\.$/,
-    () => 'Chỉ xóa tag cục bộ; tag đã push vẫn còn trên remote.',
+    'gc.only_the_local_tag_is_deleted',
   ],
-  [/^Deleted tag (.+)\.$/, (name) => `Đã xóa tag ${name}.`],
+  [/^Deleted tag (.+)\.$/, 'gc.deleted_tag_name', ['name']],
   [
     /^Not forced: the remote rejects the push if it already has a different tag\.$/,
-    () => 'Không dùng force: remote từ chối push nếu đã có tag khác cùng tên.',
+    'gc.not_forced_the_remote_rejects_the_2',
   ],
-  // --- Merge, cherry-pick, revert --------------------------------------------------------------
-  [/^Already up to date: nothing to merge\.$/, () => 'Đã cập nhật: không có gì để merge.'],
+  [/^Already up to date: nothing to merge\.$/, 'gc.already_up_to_date_nothing_to'],
   [
     new RegExp(`^${QTY} from (.+) will be merged:$`),
-    (n, ref) => `${q(n as string)} từ ${ref} sẽ được merge:`,
+    'gc.qty_from_ref_will_be_merged',
+    ['#qty', 'ref'],
   ],
   [
     /^Squash: the changes are staged but not committed; commit them yourself\.$/,
-    () => 'Squash: thay đổi được stage nhưng chưa commit; bạn tự commit.',
+    'gc.squash_the_changes_are_staged_but',
   ],
   [
     /^The branch fast-forwards: no merge commit is created\.$/,
-    () => 'Nhánh được fast-forward: không tạo commit merge.',
+    'gc.the_branch_fast_forwards_no_merge',
   ],
   [
     /^A merge commit is created\. If files conflict the merge stays in progress for you to resolve\.$/,
-    () => 'Một commit merge được tạo. Nếu file xung đột, merge được giữ dở dang để bạn giải quyết.',
+    'gc.a_merge_commit_is_created_if',
   ],
-  [/^Merge (.+) into (.+)\.$/, (ref, b) => `Merge ${ref} vào ${b}.`],
-  [/^Merge of (.+)\.$/, (ref) => `Đã merge ${ref}.`],
+  [/^Merge (.+) into (.+)\.$/, 'gc.merge_ref_into_branch', ['ref', 'branch']],
+  [/^Merge of (.+)\.$/, 'gc.merge_of_ref', ['ref']],
   [
-    new RegExp(`^Cherry-pick ${QTY}( without committing)?\\.$`),
-    (n, nc) => `Cherry-pick ${q(n as string)}${nc ? ' (chưa commit)' : ''}.`,
+    new RegExp(`^Cherry-pick ${QTY} without committing\\.$`),
+    'gc.cherry_pick_qty_without_committing',
+    ['#qty'],
   ],
+  [new RegExp(`^Cherry-pick ${QTY}\\.$`), 'gc.cherry_pick_qty', ['#qty']],
   [
     /^The changes are applied to the working tree and index; nothing is committed\.$/,
-    () => 'Thay đổi được áp dụng vào cây làm việc và index; chưa commit gì.',
+    'gc.the_changes_are_applied_to_the',
   ],
   [
     /^Each commit is applied in this order and committed with a new id\.$/,
-    () => 'Từng commit được áp dụng theo thứ tự này và commit với mã (sha) mới.',
+    'gc.each_commit_is_applied_in_this',
   ],
   [
     /^If a commit conflicts the cherry-pick stays in progress: resolve, then continue, skip or abort\.$/,
-    () =>
-      'Nếu một commit xung đột, cherry-pick được giữ dở dang: giải quyết rồi tiếp tục, bỏ qua hoặc hủy.',
+    'gc.if_a_commit_conflicts_the_cherry',
   ],
-  [new RegExp(`^Cherry-pick of ${QTY}\\.$`), (n) => `Đã cherry-pick ${q(n as string)}.`],
-  [/^Revert (.+)\.$/, (line) => `Revert ${line}.`],
+  [new RegExp(`^Cherry-pick of ${QTY}\\.$`), 'gc.cherry_pick_of_qty', ['#qty']],
+  [/^Revert (.+)\.$/, 'gc.revert_line', ['line']],
   [
     /^The reverse changes are applied to the working tree and index; nothing is committed\.$/,
-    () => 'Thay đổi đảo ngược được áp dụng vào cây làm việc và index; chưa commit gì.',
+    'gc.the_reverse_changes_are_applied_to',
   ],
   [
     /^A new commit that undoes this commit is created; history is not rewritten\.$/,
-    () => 'Một commit mới đảo ngược commit này được tạo; lịch sử không bị viết lại.',
+    'gc.a_new_commit_that_undoes_this',
   ],
-  // --- Continue, skip, abort -------------------------------------------------------------------
-  [/^Continue the (.+) in progress\.$/, (what) => `Tiếp tục ${noun(what as string)} đang dở.`],
+  [/^Continue the (.+) in progress\.$/, 'gc.continue_the_what_in_progress', ['~what']],
   [
     /^The merge commit is created from the resolved files\.$/,
-    () => 'Commit merge được tạo từ các file đã giải quyết.',
+    'gc.the_merge_commit_is_created_from',
   ],
   [
     /^The current step is committed and the remaining steps run\.$/,
-    () => 'Bước hiện tại được commit và các bước còn lại được chạy.',
+    'gc.the_current_step_is_committed_and',
   ],
   [
     /^Skip the current commit of the (.+) in progress\.$/,
-    (what) => `Bỏ qua commit hiện tại của ${noun(what as string)} đang dở.`,
+    'gc.skip_the_current_commit_of_the',
+    ['~what'],
   ],
   [
     /^The changes of the commit that stopped are discarded; the remaining steps run\.$/,
-    () => 'Thay đổi của commit đang dừng bị bỏ; các bước còn lại được chạy.',
+    'gc.the_changes_of_the_commit_that',
   ],
-  [/^Abort the (.+) in progress\.$/, (what) => `Hủy ${noun(what as string)} đang dở.`],
+  [/^Abort the (.+) in progress\.$/, 'gc.abort_the_what_in_progress', ['~what']],
   [
     /^The repository goes back to the state before the operation started; conflict resolutions made so far are discarded\.$/,
-    () =>
-      'Repository quay về trạng thái trước khi thao tác bắt đầu; phần xung đột đã giải quyết cho tới giờ bị bỏ.',
+    'gc.the_repository_goes_back_to_the',
   ],
-
-  // --- Stash -----------------------------------------------------------------------------------
-  [
-    new RegExp(`^Stash ${QTY}(?:: (.+))?\\.$`),
-    (n, msg) => `Cất ${q(n as string)} vào stash${msg ? `: ${msg}` : ''}.`,
-  ],
+  [new RegExp(`^Stash ${QTY}: (.+)\\.$`), 'gc.stash_qty_msg', ['#qty', 'msg']],
+  [new RegExp(`^Stash ${QTY}\\.$`), 'gc.stash_qty', ['#qty']],
   [
     /^The changes are saved in a new stash entry and removed from the working tree\.$/,
-    () => 'Thay đổi được lưu vào một stash mới và gỡ khỏi cây làm việc.',
+    'gc.the_changes_are_saved_in_a',
   ],
-  [/^Staged changes stay in the index\.$/, () => 'Thay đổi đã stage vẫn nằm trong index.'],
-  [/^The index is reset as well\.$/, () => 'Index cũng được reset.'],
-  [/^Stashed local changes\.$/, () => 'Đã cất thay đổi cục bộ vào stash.'],
-  [
-    /^(Apply|Pop) (stash@\{\d+\}) \((.*)\)\.$/,
-    (mode, sel, msg) => `${mode === 'Apply' ? 'Apply' : 'Pop'} ${sel} (${msg}).`,
-  ],
-  [/^The stash entry is kept\.$/, () => 'Stash được giữ lại.'],
+  [/^Staged changes stay in the index\.$/, 'gc.staged_changes_stay_in_the_index'],
+  [/^The index is reset as well\.$/, 'gc.the_index_is_reset_as_well'],
+  [/^Stashed local changes\.$/, 'gc.stashed_local_changes'],
+  [/^(Apply|Pop) (stash@\{\d+\}) \((.*)\)\.$/, 'gc.mode_sel_msg', ['mode', 'sel', 'msg']],
+  [/^The stash entry is kept\.$/, 'gc.the_stash_entry_is_kept'],
   [
     /^The stash entry is dropped after it applied cleanly; on conflicts it is kept\.$/,
-    () => 'Stash bị xóa sau khi áp dụng sạch; nếu xung đột thì được giữ lại.',
+    'gc.the_stash_entry_is_dropped_after',
   ],
-  [
-    /^(Apply|Pop) of (stash@\{\d+\})\.$/,
-    (mode, sel) => `Đã ${mode === 'Apply' ? 'apply' : 'pop'} ${sel}.`,
-  ],
-  [/^Drop (stash@\{\d+\}) \((.*)\)\.$/, (sel, msg) => `Xóa ${sel} (${msg}).`],
+  [/^Apply of (stash@\{\d+\})\.$/, 'gc.apply_of_sel', ['sel']],
+  [/^Pop of (stash@\{\d+\})\.$/, 'gc.pop_of_sel', ['sel']],
+  [/^Drop (stash@\{\d+\}) \((.*)\)\.$/, 'gc.drop_sel_msg', ['sel', 'msg']],
   [
     new RegExp(
-      `^The stash entry (stash@\\{\\d+\\}) "(.*)" holds ${QTY} \\(\\+(\\d+) -(\\d+)\\)(?: and ${QTY})?; they will be deleted\\.$`,
+      `^The stash entry (stash@\\{\\d+\\}) "(.*)" holds ${QTY} \\(\\+(\\d+) -(\\d+)\\) and ${QTY}; they will be deleted\\.$`,
     ),
-    (sel, msg, files, add, del, untracked) =>
-      `Stash ${sel} "${msg}" chứa ${q(files as string)} (+${add} -${del})${untracked ? ` và ${q(untracked)}` : ''}; chúng sẽ bị xóa.`,
+    'gc.the_stash_entry_sel_msg_holds',
+    ['sel', 'msg', '#files', 'add', 'del', '#untracked'],
+  ],
+  [
+    new RegExp(
+      `^The stash entry (stash@\\{\\d+\\}) "(.*)" holds ${QTY} \\(\\+(\\d+) -(\\d+)\\); they will be deleted\\.$`,
+    ),
+    'gc.the_stash_entry_sel_msg_holds_2',
+    ['sel', 'msg', '#files', 'add', 'del'],
   ],
   [
     /^Entries after it are renumbered\. The commit (\w+) stays in git's object store until it is pruned\.$/,
-    (sha) =>
-      `Các stash phía sau được đánh số lại. Commit ${sha} vẫn còn trong kho đối tượng của git cho tới khi bị dọn.`,
+    'gc.entries_after_it_are_renumbered_the',
+    ['sha'],
   ],
   [
     /^The new branch starts at the commit the stash was made on, the stash is applied and then dropped\.$/,
-    () => 'Nhánh mới bắt đầu tại commit mà stash được tạo trên đó, stash được áp dụng rồi xóa.',
+    'gc.the_new_branch_starts_at_the',
   ],
-  // --- Reset (soft / mixed) --------------------------------------------------------------------
-  [/^No commit leaves the branch\.$/, () => 'Không có commit nào rời khỏi nhánh.'],
-  [
-    /^The changes of those commits stay staged\.$/,
-    () => 'Thay đổi của các commit đó được giữ ở trạng thái đã stage.',
-  ],
+  [/^No commit leaves the branch\.$/, 'gc.no_commit_leaves_the_branch'],
+  [/^The changes of those commits stay staged\.$/, 'gc.the_changes_of_those_commits_stay'],
   [
     /^The changes of those commits stay in the working tree, unstaged; the index is reset\.$/,
-    () => 'Thay đổi của các commit đó được giữ trong cây làm việc, chưa stage; index được reset.',
+    'gc.the_changes_of_those_commits_stay_2',
   ],
   [
-    /^Reset \((soft|mixed)\) the current branch to (.+) \((\w+)\)\.$/,
-    (mode, ref, sha) =>
-      `Reset ${mode === 'soft' ? 'mềm (--soft)' : '(--mixed)'} nhánh hiện tại về ${ref} (${sha}).`,
+    /^Reset \(soft\) the current branch to (.+) \((\w+)\)\.$/,
+    'gc.reset_soft_the_current_branch_to',
+    ['ref', 'sha'],
   ],
   [
-    /^Reset \((soft|mixed)\) to (\w+)\.$/,
-    (mode, sha) => `Đã reset ${mode === 'soft' ? 'mềm (--soft)' : '(--mixed)'} về ${sha}.`,
+    /^Reset \(mixed\) the current branch to (.+) \((\w+)\)\.$/,
+    'gc.reset_mixed_the_current_branch_to',
+    ['ref', 'sha'],
   ],
-
-  // --- Interactive rebase ----------------------------------------------------------------------
+  [/^Reset \(soft\) to (\w+)\.$/, 'gc.reset_soft_to_sha', ['sha']],
+  [/^Reset \(mixed\) to (\w+)\.$/, 'gc.reset_mixed_to_sha', ['sha']],
   [
     /^Interactive rebase of (\d+) commit\(s\): (\d+) drop, (\d+) squash\/fixup, (\d+) reword, (\d+) edit\. Onto (.+)\.$/,
-    (total, drop, squash, reword, edit, onto) =>
-      `Rebase tương tác ${total} commit lên ${onto}: ${drop} bỏ (drop), ${squash} gộp (squash/fixup), ${reword} đổi message (reword), ${edit} dừng để sửa (edit).`,
+    'gc.interactive_rebase_of_total_commit_s',
+    ['total', 'drop', 'squash', 'reword', 'edit', 'onto'],
   ],
   [
     /^(\d+) commit\(s\) will be dropped and disappear from the branch \(recoverable only through the reflog\):$/,
-    (n) => `${n} commit sẽ bị bỏ và biến mất khỏi nhánh (chỉ cứu lại được qua reflog):`,
+    'gc.count_commit_s_will_be_dropped',
+    ['count'],
   ],
   [
     /^(\d+) commit\(s\) will be combined into (.+):$/,
-    (n, target) => `${n} commit sẽ được gộp vào ${target}:`,
+    'gc.count_commit_s_will_be_combined',
+    ['count', 'target'],
   ],
   [
-    /^(\s+- )(squash|fixup) (.*?)( \(its message is discarded\))?$/,
-    (prefix, action, label, discarded) =>
-      `${prefix}${action} ${label}${discarded ? ' (bỏ message của commit này)' : ''}`,
+    /^(\s+- )(squash|fixup) (.*) \(its message is discarded\)$/,
+    'gc.prefix_action_label_its_message_is',
+    ['prefix', 'action', 'label'],
   ],
-  [/^Reword (.+) -> "(.*)"$/, (label, message) => `Đổi message của ${label} thành "${message}"`],
+  [/^(\s+- )(squash|fixup) (.*)$/, 'gc.prefix_action_label', ['prefix', 'action', 'label']],
+  [/^Reword (.+) -> "(.*)"$/, 'gc.reword_label_message', ['label', 'message']],
   [
     /^The rebase will stop after (.+) so you can edit it\.$/,
-    (label) => `Rebase sẽ dừng sau ${label} để bạn sửa.`,
+    'gc.the_rebase_will_stop_after_label',
+    ['label'],
   ],
-  [/^The order of the commits changes\.$/, () => 'Thứ tự các commit thay đổi.'],
+  [/^The order of the commits changes\.$/, 'gc.the_order_of_the_commits_changes'],
   [
     /^(\d+) commit\(s\) are replayed and get new ids; the branch moves to the rewritten head\.$/,
-    (n) =>
-      `${n} commit được áp dụng lại và có mã (sha) mới; nhánh chuyển sang đầu mới đã viết lại.`,
+    'gc.count_commit_s_are_replayed_and',
+    ['count'],
   ],
   [
     /^If a commit conflicts the rebase stops: resolve and continue, skip the commit, or abort\.$/,
-    () =>
-      'Nếu một commit xung đột, rebase dừng lại: giải quyết rồi tiếp tục, bỏ qua commit đó, hoặc hủy.',
+    'gc.if_a_commit_conflicts_the_rebase',
   ],
   [
     /^If a commit conflicts the rebase is aborted and the repository is left as it was\.$/,
-    () => 'Nếu một commit xung đột, rebase tự hủy và repository được giữ nguyên như cũ.',
+    'gc.if_a_commit_conflicts_the_rebase_2',
   ],
   [
     /^The rebase stopped \(conflict or failure\) and was aborted; the repository is unchanged\.$/,
-    () => 'Rebase đã dừng (xung đột hoặc lỗi) và bị hủy; repository không thay đổi.',
+    'gc.the_rebase_stopped_conflict_or_failure',
   ],
-
-  // --- Results of continue / skip / abort / drop / interactive rebase --------------------------
-  [/^Continue\.$/, () => 'Đã tiếp tục.'],
-  [/^Skip\.$/, () => 'Đã bỏ qua commit đang dừng.'],
-  [/^Aborted\.$/, () => 'Đã hủy thao tác đang dở; repository quay về trạng thái trước đó.'],
-  [/^Dropped (stash@\{\d+\})\.$/, (sel) => `Đã xóa ${sel}.`],
-  [/^Interactive rebase\.$/, () => 'Đã rebase tương tác.'],
-
-  // --- Resolve a conflicted file ---------------------------------------------------------------
-  [/^Resolve (.+) \((ours|theirs|manual)\)\.$/, (file, how) => `Giải quyết ${file} (${how}).`],
+  [/^Continue\.$/, 'gc.continue'],
+  [/^Skip\.$/, 'gc.skip'],
+  [/^Aborted\.$/, 'gc.aborted'],
+  [/^Dropped (stash@\{\d+\})\.$/, 'gc.dropped_sel', ['sel']],
+  [/^Interactive rebase\.$/, 'gc.interactive_rebase'],
+  [/^Resolve (.+) \((ours|theirs|manual)\)\.$/, 'gc.resolve_file_how', ['file', 'how']],
   [
     /^The file is replaced by the given content and staged as resolved\.$/,
-    () => 'File được thay bằng nội dung đã cho và được stage là đã giải quyết.',
+    'gc.the_file_is_replaced_by_the',
   ],
   [
     /^The given content is saved in the working tree; the file stays conflicted until marked resolved\.$/,
-    () =>
-      'Nội dung đã cho được lưu vào cây làm việc; file vẫn ở trạng thái xung đột cho tới khi được đánh dấu đã giải quyết.',
+    'gc.the_given_content_is_saved_in',
   ],
+  [/^The file takes our version and is staged as resolved\.$/, 'gc.the_file_takes_our_version_and'],
   [
-    /^The file takes (our|their) version and is staged as resolved\.$/,
-    (side) =>
-      `File lấy phiên bản ${side === 'our' ? 'ours' : 'theirs'} và được stage là đã giải quyết.`,
+    /^The file takes their version and is staged as resolved\.$/,
+    'gc.the_file_takes_their_version_and',
   ],
+  [/^Our side deleted the file: the deletion is accepted\.$/, 'gc.our_side_deleted_the_file_the'],
   [
-    /^(Our|Their) side deleted the file: the deletion is accepted\.$/,
-    (side) => `Phía ${side === 'Our' ? 'ours' : 'theirs'} đã xóa file: chấp nhận việc xóa.`,
+    /^Their side deleted the file: the deletion is accepted\.$/,
+    'gc.their_side_deleted_the_file_the',
   ],
-  [
-    new RegExp(`^(Resolved|Saved) (.+); ${QTY} left\\.$`),
-    (verb, file, n) =>
-      `${verb === 'Resolved' ? 'Đã giải quyết' : 'Đã lưu'} ${file}; còn ${q(n as string)}.`,
-  ],
-  [new RegExp(`^${QTY} left\\.$`), (n) => `Còn ${q(n as string)}.`],
+  [new RegExp(`^Resolved (.+); ${QTY} left\\.$`), 'gc.resolved_file_qty_left', ['file', '#qty']],
+  [new RegExp(`^Saved (.+); ${QTY} left\\.$`), 'gc.saved_file_qty_left', ['file', '#qty']],
+  [new RegExp(`^${QTY} left\\.$`), 'gc.qty_left', ['#qty']],
 ];
 
-/** One server sentence in Vietnamese, or the sentence unchanged when it is not a known pattern. */
+function paramsOf(names: readonly string[], groups: readonly string[]): MessageParams {
+  const params: MessageParams = {};
+  names.forEach((raw, index) => {
+    const value = groups[index] ?? '';
+    if (raw.startsWith('#')) params[raw.slice(1)] = translateQuantity(value);
+    else if (raw.startsWith('~')) {
+      params[raw.slice(1)] = value === 'operation' ? translateDynamic('gc.noun.operation') : value;
+    } else params[raw] = value;
+  });
+  return params;
+}
+
+/** One server sentence in the current language, or the sentence unchanged when it is not a known pattern. */
 export function translateGitText(text: string): string {
-  for (const [pattern, render] of RULES) {
+  for (const [pattern, key, names = []] of RULES) {
     const match = pattern.exec(text);
-    if (match) return render(...match.slice(1).map((group) => group ?? ''));
+    if (match) return translateDynamic(key, paramsOf(names, match.slice(1)));
   }
   return text;
 }
@@ -538,18 +526,19 @@ export function translateDescription(
   };
 }
 
-const SIDE_LABELS: Record<string, string> = {
-  'Current version': 'phiên bản hiện tại',
-  'Incoming version': 'phiên bản đến',
-  'Current branch': 'nhánh hiện tại',
-  'Branch being merged': 'nhánh đang được merge',
-  'Branch being rebased onto': 'nhánh đang rebase lên',
-  'Commit being replayed': 'commit đang được áp lại',
-  'Cherry-picked commit': 'commit được cherry-pick',
-  'Reverted change': 'thay đổi được revert',
+const SIDE_LABEL_KEYS: Record<string, string> = {
+  'Current version': 'gc.side.currentVersion',
+  'Incoming version': 'gc.side.incomingVersion',
+  'Current branch': 'gc.side.currentBranch',
+  'Branch being merged': 'gc.side.branchBeingMerged',
+  'Branch being rebased onto': 'gc.side.branchBeingRebasedOnto',
+  'Commit being replayed': 'gc.side.commitBeingReplayed',
+  'Cherry-picked commit': 'gc.side.cherryPickedCommit',
+  'Reverted change': 'gc.side.revertedChange',
 };
 
-/** Vietnamese name of a conflict side ("ours"/"theirs") as labelled by the server. */
+/** Name of a conflict side ("ours"/"theirs") as labelled by the server, in the current language. */
 export function translateSideLabel(label: string): string {
-  return SIDE_LABELS[label] ?? label;
+  const key = SIDE_LABEL_KEYS[label];
+  return key ? translateDynamic(key) : label;
 }

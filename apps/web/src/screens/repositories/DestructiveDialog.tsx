@@ -8,6 +8,7 @@ import type {
 import { describeGitOperation, executeGitOperation } from '../../api/git';
 import { describeOperation, executeOperation } from '../../api/git-advanced';
 import type { GitTarget } from '../../api/git-target';
+import { useT } from '../../i18n';
 import {
   confirmationReasonText,
   confirmGate,
@@ -45,6 +46,7 @@ export function useDestructiveFlow(
   /** Called when execution fails for a reason other than a refused confirmation. */
   onFailure?: (error: unknown) => void,
 ) {
+  const { t } = useT();
   const ownerKind = typeof owner === 'string' ? 'project-id' : owner.kind;
   const ownerId = typeof owner === 'string' ? owner : owner.id;
   const describeRequest = useCallback(
@@ -110,8 +112,8 @@ export function useDestructiveFlow(
       if (refused) {
         const reasonText = refused.reason
           ? confirmationReasonText[refused.reason]
-          : 'Xác nhận không còn hiệu lực.';
-        const notice = `${reasonText} Chưa có gì bị thay đổi. Đọc kỹ mô tả mới bên dưới và xác nhận lại nếu vẫn muốn thực hiện.`;
+          : t('git.dialog.confirmInvalid');
+        const notice = t('git.dialog.staleNotice', { reason: reasonText });
         if (refused.description) {
           setNow(Date.now());
           setFlow({
@@ -151,9 +153,7 @@ export function useDestructiveFlow(
       flow={flow}
       now={now}
       onConfirm={() => void confirm()}
-      onRefresh={() =>
-        void describe(flow.request, 'Mô tả đã được làm mới; xác nhận lại để tiếp tục.', flow.extra)
-      }
+      onRefresh={() => void describe(flow.request, t('git.dialog.refreshed'), flow.extra)}
       onClose={close}
     />
   ) : null;
@@ -174,7 +174,8 @@ function DestructiveDialog({
   onRefresh: () => void;
   onClose: () => void;
 }) {
-  // The server describes in English; the UI shows the same facts in Vietnamese.
+  // The server describes in English; the UI shows the same facts in the current language.
+  const { t } = useT();
   const description = flow.description ? translateDescription(flow.description) : null;
   // The server names what it classified (a `pull` by rebase is described as `pullRebase`).
   const operation = description?.operation ?? flow.request.operation;
@@ -186,7 +187,7 @@ function DestructiveDialog({
   return (
     <Modal
       open
-      title={`Xác nhận: ${label}`}
+      title={t('git.dialog.confirmTitle', { label })}
       onCancel={onClose}
       mask={{ closable: false }}
       keyboard={!executing}
@@ -196,10 +197,10 @@ function DestructiveDialog({
       footer={
         <>
           <Button autoFocus disabled={executing} onClick={onClose}>
-            Hủy, giữ nguyên
+            {t('git.dialog.cancel')}
           </Button>
           {gate && !gate.ok && gate.reason === 'expired' ? (
-            <Button onClick={onRefresh}>Làm mới mô tả</Button>
+            <Button onClick={onRefresh}>{t('git.dialog.refresh')}</Button>
           ) : null}
           <Button
             danger
@@ -214,15 +215,17 @@ function DestructiveDialog({
       }
     >
       {flow.phase === 'describing' ? (
-        <Typography.Text role="status">Đang mô tả chính xác điều sẽ xảy ra…</Typography.Text>
+        <Typography.Text role="status">{t('git.dialog.describing')}</Typography.Text>
       ) : null}
-      {executing ? <Typography.Text role="status">Đang thực hiện {label}…</Typography.Text> : null}
+      {executing ? (
+        <Typography.Text role="status">{t('git.dialog.executing', { label })}</Typography.Text>
+      ) : null}
       {flow.notice ? (
         <Alert
           className="dwp-git-dialog-block"
           type="warning"
           showIcon
-          title="Mô tả đã thay đổi"
+          title={t('git.dialog.noticeTitle')}
           description={flow.notice}
           role="alert"
         />
@@ -237,16 +240,16 @@ function DestructiveDialog({
             title={description.summary}
             description={
               description.destructive
-                ? 'Portal không có nút hoàn tác. Xem phần Hậu quả để biết cách cứu (nếu có).'
-                : 'Thao tác này không hủy diệt.'
+                ? t('git.dialog.irreversible')
+                : t('git.dialog.nonDestructive')
             }
           />
           {description.affectedFiles.length > 0 ? (
             <div className="dwp-git-dialog-block">
               <Typography.Text strong>
-                {description.affectedFiles.length} file bị ảnh hưởng:
+                {t('git.dialog.affectedFiles', { n: description.affectedFiles.length })}
               </Typography.Text>
-              <ul className="dwp-git-file-list" aria-label="File bị ảnh hưởng">
+              <ul className="dwp-git-file-list" aria-label={t('git.dialog.affectedAria')}>
                 {description.affectedFiles.map((file) => (
                   <li key={file}>
                     <code>{file}</code>
@@ -257,8 +260,8 @@ function DestructiveDialog({
           ) : null}
           {description.consequences.length > 0 ? (
             <div className="dwp-git-dialog-block">
-              <Typography.Text strong>Hậu quả:</Typography.Text>
-              <ul className="dwp-git-consequences" aria-label="Hậu quả">
+              <Typography.Text strong>{t('git.dialog.consequences')}</Typography.Text>
+              <ul className="dwp-git-consequences" aria-label={t('git.dialog.consequencesAria')}>
                 {description.consequences.map((item, index) => (
                   <li key={`${index}:${item}`}>{item}</li>
                 ))}
@@ -272,18 +275,18 @@ function DestructiveDialog({
               role="alert"
               title={
                 gate.reason === 'expired'
-                  ? 'Mã xác nhận đã hết hạn'
-                  : 'Thao tác này không có mã xác nhận'
+                  ? t('git.dialog.tokenExpired.title')
+                  : t('git.dialog.noToken.title')
               }
               description={
                 gate.reason === 'expired'
-                  ? 'Chọn “Làm mới mô tả” để xem lại điều sẽ xảy ra với trạng thái hiện tại rồi xác nhận lại.'
-                  : 'Máy chủ không cấp mã nên portal không thực hiện thao tác này.'
+                  ? t('git.dialog.tokenExpired.desc')
+                  : t('git.dialog.noToken.desc')
               }
             />
           ) : seconds !== null ? (
             <Typography.Text type="secondary">
-              Mã xác nhận dùng một lần, hết hạn sau {seconds} giây.
+              {t('git.dialog.tokenHint', { n: seconds })}
             </Typography.Text>
           ) : null}
         </>

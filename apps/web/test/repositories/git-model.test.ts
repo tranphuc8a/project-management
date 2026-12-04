@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GitBranchStatus, GitOperationDescription, GitStatus } from '@dwp/contracts';
 import { ApiClientError } from '../../src/api/client';
+import { setLanguagePreference } from '../../src/i18n';
 import {
+  areaTitles,
+  changeKindLabels,
   commitCheck,
   confirmGate,
+  confirmationReasonText,
+  diffSpoken,
+  pluralFiles,
   describeBranch,
   describeGitError,
   destructiveLabel,
@@ -337,9 +343,10 @@ describe('error mapping', () => {
     expect(auth.description).toContain('ssh key');
     expect(auth.description).toContain('không lưu');
     expect(auth.stderr).toBe('denied');
+    // Anything the table does not know keeps the server text, labelled as such.
     expect(describeGitError(new Error('boom'))).toMatchObject({
       kind: 'other',
-      description: 'boom',
+      description: 'Nội dung từ máy chủ: boom',
     });
   });
 });
@@ -352,5 +359,58 @@ describe('remote URLs', () => {
     expect(maskRemoteUrl('https://***@github.com/a/b.git')).toBe('https://***@github.com/a/b.git');
     expect(maskRemoteUrl('git@github.com:a/b.git')).toBe('git@github.com:a/b.git');
     expect(maskRemoteUrl(null)).toBe('—');
+  });
+});
+
+describe('English wording', () => {
+  beforeEach(() => setLanguagePreference('en'));
+  afterEach(() => setLanguagePreference('vi'));
+
+  const base = { ...status().branch };
+
+  it('words branch, sync and commit rules in English', () => {
+    expect(describeBranch({ ...base, name: null, detached: true })).toBe(
+      'Detached HEAD at abcdef1',
+    );
+    expect(syncText(base)).toBe('In sync with origin/main');
+    expect(syncText({ ...base, ahead: 1 })).toBe('1 commit ahead of origin/main');
+    expect(syncText({ ...base, behind: 3 })).toBe('3 commits behind origin/main');
+    expect(syncText({ ...base, ahead: 2, behind: 1 })).toBe('2 ahead, 1 behind origin/main');
+    expect(syncText({ ...base, upstream: null })).toBe('No upstream yet');
+    expect(commitCheck(status(), 'm')).toEqual({ ok: false, reason: 'No files are staged yet.' });
+    expect(pluralFiles(1)).toBe('1 file');
+    expect(pluralFiles(2)).toBe('2 files');
+  });
+
+  it('translates the label tables when read', () => {
+    expect(changeKindLabels.typechange).toBe('Type changed');
+    expect(areaTitles.unstaged).toBe('Unstaged');
+    expect(diffSpoken.add).toBe('Added: ');
+    expect(diffSpoken.context).toBe('');
+    expect(confirmationReasonText.expired).toBe('The confirmation code has expired.');
+    expect(destructiveLabel('resetHard')).toBe('Hard reset (reset --hard)');
+  });
+
+  it('describes Git failures from the dictionary and keeps files and stderr', () => {
+    const failure = (code: string, details: Record<string, unknown>) =>
+      new ApiClientError(409, 'CONFLICT', 'server says', { errorCode: code, ...details });
+    expect(describeGitError(failure('DIRTY_WORKING_TREE', { files: ['a.ts'] }))).toMatchObject({
+      kind: 'dirty',
+      title: 'The working tree has uncommitted changes',
+      files: ['a.ts'],
+    });
+    expect(describeGitError(failure('AUTH_FAILED', { stderr: ' denied ' }))).toMatchObject({
+      kind: 'auth_failed',
+      stderr: 'denied',
+    });
+    expect(describeGitError(failure('INVALID_ARGUMENT', {})).description).toBe('server says');
+    expect(describeGitError(new ApiClientError(404, 'NOT_FOUND', 'gone'))).toMatchObject({
+      kind: 'not_found',
+      title: 'No longer exists',
+    });
+    expect(describeGitError(failure('SOMETHING_NEW', {}))).toMatchObject({
+      kind: 'other',
+      description: 'Message from the server: server says',
+    });
   });
 });

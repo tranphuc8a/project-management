@@ -289,7 +289,7 @@ export function ChangesPanel({
           >
             {/* The name is one piece of text; the visible parts are for the eye only. */}
             <span className="dwp-visually-hidden">
-              {`${t('repo.changes.viewDiff')} ${entry.originalPath ? `${entry.originalPath} → ` : ''}${entry.path}, ${changeKindLabels[entry.kind]}${entry.code ? ` (${entry.code})` : ''}${isMarked ? ', đã đánh dấu' : ''}`}
+              {`${t('repo.changes.viewDiff')} ${entry.originalPath ? `${entry.originalPath} → ` : ''}${entry.path}, ${changeKindLabels[entry.kind]}${entry.code ? ` (${entry.code})` : ''}${isMarked ? t('git.changes.markedSuffix') : ''}`}
             </span>
             {marks.size > 0 ? (
               <span className="dwp-cfile-mark" aria-hidden="true">
@@ -360,24 +360,24 @@ export function ChangesPanel({
         {toolbarEnd}
       </div>
       {marked.marked > 0 ? (
-        <div className="dwp-changes-marked" role="group" aria-label="Các file đã đánh dấu">
-          <span role="status">{marked.marked} file đã đánh dấu</span>
+        <div className="dwp-changes-marked" role="group" aria-label={t('git.changes.markedGroup')}>
+          <span role="status">{t('git.changes.markedCount', { n: marked.marked })}</span>
           <Button
             size="small"
             disabled={busy || marked.stage.length === 0}
             onClick={() => void runMarked(marked.stage, 'stage-marked', false)}
           >
-            Stage {marked.stage.length}
+            {t('git.changes.stageMarked', { n: marked.stage.length })}
           </Button>
           <Button
             size="small"
             disabled={busy || marked.unstage.length === 0}
             onClick={() => void runMarked(marked.unstage, 'unstage-marked', true)}
           >
-            Unstage {marked.unstage.length}
+            {t('git.changes.unstageMarked', { n: marked.unstage.length })}
           </Button>
           <Button size="small" type="text" onClick={() => setMarks(new Set())}>
-            Bỏ chọn
+            {t('git.changes.clearMarks')}
           </Button>
         </div>
       ) : null}

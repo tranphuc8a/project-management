@@ -58,10 +58,11 @@ export function DiffHeader({
 
 /** Switches every diff between one column and two (old | new). */
 function DiffModeToggle() {
+  const { t } = useT();
   const [mode, setMode] = useDiffMode();
   return (
     <PaneToggle
-      label="Diff 2 cột (cũ | mới)"
+      label={t('git.diff.splitToggle')}
       pressed={mode === 'split'}
       icon={<ColumnWidthOutlined aria-hidden="true" />}
       onToggle={() => setMode(mode === 'split' ? 'unified' : 'split')}
