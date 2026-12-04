@@ -156,7 +156,23 @@
   }
 }
 
+/*
+ * Narrow page: the bar keeps its title. Text buttons in the actions (tools, primary actions) show
+ * their icon only; the text stays for screen readers, so names and tests do not change.
+ */
 @container dwp-page (max-width: 639px) {
+  .dwp-page-bar-actions
+    .ant-btn:has(> .anticon, > .ant-btn-icon)
+    > span:not(.anticon, .ant-btn-icon) {
+    position: absolute;
+    width: var(--dwp-visually-hidden-size);
+    height: var(--dwp-visually-hidden-size);
+    margin: var(--dwp-visually-hidden-offset);
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
   .dwp-page-bar,
   .dwp-page-content {
     --dwp-gutter: var(--dwp-space-2);

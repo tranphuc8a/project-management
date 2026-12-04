@@ -1,5 +1,6 @@
 import { act, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ListRegion } from '../../src/design-system';
 import {
   MasterDetail,
   Page,
@@ -141,10 +142,56 @@ describe('Page', () => {
     expect(button.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('reports the height of the open tools row to the shell, and 0 when it closes', () => {
+    stubLayoutSize(800, 37);
+    const reserve = vi.fn();
+    const { container } = mount(
+      <Page
+        title="Projects"
+        tray={<input aria-label="Tìm" />}
+        trayKey="reserve"
+        onTrayReserveChange={reserve}
+      >
+        x
+      </Page>,
+    );
+    // Closed at jsdom's 1024px: the tray takes nothing.
+    expect(reserve).toHaveBeenLastCalledWith(0);
+    const button = query<HTMLButtonElement>(container, '.dwp-tools-toggle');
+    click(button);
+    expect(reserve).toHaveBeenLastCalledWith(37);
+    click(button);
+    expect(reserve).toHaveBeenLastCalledWith(0);
+  });
+
+  it('reports no reserve for a page without a tray', () => {
+    const reserve = vi.fn();
+    mount(
+      <Page title="Settings" onTrayReserveChange={reserve}>
+        x
+      </Page>,
+    );
+    expect(reserve).toHaveBeenLastCalledWith(0);
+  });
+
   it('shows no tools button when the page has no tray', () => {
     const { container } = mount(<Page title="Settings">x</Page>);
     expect(query(container, '.dwp-tools-toggle')).toBeNull();
     expect(query(container, '.dwp-tray')).toBeNull();
+  });
+});
+
+describe('ListRegion', () => {
+  it('is a tab stop only when it holds nothing focusable (axe scrollable-region-focusable)', () => {
+    const text = mount(<ListRegion>Chưa có execution nào</ListRegion>);
+    expect(query(text.container, '.dwp-region-scroll').getAttribute('tabindex')).toBe('0');
+    cleanup();
+    const rows = mount(
+      <ListRegion>
+        <a href="#a">alpha</a>
+      </ListRegion>,
+    );
+    expect(query(rows.container, '.dwp-region-scroll').getAttribute('tabindex')).toBe('-1');
   });
 });
 

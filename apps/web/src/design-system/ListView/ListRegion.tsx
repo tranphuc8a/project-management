@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useContainerSize, type ContainerSize } from '../layout/useContainerSize';
+import { useScrollFocusable } from '../layout/useScrollFocusable';
 import './list-view.css';
 
 type RegionValue = { element: HTMLElement | null; size: ContainerSize };
@@ -27,6 +28,8 @@ export function ListRegion({ children, top, footer, className }: ListRegionProps
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const ref = useMemo(() => ({ current: element }), [element]);
   const size = useContainerSize(ref);
+  // A list that holds only text (an empty state, a message) still has to be reachable by keyboard.
+  useScrollFocusable(ref);
   const value = useMemo(() => ({ element, size }), [element, size]);
   return (
     <div className={['dwp-region', className].filter(Boolean).join(' ')}>
