@@ -3,11 +3,14 @@ import type { GitStatus } from '@dwp/contracts';
 import {
   buildChangeRows,
   fileEntries,
+  markRange,
+  markedActions,
   matchesFilter,
   nextFileRow,
   resolveSelection,
   rowIndexOfKey,
   splitPath,
+  toggleMark,
 } from '../../src/screens/repositories/changes-model';
 import { groupStatus } from '../../src/screens/repositories/git-model';
 
@@ -123,5 +126,40 @@ describe('selection helpers', () => {
   it('splits a path into directory and name', () => {
     expect(splitPath('src/ui/app.ts')).toEqual({ dir: 'src/ui/', name: 'app.ts' });
     expect(splitPath('README.md')).toEqual({ dir: '', name: 'README.md' });
+  });
+});
+
+describe('marked files', () => {
+  it('toggles a mark without touching the original set', () => {
+    const none = new Set<string>();
+    const one = toggleMark(none, 'unstaged:src/app.ts');
+    expect([...one]).toEqual(['unstaged:src/app.ts']);
+    expect(none.size).toBe(0);
+    expect(toggleMark(one, 'unstaged:src/app.ts').size).toBe(0);
+  });
+
+  it('marks the file rows between two indexes, skipping group headers', () => {
+    const rows = buildChangeRows(grouped);
+    const marks = markRange(rows, new Set(), 3, 7);
+    expect([...marks].sort()).toEqual([
+      'staged:README.md',
+      'unstaged:src/app.ts',
+      'unstaged:src/old.ts',
+    ]);
+  });
+
+  it('stages unstaged and untracked marks, unstages staged ones and leaves conflicts alone', () => {
+    const marks = new Set([
+      'staged:README.md',
+      'unstaged:src/app.ts',
+      'untracked:notes.txt',
+      'conflict:src/clash.ts',
+      'unstaged:gone.ts',
+    ]);
+    expect(markedActions(grouped, marks)).toEqual({
+      marked: 4,
+      stage: ['src/app.ts', 'notes.txt'],
+      unstage: ['README.md'],
+    });
   });
 });

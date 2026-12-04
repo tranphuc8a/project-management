@@ -96,3 +96,49 @@ export function splitPath(path: string): { dir: string; name: string } {
     ? { dir: '', name: path }
     : { dir: path.slice(0, slash + 1), name: path.slice(slash + 1) };
 }
+
+// --- Marked files (Space / Ctrl+click / Shift+arrows): stage or unstage several at once --------
+
+export function toggleMark(marks: ReadonlySet<string>, key: string): Set<string> {
+  const next = new Set(marks);
+  if (!next.delete(key)) next.add(key);
+  return next;
+}
+
+/** Marks every file row between two row indexes (inclusive), whichever comes first. */
+export function markRange(
+  rows: readonly ChangeRow[],
+  marks: ReadonlySet<string>,
+  from: number,
+  to: number,
+): Set<string> {
+  const next = new Set(marks);
+  for (let index = Math.min(from, to); index <= Math.max(from, to); index += 1) {
+    const row = rows[index];
+    if (row?.type === 'file') next.add(row.key);
+  }
+  return next;
+}
+
+/**
+ * What the marked files ask for: staged ones are unstaged, unstaged and untracked ones are staged;
+ * conflicts are left alone (they need the conflict tab). Marks of files that left the list are
+ * ignored, so a stale mark never reaches the server. Paths are unique.
+ */
+export function markedActions(
+  grouped: GroupedStatus,
+  marks: ReadonlySet<string>,
+): { marked: number; stage: string[]; unstage: string[] } {
+  const stage = new Set<string>();
+  const unstage = new Set<string>();
+  let marked = 0;
+  for (const area of CHANGE_AREA_ORDER) {
+    for (const entry of grouped[area]) {
+      if (!marks.has(entryKey(entry))) continue;
+      marked += 1;
+      if (area === 'staged') unstage.add(entry.path);
+      else if (area !== 'conflict') stage.add(entry.path);
+    }
+  }
+  return { marked, stage: [...stage], unstage: [...unstage] };
+}

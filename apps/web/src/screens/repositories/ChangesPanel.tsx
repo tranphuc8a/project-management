@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, Input, Tooltip, Typography } from 'antd';
 import {
+  BorderOutlined,
   CaretDownOutlined,
   CaretRightOutlined,
+  CheckSquareFilled,
   DeleteOutlined,
   MinusOutlined,
   PlusOutlined,
@@ -13,9 +15,12 @@ import { stageGitPaths, unstageGitPaths, type GitOwner } from '../../api/git';
 import { useT } from '../../i18n';
 import {
   buildChangeRows,
+  markedActions,
+  markRange,
   nextFileRow,
   rowIndexOfKey,
   splitPath,
+  toggleMark,
   type ChangeRow,
 } from './changes-model';
 import {
@@ -75,6 +80,8 @@ export function ChangesPanel({
     () => buildChangeRows(grouped, { filter, collapsed }),
     [grouped, filter, collapsed],
   );
+  const [marks, setMarks] = useState<ReadonlySet<string>>(new Set());
+  const marked = useMemo(() => markedActions(grouped, marks), [grouped, marks]);
   const api = useRef<VirtualRowsApi | null>(null);
   const focusKey = useRef<string | null>(null);
   const busy = actions.busy;
@@ -103,6 +110,14 @@ export function ChangesPanel({
     void actions.run(label, () => stageGitPaths(target, paths));
   const unstage = (paths: string[], label: string) =>
     void actions.run(label, () => unstageGitPaths(target, paths));
+  /** Stage / unstage the marked files; the marks go once the server has answered. */
+  const runMarked = async (paths: string[], label: string, undo: boolean) => {
+    const done = await actions.run(label, () =>
+      undo ? unstageGitPaths(target, paths) : stageGitPaths(target, paths),
+    );
+    if (done) setMarks(new Set());
+    return done;
+  };
 
   const toggleGroup = (area: ChangeArea) =>
     setCollapsed((current) => {
@@ -111,11 +126,13 @@ export function ChangesPanel({
       return next;
     });
 
-  const move = (step: 1 | -1) => {
+  const move = (step: 1 | -1, extend = false) => {
     const from = activeIndex === -1 ? (step === 1 ? -1 : rows.length) : activeIndex;
     const next = nextFileRow(rows, from, step);
     const row = rows[next];
     if (!row || row.type !== 'file' || next === activeIndex) return;
+    // Shift+arrow marks the row it leaves and the one it lands on (range selection by keyboard).
+    if (extend) setMarks((current) => markRange(rows, current, from, next));
     focusKey.current = row.key;
     api.current?.scrollToIndex(next);
     onSelect(row.entry);
@@ -124,12 +141,25 @@ export function ChangesPanel({
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target_ = event.target as HTMLElement;
     if (!target_.classList.contains('dwp-cfile-select')) return;
-    if (event.key === 'ArrowDown') move(1);
-    else if (event.key === 'ArrowUp') move(-1);
+    const rowKey = target_.closest<HTMLElement>('[data-row-key]')?.dataset.rowKey;
+    if (event.key === 'ArrowDown') move(1, event.shiftKey);
+    else if (event.key === 'ArrowUp') move(-1, event.shiftKey);
     else if (event.key === 'Enter') onFocusDiff?.();
+    else if (event.key === ' ' && rowKey) setMarks((current) => toggleMark(current, rowKey));
+    else if (event.key === 'Escape' && marks.size > 0) setMarks(new Set());
     else if ((event.key === 's' || event.key === 'S') && !event.ctrlKey && !event.metaKey) {
+      if (busy) return;
+      if (marked.marked > 0 && rowKey && marks.has(rowKey)) {
+        void (async () => {
+          if (marked.stage.length > 0 && !(await runMarked(marked.stage, 'stage-marked', false)))
+            return;
+          if (marked.unstage.length > 0) await runMarked(marked.unstage, 'unstage-marked', true);
+        })();
+        event.preventDefault();
+        return;
+      }
       const row = rows[activeIndex];
-      if (!row || row.type !== 'file' || busy || row.entry.area === 'conflict') return;
+      if (!row || row.type !== 'file' || row.entry.area === 'conflict') return;
       if (row.entry.area === 'staged') unstage([row.entry.path], 'unstage');
       else stage([row.entry.path], 'stage');
     } else return;
@@ -226,6 +256,7 @@ export function ChangesPanel({
     const { entry } = row;
     const selected = row.key === selectedKey;
     const { dir, name } = splitPath(entry.path);
+    const isMarked = marks.has(row.key);
     return (
       <div
         key={row.key}
@@ -233,21 +264,38 @@ export function ChangesPanel({
         {...props}
         data-row-key={row.key}
         aria-selected={selected}
-        className={`dwp-cfile${selected ? ' is-selected' : ''}`}
+        className={`dwp-cfile${selected ? ' is-selected' : ''}${isMarked ? ' is-marked' : ''}`}
       >
         <div role="gridcell" className="dwp-cfile-main">
           <button
             type="button"
             className="dwp-cfile-select"
             tabIndex={index === activeIndex ? 0 : -1}
+            onKeyUp={(event) => {
+              // Space marks the file (on key down); it must not also "click" the row.
+              if (event.key === ' ') event.preventDefault();
+            }}
             aria-current={selected ? 'true' : undefined}
-            onClick={() => onSelect(entry)}
+            onClick={(event) => {
+              if (event.ctrlKey || event.metaKey) {
+                setMarks((current) => toggleMark(current, row.key));
+              } else if (event.shiftKey && activeIndex !== -1) {
+                setMarks((current) => markRange(rows, current, activeIndex, index));
+              } else {
+                onSelect(entry);
+              }
+            }}
             title={entry.originalPath ? `${entry.originalPath} → ${entry.path}` : entry.path}
           >
             {/* The name is one piece of text; the visible parts are for the eye only. */}
             <span className="dwp-visually-hidden">
-              {`${t('repo.changes.viewDiff')} ${entry.originalPath ? `${entry.originalPath} → ` : ''}${entry.path}, ${changeKindLabels[entry.kind]}${entry.code ? ` (${entry.code})` : ''}`}
+              {`${t('repo.changes.viewDiff')} ${entry.originalPath ? `${entry.originalPath} → ` : ''}${entry.path}, ${changeKindLabels[entry.kind]}${entry.code ? ` (${entry.code})` : ''}${isMarked ? ', đã đánh dấu' : ''}`}
             </span>
+            {marks.size > 0 ? (
+              <span className="dwp-cfile-mark" aria-hidden="true">
+                {isMarked ? <CheckSquareFilled /> : <BorderOutlined />}
+              </span>
+            ) : null}
             <span
               className={`dwp-git-kind is-${entry.kind}`}
               aria-hidden="true"
@@ -311,6 +359,28 @@ export function ChangesPanel({
         </span>
         {toolbarEnd}
       </div>
+      {marked.marked > 0 ? (
+        <div className="dwp-changes-marked" role="group" aria-label="Các file đã đánh dấu">
+          <span role="status">{marked.marked} file đã đánh dấu</span>
+          <Button
+            size="small"
+            disabled={busy || marked.stage.length === 0}
+            onClick={() => void runMarked(marked.stage, 'stage-marked', false)}
+          >
+            Stage {marked.stage.length}
+          </Button>
+          <Button
+            size="small"
+            disabled={busy || marked.unstage.length === 0}
+            onClick={() => void runMarked(marked.unstage, 'unstage-marked', true)}
+          >
+            Unstage {marked.unstage.length}
+          </Button>
+          <Button size="small" type="text" onClick={() => setMarks(new Set())}>
+            Bỏ chọn
+          </Button>
+        </div>
+      ) : null}
       {grouped.total === 0 ? (
         <Typography.Text type="secondary" role="status" className="dwp-changes-empty">
           {t('repo.changes.clean')}

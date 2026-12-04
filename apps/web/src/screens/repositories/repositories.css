@@ -1002,6 +1002,7 @@
 .dwp-diff.dwp-vrows.is-fill {
   flex: 1 1 0;
   height: auto;
+  max-height: none;
   border: 0;
   border-radius: 0;
 }
@@ -1186,6 +1187,10 @@
   padding: var(--dwp-space-2);
 }
 
+.dwp-history-compare {
+  overflow: hidden;
+}
+
 .dwp-history-single {
   padding: 0;
   gap: 0;
@@ -1248,4 +1253,25 @@
 
 .dwp-diff-half .dwp-diff-text {
   overflow: hidden;
+}
+
+/* --- Marked files in the Changes list ---------------------------------------------------- */
+.dwp-cfile.is-marked {
+  background: color-mix(in srgb, var(--dwp-primary) 10%, transparent);
+}
+
+.dwp-cfile-mark {
+  flex: none;
+  color: var(--dwp-primary);
+}
+
+.dwp-changes-marked {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+  font-size: var(--dwp-font-size-caption);
 }

@@ -1,4 +1,5 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import {
   ArrowLeftOutlined,
@@ -8,7 +9,7 @@ import {
   MenuFoldOutlined,
 } from '@ant-design/icons';
 import type { GitOperationRequest, GitStatus } from '@dwp/contracts';
-import type { GitOwner } from '../../api/git';
+import { getGitDiff, gitKeys, type GitOwner } from '../../api/git';
 import { useContainerSize } from '../../design-system';
 import { useT } from '../../i18n';
 import { ChangesPanel } from './ChangesPanel';
@@ -61,6 +62,26 @@ export function ChangesTab({
   // A wide diff pane with nothing in it is a waste: show the first file until the user picks one.
   const selected: ChangeEntry | null = resolved ?? (single ? null : (all[0] ?? null));
   const selectedKey = selected ? entryKey(selected) : null;
+
+  // The diff of the files next to the selected one is warm before the user steps to them.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!selected) return;
+    const at = all.findIndex((entry) => entryKey(entry) === entryKey(selected));
+    const timer = window.setTimeout(() => {
+      for (const near of [all[at + 1], all[at - 1]]) {
+        if (!near) continue;
+        const staged = near.area === 'staged';
+        void queryClient.prefetchQuery({
+          queryKey: gitKeys.diff(target, near.path, staged),
+          queryFn: () => getGitDiff(target, near.path, staged),
+          staleTime: 30_000,
+        });
+      }
+    }, 150);
+    return () => window.clearTimeout(timer);
+    // `all` is rebuilt every render; the selection and the list size are what matter.
+  }, [selectedKey, all.length, queryClient, target]);
 
   const select = (entry: ChangeEntry) => setSelection({ area: entry.area, path: entry.path });
   const step = (direction: 1 | -1) => {
