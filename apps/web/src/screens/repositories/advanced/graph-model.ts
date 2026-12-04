@@ -1,4 +1,5 @@
 import type { GitGraph, GitGraphCommit } from '@dwp/contracts';
+import { labelTable, translate } from '../../../i18n';
 
 // Pure model of the commit graph: lane styles (colour + shape + letter), SVG geometry computed
 // from the server's lane data, page merging, search and keyboard navigation. No React, no DOM.
@@ -14,12 +15,12 @@ export const LANE_PALETTE: Record<ThemeMode, readonly string[]> = {
 export const LANE_SHAPES = ['circle', 'square', 'diamond', 'triangle'] as const;
 export type LaneShape = (typeof LANE_SHAPES)[number];
 
-const SHAPE_NAMES: Record<LaneShape, string> = {
-  circle: 'tròn',
-  square: 'vuông',
-  diamond: 'thoi',
-  triangle: 'tam giác',
-};
+const SHAPE_NAMES: Record<LaneShape, string> = labelTable({
+  circle: 'adv.lane.shape.circle',
+  square: 'adv.lane.shape.square',
+  diamond: 'adv.lane.shape.diamond',
+  triangle: 'adv.lane.shape.triangle',
+});
 
 export type LaneStyle = {
   lane: number;
@@ -56,7 +57,7 @@ export function laneStyle(lane: number, mode: ThemeMode): LaneStyle {
     color: palette[lane % palette.length] as string,
     shape,
     letter,
-    text: `làn ${letter} (hình ${SHAPE_NAMES[shape]})`,
+    text: translate('adv.lane.text', { letter, shape: SHAPE_NAMES[shape] }),
   };
 }
 
@@ -315,10 +316,12 @@ export function rowLabel(commit: GitGraphCommit, style: LaneStyle, isCompare = f
     commit.subject,
     commit.authorName,
     style.text,
-    commit.parents.length > 1 ? `commit gộp ${commit.parents.length} cha` : null,
-    commit.parents.length === 0 ? 'commit gốc' : null,
-    commit.refs.length > 0 ? `nhãn ${commit.refs.map((ref) => ref.name).join(', ')}` : null,
-    isCompare ? 'điểm so sánh' : null,
+    commit.parents.length > 1 ? translate('adv.row.merge', { n: commit.parents.length }) : null,
+    commit.parents.length === 0 ? translate('adv.row.root') : null,
+    commit.refs.length > 0
+      ? translate('adv.row.refs', { names: commit.refs.map((ref) => ref.name).join(', ') })
+      : null,
+    isCompare ? translate('adv.row.compare') : null,
   ];
   return parts.filter(Boolean).join(', ');
 }

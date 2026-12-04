@@ -1,4 +1,5 @@
 import type { GitConflictFile, GitConflictSide } from '@dwp/contracts';
+import { labelTable, translate } from '../../../i18n';
 
 // Pure model of the text-level conflict resolver.
 
@@ -62,12 +63,12 @@ export function markLines(content: string): MarkedLine[] {
   });
 }
 
-export const markerText: Record<MarkerKind, string> = {
-  ours: 'bắt đầu phần ours',
-  base: 'phần base',
-  separator: 'ngăn cách ours / theirs',
-  theirs: 'kết thúc phần theirs',
-};
+export const markerText: Record<MarkerKind, string> = labelTable({
+  ours: 'adv.marker.ours',
+  base: 'adv.marker.base',
+  separator: 'adv.marker.separator',
+  theirs: 'adv.marker.theirs',
+});
 
 // --- Choosing a resolution ---------------------------------------------------------------------
 
@@ -79,9 +80,9 @@ export function side(file: GitConflictFile, key: SideKey): GitConflictSide {
 
 /** A side that cannot be shown as text: missing, binary or too large. */
 export function sideUnavailable(sideData: GitConflictSide): string | null {
-  if (!sideData.exists) return 'Phía này không có file (đã xóa).';
-  if (sideData.binary) return 'File nhị phân: không hiển thị nội dung.';
-  if (sideData.content === null) return 'Nội dung quá lớn nên không hiển thị.';
+  if (!sideData.exists) return translate('adv.side.missing');
+  if (sideData.binary) return translate('adv.side.binary');
+  if (sideData.content === null) return translate('adv.side.tooLarge');
   return null;
 }
 
@@ -91,8 +92,8 @@ export function canEditManually(file: GitConflictFile): boolean {
 }
 
 export function pickLabel(file: GitConflictFile, key: 'ours' | 'theirs'): string {
-  const base = key === 'ours' ? 'Lấy ours' : 'Lấy theirs';
-  return file[key].exists ? base : `${base} (chấp nhận xóa file)`;
+  const base = translate(key === 'ours' ? 'adv.pick.ours' : 'adv.pick.theirs');
+  return file[key].exists ? base : translate('adv.pick.acceptDelete', { label: base });
 }
 
 export type MarkResult = { ok: true } | { ok: false; reason: 'markers'; markers: MarkerLine[] };

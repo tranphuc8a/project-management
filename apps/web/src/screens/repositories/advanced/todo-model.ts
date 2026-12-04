@@ -1,4 +1,5 @@
 import type { GitCommitSummary, GitRebaseTodoAction, GitRebaseTodoItem } from '@dwp/contracts';
+import { labelTable, translate, translateDynamic } from '../../../i18n';
 
 // Pure model of the interactive-rebase todo editor: build the list from `onto..HEAD`, edit it,
 // validate it the way the server does, serialise it and summarise what it will do to history.
@@ -12,33 +13,29 @@ export const TODO_ACTIONS: readonly GitRebaseTodoAction[] = [
   'drop',
 ];
 
-export const todoActionText: Record<GitRebaseTodoAction, { label: string; hint: string }> = {
-  pick: { label: 'pick — giữ nguyên', hint: 'Áp dụng commit như cũ.' },
-  reword: {
-    label: 'reword — đổi message',
-    hint: 'Giữ thay đổi, thay message bằng nội dung bạn nhập.',
-  },
-  edit: { label: 'edit — dừng để sửa', hint: 'Dừng sau commit này để bạn sửa/amend rồi Tiếp tục.' },
-  squash: {
-    label: 'squash — gộp vào commit trước',
-    hint: 'Gộp vào commit liền trước, gộp cả message.',
-  },
-  fixup: {
-    label: 'fixup — gộp, bỏ message',
-    hint: 'Gộp vào commit liền trước, bỏ message của commit này.',
-  },
-  drop: { label: 'drop — bỏ commit', hint: 'Commit biến mất khỏi nhánh.' },
-};
+export const todoActionText = Object.fromEntries(
+  TODO_ACTIONS.map((action) => [
+    action,
+    {
+      get label() {
+        return translateDynamic(`adv.todo.${action}.label`);
+      },
+      get hint() {
+        return translateDynamic(`adv.todo.${action}.hint`);
+      },
+    },
+  ]),
+) as Record<GitRebaseTodoAction, { label: string; hint: string }>;
 
-/** Short Vietnamese word for an action, used where a full label does not fit. */
-export const todoActionShort: Record<GitRebaseTodoAction, string> = {
-  pick: 'giữ nguyên',
-  reword: 'đổi message',
-  edit: 'dừng để sửa',
-  squash: 'squash: gộp cả message',
-  fixup: 'fixup: gộp, bỏ message',
-  drop: 'bỏ',
-};
+/** Short word for an action, used where a full label does not fit. */
+export const todoActionShort: Record<GitRebaseTodoAction, string> = labelTable({
+  pick: 'adv.todo.short.pick',
+  reword: 'adv.todo.short.reword',
+  edit: 'adv.todo.short.edit',
+  squash: 'adv.todo.short.squash',
+  fixup: 'adv.todo.short.fixup',
+  drop: 'adv.todo.short.drop',
+});
 
 export type TodoRow = {
   /** Stable id (the full sha). */
@@ -114,27 +111,30 @@ export function checkTodo(rows: readonly TodoRow[], original: readonly TodoRow[]
   const errors: string[] = [];
   const warnings: string[] = [];
   if (rows.length === 0) {
-    errors.push('Không có commit nào trong khoảng onto..HEAD để rebase.');
+    errors.push(translate('adv.todo.check.empty'));
   }
   const merges = rows.filter((row) => row.isMerge);
   if (merges.length > 0) {
     errors.push(
-      `Khoảng commit chứa commit merge (${merges.map((row) => row.shortSha).join(', ')}): rebase tương tác không hỗ trợ.`,
+      translate('adv.todo.check.merges', { shas: merges.map((row) => row.shortSha).join(', ') }),
     );
   }
   const firstKept = rows.find((row) => row.action !== 'drop');
   if (firstKept && (firstKept.action === 'squash' || firstKept.action === 'fixup')) {
     errors.push(
-      `Commit đầu tiên được giữ (${firstKept.shortSha}) không được là ${firstKept.action}: không có commit trước để gộp vào.`,
+      translate('adv.todo.check.firstSquash', {
+        sha: firstKept.shortSha,
+        action: firstKept.action,
+      }),
     );
   }
   for (const row of rows) {
     if (row.action === 'reword' && row.message.trim() === '') {
-      errors.push(`Commit ${row.shortSha}: reword cần message mới.`);
+      errors.push(translate('adv.todo.check.rewordEmpty', { sha: row.shortSha }));
     }
   }
   if (rows.length > 0 && rows.every((row) => row.action === 'drop')) {
-    warnings.push('Bạn đang bỏ toàn bộ commit: nhánh sẽ trở về đúng commit onto.');
+    warnings.push(translate('adv.todo.check.dropAll'));
   }
   const unchanged = isUnchanged(rows, original);
   return { errors, warnings, unchanged };

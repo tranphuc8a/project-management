@@ -6,6 +6,7 @@ import type {
   GitRepoStateKind,
 } from '@dwp/contracts';
 import { ApiClientError } from '../../../api/client';
+import { labelTable, translate, translateDynamic } from '../../../i18n';
 
 // Pure logic shared by the advanced Git screens: repository state, lock reasons, error details.
 
@@ -17,24 +18,24 @@ export type AdvancedTabProps = {
   onOpenTab?: (tab: AdvancedTabKey) => void;
 };
 
-export const stateLabels: Record<GitRepoStateKind, string> = {
-  idle: 'bình thường',
-  merging: 'đang merge',
-  rebasing: 'đang rebase',
-  'cherry-picking': 'đang cherry-pick',
-  reverting: 'đang revert',
-  bisecting: 'đang bisect',
-};
+export const stateLabels: Record<GitRepoStateKind, string> = labelTable({
+  idle: 'adv.state.idle',
+  merging: 'adv.state.merging',
+  rebasing: 'adv.state.rebasing',
+  'cherry-picking': 'adv.state.cherry-picking',
+  reverting: 'adv.state.reverting',
+  bisecting: 'adv.state.bisecting',
+});
 
 /** Short noun used in sentences such as "Hủy merge". */
-export const stateNouns: Record<GitRepoStateKind, string> = {
-  idle: 'thao tác',
-  merging: 'merge',
-  rebasing: 'rebase',
-  'cherry-picking': 'cherry-pick',
-  reverting: 'revert',
-  bisecting: 'bisect',
-};
+export const stateNouns: Record<GitRepoStateKind, string> = labelTable({
+  idle: 'adv.noun.idle',
+  merging: 'adv.noun.merging',
+  rebasing: 'adv.noun.rebasing',
+  'cherry-picking': 'adv.noun.cherry-picking',
+  reverting: 'adv.noun.reverting',
+  bisecting: 'adv.noun.bisecting',
+});
 
 export function isBusy(state: GitRepoState | null | undefined): state is GitRepoState {
   return Boolean(state && state.state !== 'idle');
@@ -42,7 +43,7 @@ export function isBusy(state: GitRepoState | null | undefined): state is GitRepo
 
 export function stepText(state: GitRepoState): string | null {
   if (state.step !== null && state.total !== null && state.total > 0) {
-    return `bước ${state.step}/${state.total}`;
+    return translate('adv.step', { step: state.step, total: state.total });
   }
   return null;
 }
@@ -55,37 +56,36 @@ export function stepText(state: GitRepoState): string | null {
 export function lockReason(state: GitRepoState | null | undefined): string | null {
   if (!isBusy(state)) return null;
   const step = stepText(state);
-  return `Repository ${stateLabels[state.state]}${step ? ` (${step})` : ''}. Hoàn tất bằng Tiếp tục, Bỏ qua hoặc Hủy ${stateNouns[state.state]} trước khi làm thao tác khác.`;
+  return translate('adv.lock', {
+    state: stateLabels[state.state],
+    step: step ? ` (${step})` : '',
+    noun: stateNouns[state.state],
+  });
 }
 
 /** What the user must do next, in one sentence, for the banner. */
 export function nextStepText(state: GitRepoState): string {
-  if (state.conflicted) {
-    return 'Còn file xung đột: giải quyết từng file ở tab Xung đột rồi Tiếp tục.';
-  }
+  if (state.conflicted) return translate('adv.next.conflicted');
   if (state.canContinue) {
     return state.state === 'rebasing' && state.interactive
-      ? 'Không còn xung đột. Bấm Tiếp tục để chạy các bước còn lại (nếu dừng ở edit: sửa/commit/amend rồi Tiếp tục).'
-      : 'Không còn xung đột. Bấm Tiếp tục để hoàn tất.';
+      ? translate('adv.next.rebaseInteractive')
+      : translate('adv.next.canContinue');
   }
-  return 'Dùng Hủy để quay về trạng thái trước thao tác.';
+  return translate('adv.next.abort');
 }
 
 export function abortConsequences(state: GitRepoState): string[] {
-  const noun = stateNouns[state.state];
   return [
-    `Hủy ${noun} đưa repository về trạng thái trước khi bắt đầu.`,
-    'Phần xung đột bạn đã giải quyết trong lần này sẽ mất.',
-    ...(state.state === 'rebasing'
-      ? ['Các commit đã được áp dụng trong lần rebase này bị bỏ; nhánh trở lại như cũ.']
-      : []),
+    translate('adv.abort.returns', { noun: stateNouns[state.state] }),
+    translate('adv.abort.losesResolved'),
+    ...(state.state === 'rebasing' ? [translate('adv.abort.rebaseDropped')] : []),
   ];
 }
 
 export function skipConsequences(state: GitRepoState): string[] {
   return [
-    'Commit đang được áp dụng bị bỏ qua: thay đổi của nó không có trong kết quả.',
-    ...(state.state === 'rebasing' ? ['Rebase tiếp tục với commit kế tiếp.'] : []),
+    translate('adv.skip.dropped'),
+    ...(state.state === 'rebasing' ? [translate('adv.skip.rebaseNext')] : []),
   ];
 }
 
@@ -145,15 +145,15 @@ export function resultLeftBusy(result: GitOperationResult): boolean {
 
 // --- Conflict kinds --------------------------------------------------------------------------
 
-export const conflictKindText: Record<GitConflictKind, string> = {
-  'both-modified': 'Cả hai phía cùng sửa',
-  'both-added': 'Cả hai phía cùng thêm',
-  'both-deleted': 'Cả hai phía cùng xóa',
-  'added-by-us': 'Chỉ phía ours thêm',
-  'added-by-them': 'Chỉ phía theirs thêm',
-  'deleted-by-us': 'Phía ours xóa, theirs sửa',
-  'deleted-by-them': 'Phía theirs xóa, ours sửa',
-};
+export const conflictKindText: Record<GitConflictKind, string> = labelTable({
+  'both-modified': 'adv.conflict.both-modified',
+  'both-added': 'adv.conflict.both-added',
+  'both-deleted': 'adv.conflict.both-deleted',
+  'added-by-us': 'adv.conflict.added-by-us',
+  'added-by-them': 'adv.conflict.added-by-them',
+  'deleted-by-us': 'adv.conflict.deleted-by-us',
+  'deleted-by-them': 'adv.conflict.deleted-by-them',
+});
 
 // --- Refs ------------------------------------------------------------------------------------
 
@@ -163,20 +163,27 @@ export type RefChip = { text: string; label: string; kind: GitGraphRef['kind']; 
 export function refChip(ref: GitGraphRef): RefChip {
   switch (ref.kind) {
     case 'head':
-      return { text: 'HEAD', label: 'HEAD (vị trí hiện tại)', kind: ref.kind, current: true };
+      return { text: 'HEAD', label: translate('adv.ref.head'), kind: ref.kind, current: true };
     case 'tag':
-      return { text: `tag: ${ref.name}`, label: `Tag ${ref.name}`, kind: ref.kind, current: false };
+      return {
+        text: `tag: ${ref.name}`,
+        label: translate('adv.ref.tag', { name: ref.name }),
+        kind: ref.kind,
+        current: false,
+      };
     case 'remote':
       return {
         text: ref.name,
-        label: `Nhánh remote ${ref.name}`,
+        label: translate('adv.ref.remote', { name: ref.name }),
         kind: ref.kind,
         current: false,
       };
     default:
       return {
         text: ref.name,
-        label: `Nhánh ${ref.name}${ref.current ? ' (đang checkout)' : ''}`,
+        label: translate(ref.current ? 'adv.ref.branchCurrent' : 'adv.ref.branch', {
+          name: ref.name,
+        }),
         kind: ref.kind,
         current: ref.current,
       };
@@ -187,66 +194,74 @@ export function shortSha(sha: string): string {
   return sha.slice(0, 7);
 }
 
+const CHANGE_KIND_LETTER = {
+  added: 'A',
+  modified: 'M',
+  deleted: 'D',
+  renamed: 'R',
+  copied: 'C',
+  typechange: 'T',
+} as const;
+
 /** Display text for a file change kind in the commit file list. */
 export const changeKindText = {
-  added: { letter: 'A', label: 'Thêm' },
-  modified: { letter: 'M', label: 'Sửa' },
-  deleted: { letter: 'D', label: 'Xóa' },
-  renamed: { letter: 'R', label: 'Đổi tên' },
-  copied: { letter: 'C', label: 'Sao chép' },
-  typechange: { letter: 'T', label: 'Đổi kiểu' },
+  added: { letter: CHANGE_KIND_LETTER.added, label: 'adv.change.added' },
+  modified: { letter: CHANGE_KIND_LETTER.modified, label: 'adv.change.modified' },
+  deleted: { letter: CHANGE_KIND_LETTER.deleted, label: 'adv.change.deleted' },
+  renamed: { letter: CHANGE_KIND_LETTER.renamed, label: 'adv.change.renamed' },
+  copied: { letter: CHANGE_KIND_LETTER.copied, label: 'adv.change.copied' },
+  typechange: { letter: CHANGE_KIND_LETTER.typechange, label: 'adv.change.typechange' },
 } as const;
 
 export function changeKindOf(kind: string): { letter: string; label: string } {
-  return (
-    (changeKindText as Record<string, { letter: string; label: string }>)[kind] ?? {
-      letter: '?',
-      label: kind,
-    }
-  );
+  const known = (changeKindText as Record<string, { letter: string; label: string }>)[kind];
+  return known
+    ? { letter: known.letter, label: translateDynamic(known.label) }
+    : { letter: '?', label: kind };
 }
 
 // --- Reflog ------------------------------------------------------------------------------------
 
-const REFLOG_BASE: Record<string, string> = {
-  commit: 'Commit',
-  checkout: 'Checkout',
-  reset: 'Reset',
-  merge: 'Merge',
-  rebase: 'Rebase',
-  'cherry-pick': 'Cherry-pick',
-  revert: 'Revert',
-  pull: 'Pull',
-  clone: 'Clone',
-  branch: 'Tạo/đổi nhánh',
-  stash: 'Stash',
-  fetch: 'Fetch',
-  push: 'Push',
-};
+const REFLOG_BASE = [
+  'commit',
+  'checkout',
+  'reset',
+  'merge',
+  'rebase',
+  'cherry-pick',
+  'revert',
+  'pull',
+  'clone',
+  'branch',
+  'stash',
+  'fetch',
+  'push',
+];
 
-const REFLOG_DETAIL: Record<string, string> = {
-  amend: 'sửa commit (amend)',
-  initial: 'commit đầu tiên',
-  merge: 'commit merge',
-  finish: 'hoàn tất',
-  start: 'bắt đầu',
-  continue: 'tiếp tục',
-  abort: 'hủy',
-  pick: 'áp dụng một commit',
-  reword: 'đổi message',
-  squash: 'gộp',
-  fixup: 'gộp, bỏ message',
-  edit: 'dừng để sửa',
-  drop: 'bỏ',
-  'fast-forward': 'fast-forward',
-};
+const REFLOG_DETAIL = [
+  'amend',
+  'initial',
+  'merge',
+  'finish',
+  'start',
+  'continue',
+  'abort',
+  'pick',
+  'reword',
+  'squash',
+  'fixup',
+  'edit',
+  'drop',
+  'fast-forward',
+];
 
-/** Vietnamese label of a reflog action such as `commit (amend)` or `rebase (finish)`; unknown stays. */
+/** Label of a reflog action such as `commit (amend)` or `rebase (finish)`; unknown stays. */
 export function reflogActionText(action: string): string {
   const match = /^([a-z-]+)(?: \((.+)\))?$/.exec(action.trim());
-  const base = match ? REFLOG_BASE[match[1] as string] : undefined;
-  if (!match || !base) return action;
+  const name = match?.[1];
+  if (!match || !name || !REFLOG_BASE.includes(name)) return action;
+  const base = translateDynamic(`adv.reflog.${name}`);
   const detail = match[2];
   if (!detail) return base;
-  return `${base} (${REFLOG_DETAIL[detail] ?? detail})`;
+  return `${base} (${REFLOG_DETAIL.includes(detail) ? translateDynamic(`adv.reflogDetail.${detail}`) : detail})`;
 }
