@@ -257,12 +257,12 @@ test.describe('page body is the scroll area', () => {
     ).toBe(0);
   });
 
-  test('the skip link lands on the scroll area and the description is a hint, not a line', async ({
+  test('the skip link lands on the scroll area of a flow page and the description is a hint, not a line', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await installLayoutMock(page, new LayoutApi());
-    await page.goto('/ports');
+    await page.goto('/environments');
     await settle(page);
     await expect(page.locator('#main-content')).toHaveAttribute('tabindex', '-1');
     expect(

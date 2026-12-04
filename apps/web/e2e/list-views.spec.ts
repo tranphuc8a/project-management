@@ -595,8 +595,11 @@ test.describe('close while cloning, grouping note, shell and gallery (mocked API
     await page.getByRole('checkbox', { name: 'Hiện đã lưu trữ' }).check();
     await expect(page).toHaveURL(/f_archived=1/);
     await page.getByRole('button', { name: /Bỏ lọc \(1\)/ }).click();
-    await expect(page.getByRole('checkbox', { name: 'Hiện đã lưu trữ' })).not.toBeChecked();
     await expect(page).not.toHaveURL(/f_archived/);
+    // The click on the tools row also closes the filter popover: open it again to see the checkbox.
+    await expect(page.getByRole('checkbox', { name: 'Hiện đã lưu trữ' })).toHaveCount(0);
+    await openFilters(page);
+    await expect(page.getByRole('checkbox', { name: 'Hiện đã lưu trữ' })).not.toBeChecked();
   });
 
   test('narrow shell: the tool-panel button is reachable and the status bar is live', async ({

@@ -103,7 +103,10 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-const REASON_TEXT: Record<WorkspaceRunReasonCode, (params: Record<string, string | number>) => string> = {
+const REASON_TEXT: Record<
+  WorkspaceRunReasonCode,
+  (params: Record<string, string | number>) => string
+> = {
   start_cancelled: () => 'The start was cancelled.',
   dependency_blocked: (p) => `Blocked because a dependency did not start: ${p.names}.`,
   no_start_action: () => 'No start action is configured.',

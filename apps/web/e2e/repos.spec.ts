@@ -568,6 +568,8 @@ test.describe('repository detail (mocked API)', () => {
   });
 
   test('old ?tab= links open the tab and section that now hold them', async ({ page }) => {
+    // Four full page loads of the workbench: more than the default 30s on a loaded machine.
+    test.setTimeout(120_000);
     await installMock(page, seeded());
     const cases: Array<{ old: string; tab: string; visible: () => Promise<void> }> = [
       {
