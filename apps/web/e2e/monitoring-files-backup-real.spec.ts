@@ -383,10 +383,10 @@ test.describe('dashboard and notifications (real server)', () => {
     await expect(page.getByRole('heading', { name: /^Cảnh báo \(\d+\)$/ })).toBeVisible();
     const alert = page
       .locator('li[data-alert-kind="execution_failed"]')
-      .filter({ hasText: `${run.actionName} failed` });
+      .filter({ hasText: `${run.actionName} thất bại` });
     await expect(alert).toBeVisible();
     await expect(alert).toContainText(run.projectName);
-    await expect(alert).toContainText('Exit code 3');
+    await expect(alert).toContainText('Mã thoát 3');
     const link = alert.locator('a.dwp-ov-alert-link');
     await expect(link).toHaveAttribute(
       'href',
@@ -458,7 +458,7 @@ test.describe('dashboard and notifications (real server)', () => {
     await expect.poll(async () => (await bellCount(page)) - (await unreadCount(api))).toBe(0);
     const unreadBefore = await unreadCount(api);
 
-    await page.getByRole('button', { name: `Đánh dấu đã đọc: ${notification?.title}` }).click();
+    await page.getByRole('button', { name: `Đánh dấu đã đọc: ${run.actionName} thất bại` }).click();
     await expect(item).toHaveAttribute('data-read', 'true');
     await expect(item).not.toContainText('Chưa đọc');
     await expect.poll(() => unreadCount(api, run.projectId)).toBe(0);
