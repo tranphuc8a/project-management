@@ -341,6 +341,8 @@ test.describe('notifications list on the list frame v2', () => {
   test('AC-4: a row shows only the fields of the density (small has at most four); actions stay', async ({
     page,
   }) => {
+    // Four page loads, each with its own display dialog: more than the default 30s when loaded.
+    test.setTimeout(120_000);
     const api = new MonitoringFilesBackupApi();
     seedNotifications(api);
     await installMonitoringMock(page, api);

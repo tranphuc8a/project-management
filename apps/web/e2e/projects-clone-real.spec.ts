@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type Page } from '@playwright/test';
-import { ensureTools } from './list-support';
+import { displayButton, ensureTools } from './list-support';
 import {
   createProject,
   createSession,
@@ -328,7 +328,7 @@ const sizeButton = (page: Page, size: Size) =>
 // old toolbar with the group in view. Open the dialog when there is one.
 async function pickSize(page: Page, size: Size) {
   await ensureTools(page);
-  const view = page.getByRole('button', { name: 'Hiển thị' });
+  const view = displayButton(page);
   if (await view.count()) await view.click();
   await sizeButton(page, size).click();
   if (await view.count()) await page.keyboard.press('Escape');
