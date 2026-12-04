@@ -1,11 +1,13 @@
 import { useMemo, type ReactNode } from 'react';
 import { Alert, Button, Tooltip } from 'antd';
-import { DownOutlined, UpOutlined } from '@ant-design/icons';
+import { ColumnWidthOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { getGitDiff, gitKeys, type GitOwner } from '../../api/git';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
 import { useT } from '../../i18n';
+import { useDiffMode } from './diff-mode';
 import { DiffFileView } from './DiffViewer';
+import { PaneToggle } from './panes/PaneToggle';
 import { describeGitError, parseUnifiedDiff, type ChangeEntry } from './git-model';
 import './repositories.css';
 
@@ -46,8 +48,24 @@ export function DiffHeader({
           </span>
         </span>
       ) : null}
-      <span className="dwp-diff-tools">{children}</span>
+      <span className="dwp-diff-tools">
+        {children}
+        <DiffModeToggle />
+      </span>
     </div>
+  );
+}
+
+/** Switches every diff between one column and two (old | new). */
+function DiffModeToggle() {
+  const [mode, setMode] = useDiffMode();
+  return (
+    <PaneToggle
+      label="Diff 2 cột (cũ | mới)"
+      pressed={mode === 'split'}
+      icon={<ColumnWidthOutlined aria-hidden="true" />}
+      onToggle={() => setMode(mode === 'split' ? 'unified' : 'split')}
+    />
   );
 }
 

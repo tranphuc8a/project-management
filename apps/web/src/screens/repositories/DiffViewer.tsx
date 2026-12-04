@@ -1,12 +1,17 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { useMemo, useRef, type KeyboardEvent } from 'react';
 import { Alert } from 'antd';
 import { useT } from '../../i18n';
+import { useDiffMode } from './diff-mode';
 import {
   DIFF_GUTTER_COLUMNS,
   DIFF_ROW_HEIGHT,
   diffMaxColumns,
   hunkIndexes,
+  splitHunkIndexes,
+  splitMaxColumns,
   stepHunk,
+  toSplitRows,
+  type SplitSide,
 } from './diff-model';
 import { diffSpoken, diffSymbols, type ParsedDiffFile } from './git-model';
 import { VirtualRows, type VirtualRowsApi } from './panes/VirtualRows';
@@ -31,10 +36,14 @@ export function DiffViewer({
   onFileStep?: (direction: 1 | -1) => void;
 }) {
   const { t } = useT();
+  const [mode] = useDiffMode();
   const api = useRef<VirtualRowsApi | null>(null);
   const hunks = useRef<number[]>([]);
-  hunks.current = hunkIndexes(file.lines);
-  const width = `calc(${DIFF_GUTTER_COLUMNS + diffMaxColumns(file.lines) + 3}ch)`;
+  const split = useMemo(() => (mode === 'split' ? toSplitRows(file.lines) : null), [mode, file]);
+  hunks.current = split ? splitHunkIndexes(split) : hunkIndexes(file.lines);
+  const width = split
+    ? `calc(${2 * (SPLIT_GUTTER_COLUMNS + splitMaxColumns(split) + 2)}ch)`
+    : `calc(${DIFF_GUTTER_COLUMNS + diffMaxColumns(file.lines) + 3}ch)`;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey)
@@ -56,12 +65,32 @@ export function DiffViewer({
       label={label ?? t('repo.diff.region', { path: file.path || t('repo.diff.fileFallback') })}
       className={`dwp-diff${fill ? ' is-fill' : ''}`}
       tabIndex={0}
-      count={file.lines.length}
+      count={split ? split.length : file.lines.length}
       rowHeight={DIFF_ROW_HEIGHT}
       contentMinWidth={width}
       apiRef={api}
       onKeyDown={onKeyDown}
       renderRow={(index, props) => {
+        if (split) {
+          const row = split[index];
+          if (!row) return null;
+          if (row.type === 'meta') {
+            return (
+              <div key={index} {...props} className={`dwp-diff-line is-${row.line.kind} is-meta`}>
+                <code className="dwp-diff-text">
+                  <span className="dwp-visually-hidden">{diffSpoken[row.line.kind]}</span>
+                  {row.line.text}
+                </code>
+              </div>
+            );
+          }
+          return (
+            <div key={index} {...props} className="dwp-diff-split">
+              <SplitCell side={row.left} />
+              <SplitCell side={row.right} />
+            </div>
+          );
+        }
         const line = file.lines[index];
         if (!line) return null;
         return (
@@ -83,6 +112,27 @@ export function DiffViewer({
         );
       }}
     />
+  );
+}
+
+/** Columns of a side-by-side half besides its text: line number and the +/- symbol. */
+const SPLIT_GUTTER_COLUMNS = 7;
+
+function SplitCell({ side }: { side: SplitSide | null }) {
+  if (!side) return <div className="dwp-diff-half is-empty" aria-hidden="true" />;
+  return (
+    <div className={`dwp-diff-half is-${side.kind}`}>
+      <span className="dwp-diff-no" aria-hidden="true">
+        {side.no ?? ''}
+      </span>
+      <span className="dwp-diff-sym" aria-hidden="true">
+        {diffSymbols[side.kind]}
+      </span>
+      <code className="dwp-diff-text">
+        <span className="dwp-visually-hidden">{diffSpoken[side.kind]}</span>
+        {side.text}
+      </code>
+    </div>
   );
 }
 

@@ -3,7 +3,10 @@ import {
   diffMaxColumns,
   hunkIndexes,
   lineColumns,
+  splitHunkIndexes,
+  splitMaxColumns,
   stepHunk,
+  toSplitRows,
 } from '../../src/screens/repositories/diff-model';
 import { parseUnifiedDiff } from '../../src/screens/repositories/git-model';
 
@@ -45,5 +48,48 @@ describe('diff model', () => {
     expect(stepHunk(hunks, second, -1)).toBe(first);
     expect(stepHunk(hunks, first, -1)).toBeNull();
     expect(stepHunk(hunks, first + 1, -1)).toBe(first);
+  });
+
+  describe('side by side', () => {
+    it('pairs a removed line with the added one next to it and keeps context on both sides', () => {
+      const rows = toSplitRows(file.lines);
+      expect(rows[0]).toMatchObject({ type: 'meta' });
+      expect(rows[1]).toMatchObject({
+        type: 'pair',
+        left: { kind: 'context', no: 1, text: 'keep' },
+        right: { kind: 'context', no: 1, text: 'keep' },
+      });
+      expect(rows[2]).toMatchObject({
+        left: { kind: 'del', no: 2, text: 'old' },
+        right: { kind: 'add', no: 2, text: '\tnew value' },
+      });
+      expect(splitHunkIndexes(rows)).toEqual([0, 3]);
+      expect(rows).toHaveLength(5);
+    });
+
+    it('leaves the short side empty when the runs differ in length', () => {
+      const lines = parseUnifiedDiff(
+        [
+          'diff --git a/f b/f',
+          '--- a/f',
+          '+++ b/f',
+          '@@ -1,1 +1,3 @@',
+          '-a',
+          '+b',
+          '+c',
+          '+d',
+          '',
+        ].join('\n'),
+      )[0]!.lines;
+      const rows = toSplitRows(lines).filter((row) => row.type === 'pair');
+      expect(rows).toHaveLength(3);
+      expect(rows[1]).toMatchObject({ left: null, right: { kind: 'add', text: 'c' } });
+      expect(rows[2]).toMatchObject({ left: null, right: { kind: 'add', text: 'd' } });
+    });
+
+    it('is as wide as its widest half', () => {
+      expect(splitMaxColumns(toSplitRows(file.lines))).toBe(lineColumns('\tnew value'));
+      expect(splitMaxColumns([])).toBe(0);
+    });
   });
 });

@@ -53,3 +53,76 @@ export type DiffSummary = { additions: number; deletions: number };
 export function summarizeDiff(file: Pick<ParsedDiffFile, 'additions' | 'deletions'>): DiffSummary {
   return { additions: file.additions, deletions: file.deletions };
 }
+
+// --- Side-by-side -----------------------------------------------------------------------------
+
+/** One side of a side-by-side row (`null`: nothing on that side, e.g. an added line has no old side). */
+export type SplitSide = { kind: 'add' | 'del' | 'context'; no: number | null; text: string };
+
+export type SplitRow =
+  | { type: 'meta'; line: DiffLine }
+  | { type: 'pair'; left: SplitSide | null; right: SplitSide | null };
+
+/**
+ * Lines of a unified diff laid out in two columns: context on both sides, a run of removed lines
+ * next to the run of added lines that follows it (paired by position, the rest stays one-sided),
+ * `@@` headers and notes across the whole row.
+ */
+export function toSplitRows(lines: readonly DiffLine[]): SplitRow[] {
+  const rows: SplitRow[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line) break;
+    if (line.kind === 'hunk' || line.kind === 'note') {
+      rows.push({ type: 'meta', line });
+      index += 1;
+    } else if (line.kind === 'context') {
+      rows.push({
+        type: 'pair',
+        left: { kind: 'context', no: line.oldNo, text: line.text },
+        right: { kind: 'context', no: line.newNo, text: line.text },
+      });
+      index += 1;
+    } else {
+      const removed: DiffLine[] = [];
+      const added: DiffLine[] = [];
+      while (lines[index]?.kind === 'del') removed.push(lines[index++] as DiffLine);
+      while (lines[index]?.kind === 'add') added.push(lines[index++] as DiffLine);
+      const height = Math.max(removed.length, added.length);
+      for (let at = 0; at < height; at += 1) {
+        const old = removed[at];
+        const fresh = added[at];
+        rows.push({
+          type: 'pair',
+          left: old ? { kind: 'del', no: old.oldNo, text: old.text } : null,
+          right: fresh ? { kind: 'add', no: fresh.newNo, text: fresh.text } : null,
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+/** Row indexes of the `@@` headers of a side-by-side layout. */
+export function splitHunkIndexes(rows: readonly SplitRow[]): number[] {
+  const out: number[] = [];
+  rows.forEach((row, index) => {
+    if (row.type === 'meta' && row.line.kind === 'hunk') out.push(index);
+  });
+  return out;
+}
+
+/** Columns the widest half of a side-by-side layout needs (the horizontal scroll width of one side). */
+export function splitMaxColumns(rows: readonly SplitRow[]): number {
+  let widest = 0;
+  for (const row of rows) {
+    if (row.type === 'meta') continue;
+    widest = Math.max(
+      widest,
+      row.left ? lineColumns(row.left.text) : 0,
+      row.right ? lineColumns(row.right.text) : 0,
+    );
+  }
+  return widest;
+}

@@ -1204,3 +1204,48 @@
 .dwp-adv-tab .ant-select-placeholder {
   color: var(--dwp-text-secondary);
 }
+
+/* --- Side-by-side diff: two halves per row, each with its own number, symbol and text ------ */
+.dwp-diff-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  line-height: 20px;
+}
+
+.dwp-diff-half {
+  --line-bg: var(--dwp-elevated);
+  display: grid;
+  grid-template-columns: 5ch 2ch minmax(0, 1fr);
+  min-width: 0;
+  background: var(--line-bg);
+  color: var(--dwp-text);
+}
+
+.dwp-diff-half + .dwp-diff-half {
+  border-inline-start: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-diff-half.is-add {
+  --line-bg: color-mix(in srgb, #3fb950 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-half.is-del {
+  --line-bg: color-mix(in srgb, #f85149 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-half.is-empty {
+  --line-bg: var(--dwp-hover);
+}
+
+.dwp-diff-line.is-meta {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline-start: var(--dwp-space-2);
+}
+
+.dwp-diff-half .dwp-diff-no {
+  position: static;
+}
+
+.dwp-diff-half .dwp-diff-text {
+  overflow: hidden;
+}
