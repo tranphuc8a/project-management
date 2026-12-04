@@ -454,7 +454,7 @@ export function HistoryGraphTab({
 
   const compareNode =
     view.kind === 'compare' ? (
-      <div className="dwp-history-compare dwp-scroll">
+      <div className="dwp-history-compare">
         <Button
           size="small"
           icon={<ArrowLeftOutlined aria-hidden="true" />}

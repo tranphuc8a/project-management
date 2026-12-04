@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReloadOutlined } from '@ant-design/icons';
 import { App as AntdApp, Button, Drawer } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -97,6 +97,22 @@ export function RepositoryView({ repo, manage }: { repo: RepoDto; manage: RepoBa
   const flow = useDestructiveFlow(target, async (result) => {
     await actions.complete(result);
   });
+
+  // A merge, pull, cherry-pick or rebase that starts producing conflicts opens the conflict tab
+  // (once, when the count goes from none to some while this view is open; a repository that
+  // already had conflicts when it was opened stays where the user put it).
+  const conflictsNow = status.data ? status.data.conflicts.length : null;
+  const seenConflicts = useRef<number | null>(null);
+  useEffect(() => {
+    if (conflictsNow === null) return;
+    const before = seenConflicts.current;
+    seenConflicts.current = conflictsNow;
+    if (before === 0 && conflictsNow > 0) {
+      open('conflicts');
+      setSyncOpen(false);
+      void message.warning(`Có ${conflictsNow} file xung đột: đã mở tab Xung đột để giải quyết.`);
+    }
+  }, [conflictsNow, open, message]);
 
   // A finished operation is a toast; its output (fetch / push messages) is one click away.
   const { result, clear } = actions;
@@ -263,11 +279,7 @@ export function RepositoryView({ repo, manage }: { repo: RepoDto; manage: RepoBa
           />
         );
       case 'stash':
-        return (
-          <FlowBody>
-            <StashTab target={target} onOpenTab={(key) => open(key)} />
-          </FlowBody>
-        );
+        return <StashTab target={target} onOpenTab={(key) => open(key)} />;
       case 'conflicts':
         return (
           <FlowBody>

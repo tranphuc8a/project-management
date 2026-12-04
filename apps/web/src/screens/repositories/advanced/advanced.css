@@ -786,3 +786,149 @@
 .dwp-adv-harness .ant-tabs-content-active > .dwp-history-tab {
   flex: 1 1 0;
 }
+
+/* --- Stash master-detail ---------------------------------------------------------------- */
+.dwp-stash-tab {
+  flex: 1 1 0;
+  gap: var(--dwp-space-2);
+  min-height: 0;
+  padding: var(--dwp-pad-pane);
+}
+
+.dwp-stash-create {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-stash-msg.ant-input {
+  flex: 1 1 12rem;
+  width: auto;
+  min-width: 10rem;
+}
+
+.dwp-stash-body {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-stash-left {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-stash-list {
+  flex: 0 1 auto;
+  max-height: 40%;
+  overflow: auto;
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-stash-select {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--dwp-space-1);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dwp-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dwp-stash-select:focus-visible {
+  outline: none;
+  box-shadow: var(--dwp-focus-ring);
+}
+
+.dwp-stash-meta {
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-stash-content {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-stash-content-head {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1) var(--dwp-space-2);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-stash-untracked {
+  flex: 0 0 auto;
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+}
+
+.dwp-adv-harness .ant-tabs-content-active > .dwp-stash-tab {
+  flex: 1 1 0;
+}
+
+/* --- Compare as a pane: form + summary on top, files | diff below ------------------------- */
+.dwp-compare.dwp-adv-detail {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: var(--dwp-space-2);
+}
+
+.dwp-compare-form {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1) var(--dwp-space-2);
+}
+
+.dwp-compare-form .ant-input {
+  flex: 1 1 8rem;
+  width: auto;
+  min-width: 6rem;
+}
+
+.dwp-compare-body {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-compare-files {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-compare-summary {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  max-height: 45%;
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  overflow: auto;
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}

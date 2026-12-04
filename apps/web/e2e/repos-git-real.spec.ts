@@ -956,16 +956,11 @@ test.describe('advanced git: cherry-pick, revert and stash', () => {
     expect(git(dir, 'status', '--porcelain').trim()).toBe('');
     expect(existsSync(join(dir, 'notes.txt'))).toBe(false);
 
-    await list
-      .getByRole('listitem')
-      .first()
-      .getByRole('button', { name: /^Xem nội dung/ })
-      .click();
     const content = stash.getByRole('region', { name: 'Nội dung stash@{0}' });
-    await expect(content.getByRole('list', { name: 'File trong stash' })).toContainText('main.txt');
+    await expect(content.getByRole('grid', { name: 'File trong stash' })).toContainText('main.txt');
     await expect(content.getByLabel('File chưa theo dõi trong stash')).toContainText('notes.txt');
 
-    await list.getByRole('listitem').first().getByRole('button', { name: /^Pop/ }).click();
+    await content.getByRole('button', { name: 'Pop', exact: true }).click();
     await expect(stash.getByText('Chưa có stash nào')).toBeVisible();
     expect(git(dir, 'stash', 'list').trim()).toBe('');
     expect(await readFile(join(dir, 'main.txt'), 'utf8')).toBe('chính (đã sửa)\n');
@@ -976,11 +971,7 @@ test.describe('advanced git: cherry-pick, revert and stash', () => {
     await stash.getByRole('checkbox', { name: /file chưa theo dõi/ }).check();
     await stash.getByRole('button', { name: 'Tạo stash' }).click();
     await expect(list.getByRole('listitem')).toHaveCount(1);
-    await list
-      .getByRole('listitem')
-      .first()
-      .getByRole('button', { name: /^Apply/ })
-      .click();
+    await content.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect.poll(() => readFile(join(dir, 'main.txt'), 'utf8')).toBe('chính (đã sửa)\n');
     await expect(list.getByRole('listitem')).toHaveCount(1);
     expect(git(dir, 'stash', 'list').trim().split('\n')).toHaveLength(1);
@@ -988,13 +979,13 @@ test.describe('advanced git: cherry-pick, revert and stash', () => {
     git(dir, 'checkout', '--', '.');
     git(dir, 'clean', '-fdq');
 
-    await list.getByRole('listitem').first().getByRole('button', { name: /^Xóa/ }).click();
+    await content.getByRole('button', { name: 'Xóa', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Xác nhận: Xóa stash' });
     await expect(dialog.getByRole('list', { name: 'Hậu quả' })).toContainText('thử nghiệm B');
     expect(git(dir, 'stash', 'list').trim().split('\n')).toHaveLength(1);
     await dialog.getByRole('button', { name: 'Hủy, giữ nguyên' }).click();
     expect(git(dir, 'stash', 'list').trim().split('\n')).toHaveLength(1);
-    await list.getByRole('listitem').first().getByRole('button', { name: /^Xóa/ }).click();
+    await content.getByRole('button', { name: 'Xóa', exact: true }).click();
     await dialog.getByRole('button', { name: 'Xóa stash', exact: true }).click();
     await expect(stash.getByText('Chưa có stash nào')).toBeVisible();
     expect(git(dir, 'stash', 'list').trim()).toBe('');

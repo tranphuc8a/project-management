@@ -246,7 +246,7 @@ test.describe('history graph', () => {
     await expect(
       panel.getByRole('list', { name: 'Commit chỉ có ở head' }).getByRole('listitem'),
     ).toHaveCount(2);
-    await expect(panel.getByRole('list', { name: 'File khác biệt giữa hai bên' })).toBeVisible();
+    await expect(panel.getByRole('grid', { name: 'File khác biệt giữa hai bên' })).toBeVisible();
     const compare = api.calls('GET', new RegExp(`^/repos/${REPO_ID}/git/compare$`));
     expect(compare.at(-1)?.search).toContain(`base=${sha('a1c0de1')}`);
     expect(compare.at(-1)?.search).toContain(`head=${MERGE}`);
@@ -991,32 +991,31 @@ test.describe('stash', () => {
     await expect(list.getByRole('listitem').first()).toContainText('thử nghiệm B');
 
     // Contents: files and the diff.
-    await list
-      .getByRole('listitem')
-      .nth(1)
-      .getByRole('button', { name: /^Xem nội dung/ })
-      .click();
-    const content = page.getByRole('region', { name: 'Nội dung stash@{1}' });
-    await expect(content.getByRole('list', { name: 'File trong stash' })).toBeVisible();
-    await expect(content.locator('.dwp-diff-line.is-add').first()).toBeVisible();
-    await expect(content.getByLabel('File chưa theo dõi trong stash')).toContainText('notes.txt');
+    const item = (n: number) => list.getByRole('listitem').nth(n);
+    const open = (n: number) =>
+      item(n)
+        .getByRole('button', { name: /^Xem nội dung/ })
+        .click();
+    const content = (selector: string) =>
+      page.getByRole('region', { name: `Nội dung ${selector}` });
+    await open(1);
+    await expect(
+      content('stash@{1}').getByRole('grid', { name: 'File trong stash' }),
+    ).toBeVisible();
+    await expect(page.locator('.dwp-diff-line.is-add').first()).toBeVisible();
+    await expect(content('stash@{1}').getByLabel('File chưa theo dõi trong stash')).toContainText(
+      'notes.txt',
+    );
 
-    await list
-      .getByRole('listitem')
-      .first()
-      .getByRole('button', { name: /^Apply/ })
-      .click();
+    await open(0);
+    await content('stash@{0}').getByRole('button', { name: 'Apply', exact: true }).click();
     expect(post(api, 'stash/apply').at(-1)?.body).toEqual({ index: 0 });
     await expect(list.getByRole('listitem')).toHaveCount(2);
-    await list.getByRole('listitem').first().getByRole('button', { name: /^Pop/ }).click();
+    await content('stash@{0}').getByRole('button', { name: 'Pop', exact: true }).click();
     expect(post(api, 'stash/pop').at(-1)?.body).toEqual({ index: 0 });
     await expect(list.getByRole('listitem')).toHaveCount(1);
 
-    await list
-      .getByRole('listitem')
-      .first()
-      .getByRole('button', { name: /^Tạo nhánh/ })
-      .click();
+    await content('stash@{0}').getByRole('button', { name: 'Tạo nhánh', exact: true }).click();
     const branchDialog = page.getByRole('dialog', { name: 'Tạo nhánh từ stash@{0}' });
     await branchDialog.getByLabel('Tên nhánh').fill('from-stash');
     await branchDialog.getByRole('button', { name: 'Tạo nhánh', exact: true }).click();
@@ -1031,9 +1030,8 @@ test.describe('stash', () => {
     api.stashes = [{ sha: sha('f000001'), message: 'công việc dở', branch: 'main', untracked: [] }];
     await open(page, api, 'Stash');
     await page
-      .getByRole('listitem')
-      .filter({ hasText: 'công việc dở' })
-      .getByRole('button', { name: /^Xóa/ })
+      .getByRole('region', { name: 'Nội dung stash@{0}' })
+      .getByRole('button', { name: 'Xóa', exact: true })
       .click();
     const dialog = page.getByRole('dialog', { name: 'Xác nhận: Xóa stash' });
     await expect(dialog).toContainText(

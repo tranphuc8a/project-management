@@ -395,3 +395,75 @@ export function CommitDiffPane({
     </section>
   );
 }
+
+/**
+ * The diff of one file out of a patch that came with a stash or a comparison (one request, up to
+ * 256 KB): the same header (file, +/-, step buttons, layout switch) and body as the other diff panes.
+ */
+export function PatchDiffPane({
+  title,
+  patch,
+  files,
+  truncated,
+  loading,
+  path,
+  onStep,
+  toolbar,
+  emptyTitle,
+}: {
+  title: string;
+  patch: string;
+  files: readonly GitDiffFile[];
+  truncated: boolean;
+  loading: boolean;
+  path: string | null;
+  onStep: (direction: 1 | -1) => void;
+  toolbar?: ReactNode;
+  emptyTitle: string;
+}) {
+  const parsed = useMemo(() => parseUnifiedDiff(patch), [patch]);
+  const summary = files.find((file) => file.path === path) ?? null;
+  const file = parsed.find((item) => item.path === path) ?? null;
+  return (
+    <section className="dwp-diff-pane" aria-label={title}>
+      <DiffHeader
+        title={path ?? 'Diff'}
+        additions={summary && !summary.binary ? (summary.additions ?? 0) : null}
+        deletions={summary && !summary.binary ? (summary.deletions ?? 0) : null}
+      >
+        <FileStepButtons onStep={onStep} disabled={files.length < 2} />
+        {toolbar}
+      </DiffHeader>
+      <div className="dwp-diff-body">
+        {loading ? (
+          <LoadingState label="Đang tải diff" />
+        ) : path === null ? (
+          <EmptyState compact title={emptyTitle} />
+        ) : (
+          <>
+            {truncated ? (
+              <Alert
+                type="warning"
+                showIcon
+                title="Patch bị cắt"
+                description="Chỉ phần đầu của patch được hiển thị; file nằm ngoài phần đó không có diff ở đây."
+              />
+            ) : null}
+            {summary?.binary ? (
+              <Alert
+                type="info"
+                showIcon
+                title="File nhị phân"
+                description="Không hiển thị diff cho file nhị phân."
+              />
+            ) : file ? (
+              <DiffFileView key={path} file={file} onFileStep={onStep} />
+            ) : (
+              <EmptyState compact title="Không có diff để hiển thị cho file này" />
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
