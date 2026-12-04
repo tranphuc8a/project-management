@@ -1,4 +1,5 @@
 import type { MetricPointDto } from '@dwp/contracts';
+import { useT } from '../../i18n';
 import { describeSeries, sparkline } from './overview-model';
 
 const WIDTH = 160;
@@ -15,10 +16,11 @@ export function Sparkline({
   label: string;
   points: readonly MetricPointDto[] | undefined;
 }) {
+  const { t } = useT();
   const geometry = sparkline(points ?? [], { width: WIDTH, height: HEIGHT });
   const description = describeSeries(label, points);
   if (geometry.count === 0) {
-    return <p className="dwp-ov-nodata">Chưa có mẫu nào để vẽ.</p>;
+    return <p className="dwp-ov-nodata">{t('overview.spark.empty')}</p>;
   }
   return (
     <svg

@@ -1,8 +1,9 @@
 import { Tag } from 'antd';
 import type { MetricPointDto } from '@dwp/contracts';
+import { useT } from '../../i18n';
 import { formatTimestamp } from '../environments/env-model';
 import { Sparkline } from './Sparkline';
-import { formatPercent, metricStatusLabels, type MetricView } from './overview-model';
+import { formatPercent, metricStatusLabels, reasonSuffix, type MetricView } from './overview-model';
 
 /**
  * One system metric. `live` shows the number; `last-known` shows the stored sample with its time
@@ -19,6 +20,7 @@ export function MetricCard({
   view: MetricView;
   points: readonly MetricPointDto[] | undefined;
 }) {
+  const { t } = useT();
   return (
     <section
       className="dwp-ov-card"
@@ -35,25 +37,30 @@ export function MetricCard({
       </div>
       <p className="dwp-ov-metric-value">
         {view.value === null ? (
-          <span aria-label={`${label}: không có số liệu`}>—</span>
+          <span aria-label={t('overview.metric.noValue', { label })}>—</span>
         ) : (
           formatPercent(view.value)
         )}
       </p>
       {view.status === 'last-known' ? (
         <p className="dwp-ov-note">
-          Không đọc được lúc này{view.reason ? ` (${view.reason})` : ''}. Đây là mẫu đọc lúc{' '}
-          {formatTimestamp(view.asOf)}, không phải số hiện tại.
+          {t('overview.metric.lastKnown', {
+            reason: reasonSuffix(view.reason),
+            when: formatTimestamp(view.asOf),
+          })}
         </p>
       ) : null}
       {view.status === 'unavailable' ? (
         <p className="dwp-ov-note">
-          Không đọc được{view.reason ? `: ${view.reason}` : ''}. Chưa có mẫu nào đã lưu, nên không
-          hiển thị số.
+          {t('overview.metric.unavailable', {
+            reason: view.reason ? t('overview.metric.reasonColon', { reason: view.reason }) : '',
+          })}
         </p>
       ) : null}
       {view.status === 'live' ? (
-        <p className="dwp-ov-note">Đọc lúc {formatTimestamp(view.asOf)}.</p>
+        <p className="dwp-ov-note">
+          {t('overview.metric.live', { when: formatTimestamp(view.asOf) })}
+        </p>
       ) : null}
       <Sparkline label={label} points={points} />
     </section>

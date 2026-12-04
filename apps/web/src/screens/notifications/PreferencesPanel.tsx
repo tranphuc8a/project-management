@@ -16,6 +16,7 @@ import {
   updateProjectPreference,
 } from '../../api/notifications';
 import { InlineError, LoadingState, ErrorState } from '../../design-system';
+import { useT } from '../../i18n';
 import { currentBrowserPermission, requestBrowserPermission } from './browser-notify';
 import {
   describeNotificationError,
@@ -44,6 +45,7 @@ function PreferenceControls({
   onChange,
   onBrowserToggle,
 }: ControlsProps) {
+  const { t } = useT();
   const state = describePermission(permission);
   return (
     <div className="dwp-notif-prefs">
@@ -51,24 +53,24 @@ function PreferenceControls({
         <Switch
           checked={preference.enabled}
           disabled={saving}
-          aria-label={`Bật thông báo (${scope})`}
+          aria-label={t('notifPrefs.enableAria', { scope })}
           onChange={(enabled) => onChange({ enabled })}
         />
-        <span>Bật thông báo trong ứng dụng</span>
+        <span>{t('notifPrefs.enable')}</span>
       </div>
       <div className="dwp-notif-pref-row">
         <label className="dwp-notif-pref-label" htmlFor={`min-severity-${scope}`}>
-          Mức tối thiểu
+          {t('notifPrefs.minSeverity')}
         </label>
         <Select<EventSeverityDto>
           id={`min-severity-${scope}`}
           className="dwp-notif-select"
           value={preference.minSeverity}
           disabled={saving || !preference.enabled}
-          aria-label={`Mức tối thiểu (${scope})`}
+          aria-label={t('notifPrefs.minSeverityAria', { scope })}
           options={[...SEVERITIES].reverse().map((severity) => ({
             value: severity,
-            label: `Từ ${severityLabels[severity].toLowerCase()} trở lên`,
+            label: t('notifPrefs.minOption', { severity: severityLabels[severity].toLowerCase() }),
           }))}
           onChange={(minSeverity) => onChange({ minSeverity })}
         />
@@ -77,10 +79,10 @@ function PreferenceControls({
         <Switch
           checked={preference.browser}
           disabled={saving || !preference.enabled}
-          aria-label={`Thông báo trình duyệt (${scope})`}
+          aria-label={t('notifPrefs.browserAria', { scope })}
           onChange={onBrowserToggle}
         />
-        <span>Thông báo trình duyệt (tùy chọn)</span>
+        <span>{t('notifPrefs.browser')}</span>
       </div>
       {preference.browser ? (
         <Alert
@@ -95,8 +97,7 @@ function PreferenceControls({
         />
       ) : (
         <Typography.Text type="secondary" className="dwp-notif-hint">
-          Chỉ khi bạn bật, trình duyệt mới được hỏi quyền hiện thông báo; không bật thì không có
-          thông báo trình duyệt nào.
+          {t('notifPrefs.browserHint')}
         </Typography.Text>
       )}
       <Typography.Text type="secondary" className="dwp-notif-hint">
@@ -114,6 +115,7 @@ export function PreferencesPanel({
   projects: ReadonlyArray<{ id: string; name: string }>;
   lastDelivery: LastDelivery | null;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const [permission, setPermission] = useState<BrowserPermissionDto>(() =>
     currentBrowserPermission(),
@@ -160,12 +162,12 @@ export function PreferencesPanel({
       });
     };
 
-  if (preferences.isPending) return <LoadingState label="Đang tải tùy chọn thông báo" />;
+  if (preferences.isPending) return <LoadingState label={t('notifPrefs.loading')} />;
   if (preferences.isError) {
     return (
       <ErrorState
-        title="Không tải được tùy chọn thông báo"
-        description={preferences.error.message}
+        title={t('notifPrefs.loadFailed')}
+        description={describeNotificationError(preferences.error).description}
         onRetry={() => void preferences.refetch()}
       />
     );
@@ -182,17 +184,17 @@ export function PreferencesPanel({
           type="warning"
           showIcon
           role="status"
-          title="Thông báo trình duyệt gần nhất chưa được gửi"
+          title={t('notifPrefs.lastNotSent')}
           description={lastDelivery.decision.message}
         />
       ) : null}
 
       <section aria-labelledby="pref-global-heading" className="dwp-notif-pref-block">
         <Typography.Title level={3} id="pref-global-heading" className="dwp-exec-heading">
-          Chung cho mọi project
+          {t('notifPrefs.globalHeading')}
         </Typography.Title>
         <PreferenceControls
-          scope="chung"
+          scope={t('notifPrefs.scopeGlobal')}
           preference={global}
           saving={saveGlobal.isPending}
           permission={permission}
@@ -203,54 +205,56 @@ export function PreferencesPanel({
 
       <section aria-labelledby="pref-project-heading" className="dwp-notif-pref-block">
         <Typography.Title level={3} id="pref-project-heading" className="dwp-exec-heading">
-          Riêng cho từng project
+          {t('notifPrefs.projectHeading')}
         </Typography.Title>
         {overrides.length > 0 ? (
-          <ul className="dwp-exec-list" aria-label="Project có cấu hình riêng">
+          <ul className="dwp-exec-list" aria-label={t('notifPrefs.overridesAria')}>
             {overrides.map((override) => (
               <li key={override.projectId ?? 'global'} className="dwp-exec-row">
                 <div className="dwp-exec-row-main">
                   <strong>{nameOf(override.projectId ?? '')}</strong>
                   <span className="dwp-exec-row-meta">
-                    {override.enabled ? 'Bật' : 'Tắt'} · từ{' '}
-                    {severityLabels[override.minSeverity].toLowerCase()} trở lên · trình duyệt{' '}
-                    {override.browser ? 'bật' : 'tắt'}
+                    {t('notifPrefs.overrideSummary', {
+                      enabled: override.enabled ? t('notifPrefs.on') : t('notifPrefs.off'),
+                      severity: severityLabels[override.minSeverity].toLowerCase(),
+                      browser: override.browser
+                        ? t('notifPrefs.browserOn')
+                        : t('notifPrefs.browserOff'),
+                    })}
                   </span>
                 </div>
                 <Button
                   size="small"
                   onClick={() => override.projectId && setProjectId(override.projectId)}
-                  aria-label={`Sửa cấu hình thông báo của ${nameOf(override.projectId ?? '')}`}
+                  aria-label={t('notifPrefs.editAria', { name: nameOf(override.projectId ?? '') })}
                 >
-                  Sửa
+                  {t('notifPrefs.edit')}
                 </Button>
               </li>
             ))}
           </ul>
         ) : (
-          <Typography.Text type="secondary">
-            Chưa project nào có cấu hình riêng; tất cả dùng cấu hình chung.
-          </Typography.Text>
+          <Typography.Text type="secondary">{t('notifPrefs.noOverrides')}</Typography.Text>
         )}
         <div className="dwp-notif-pref-row">
           <label className="dwp-notif-pref-label" htmlFor="pref-project-select">
-            Project
+            {t('notifPrefs.projectLabel')}
           </label>
           <Select
             id="pref-project-select"
             className="dwp-notif-select"
             showSearch={{ optionFilterProp: 'label' }}
             allowClear
-            placeholder="Chọn project để đặt riêng"
+            placeholder={t('notifPrefs.projectPlaceholder')}
             value={projectId}
             options={projects.map((project) => ({ value: project.id, label: project.name }))}
             onChange={(value) => setProjectId(value ?? null)}
-            aria-label="Project cần đặt thông báo riêng"
+            aria-label={t('notifPrefs.projectSelectAria')}
           />
         </div>
         {projectId !== null ? (
           projectPreference.isPending ? (
-            <LoadingState label="Đang tải cấu hình project" />
+            <LoadingState label={t('notifPrefs.projectLoading')} />
           ) : projectPreference.isError ? (
             <InlineError
               {...describeNotificationError(projectPreference.error)}
@@ -272,12 +276,11 @@ export function PreferencesPanel({
                   onClick={() => clearProject.mutate()}
                   aria-describedby="clear-override-note"
                 >
-                  Bỏ cấu hình riêng
+                  {t('notifPrefs.clear')}
                 </Button>
               ) : null}
               <Typography.Text type="secondary" id="clear-override-note" className="dwp-notif-hint">
-                Bỏ cấu hình riêng: project quay lại dùng cấu hình chung; thông báo đã có không bị
-                xóa.
+                {t('notifPrefs.clearNote')}
               </Typography.Text>
             </>
           )

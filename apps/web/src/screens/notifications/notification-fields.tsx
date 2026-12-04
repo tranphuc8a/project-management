@@ -7,7 +7,7 @@ import { formatDateTime, formatRelativeTime, useT } from '../../i18n';
 import { AppLink } from '../../shell/AppLink';
 import { formatTimestamp } from '../environments/env-model';
 import { useFirstErrorClick } from '../overview/useFirstErrors';
-import { describeDelivery, notificationTarget } from './notifications-model';
+import { describeDelivery, eventBody, eventTitle, notificationTarget } from './notifications-model';
 import { SeverityTag } from './SeverityTag';
 
 // The field registry of the notification list (docs/design/10-layout-redesign.md §C2):
@@ -45,7 +45,7 @@ function Actions({
           className="dwp-ov-link"
           to={target.to}
           {...(target.firstErrorFor ? { onClick: clickFor(target.firstErrorFor, firstError) } : {})}
-          aria-label={`${target.label}: ${notification.title}`}
+          aria-label={`${target.label}: ${eventTitle(notification)}`}
           {...(iconOnly ? { title: target.label } : {})}
         >
           {iconOnly ? <ExportOutlined aria-hidden="true" /> : target.label}
@@ -56,7 +56,7 @@ function Actions({
           size="small"
           icon={<CheckOutlined aria-hidden="true" />}
           onClick={() => onRead(notification.id)}
-          aria-label={t('notifications.markReadOf', { title: notification.title })}
+          aria-label={t('notifications.markReadOf', { title: eventTitle(notification) })}
           {...(iconOnly ? { title: t('notifications.markRead') } : {})}
         >
           {iconOnly ? null : t('notifications.markRead')}
@@ -118,7 +118,7 @@ export function useNotificationFields(
               {notification.read ? null : (
                 <span className="dwp-notif-unread-tag">{t('notifications.unread')}</span>
               )}
-              <strong className="dwp-notif-title">{notification.title}</strong>
+              <strong className="dwp-notif-title">{eventTitle(notification)}</strong>
               {note === null ? null : (
                 <span className="dwp-notif-delivery-note" data-delivered="false">
                   {note}
@@ -167,14 +167,14 @@ export function useNotificationFields(
         width: 260,
         role: 'block',
         render: (notification, context) =>
-          notification.body ? (
+          eventBody(notification) ? (
             <Typography.Text
               type="secondary"
               className="dwp-notif-body"
-              title={notification.body}
+              title={eventBody(notification)}
               style={{ ['--dwp-notif-lines' as string]: context.tier >= 4 ? 3 : 1 }}
             >
-              {notification.body}
+              {eventBody(notification)}
             </Typography.Text>
           ) : inTable(context) ? (
             <FieldDash />

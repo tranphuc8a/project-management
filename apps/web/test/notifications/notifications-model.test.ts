@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NotificationDto } from '@dwp/contracts';
 import { ApiClientError } from '../../src/api/client';
 import {
-  BROWSER_DENIED_MESSAGE,
+  browserDeniedMessage,
   decideBrowserDelivery,
   defaultFilters,
   describeDelivery,
@@ -54,7 +54,7 @@ describe('decideBrowserDelivery', () => {
   it('never claims a send when permission is denied, missing or unsupported', () => {
     const denied = decideBrowserDelivery(true, 'denied');
     expect(denied).toMatchObject({ action: 'skip', permission: 'denied' });
-    expect(denied.message).toBe(BROWSER_DENIED_MESSAGE);
+    expect(denied.message).toBe(browserDeniedMessage());
     expect(denied.message).toContain('Chưa gửi thông báo trình duyệt vì quyền bị từ chối');
     expect(decideBrowserDelivery(true, 'default')).toMatchObject({
       action: 'skip',
@@ -97,7 +97,7 @@ describe('describeDelivery', () => {
     );
     expect(view.delivered).toBe(false);
     expect(view.label).toBe('Chỉ trong ứng dụng');
-    expect(view.note).toBe(BROWSER_DENIED_MESSAGE);
+    expect(view.note).toBe(browserDeniedMessage());
   });
 
   it('granted but not delivered is not reported as sent', () => {
@@ -235,6 +235,6 @@ describe('preferences and errors', () => {
     );
     expect(describeNotificationError(make('INVALID_EVENT_CURSOR')).title).toContain('thay đổi');
     expect(describeNotificationError(make('PROJECT_NOT_FOUND')).title).toContain('Project');
-    expect(describeNotificationError(new Error('boom')).description).toBe('boom');
+    expect(describeNotificationError(new Error('boom')).description).toContain('boom');
   });
 });

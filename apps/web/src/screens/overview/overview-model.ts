@@ -1,6 +1,10 @@
 import {
   formatPercent as formatPercentShared,
   formatUptime as formatUptimeShared,
+  hasMessageKey,
+  labelTable,
+  translate,
+  translateDynamic,
 } from '../../i18n';
 import type {
   AlertDto,
@@ -48,11 +52,11 @@ export function metricView(
   return { status: 'unavailable', value: null, asOf: null, reason };
 }
 
-export const metricStatusLabels: Record<MetricStatus, string> = {
-  live: 'Trực tiếp',
-  'last-known': 'Giá trị cuối đã biết',
-  unavailable: 'Không khả dụng',
-};
+export const metricStatusLabels: Record<MetricStatus, string> = labelTable({
+  live: 'overview.metric.status.live',
+  'last-known': 'overview.metric.status.last-known',
+  unavailable: 'overview.metric.status.unavailable',
+});
 
 export function formatPercent(value: number | null | undefined): string {
   return formatPercentShared(value);
@@ -137,18 +141,28 @@ export function describeSeries(
   points: readonly MetricPointDto[] | undefined | null,
 ): string {
   const usable = (points ?? []).filter((point) => Number.isFinite(point.value));
-  if (usable.length === 0) return `${label}: chưa có mẫu nào trong khoảng đã chọn.`;
+  if (usable.length === 0) return translate('overview.series.none', { label });
   const values = usable.map((point) => point.value);
-  return `${label}: ${usable.length} mẫu, thấp nhất ${formatPercent(Math.min(...values))}, cao nhất ${formatPercent(Math.max(...values))}.`;
+  return translate('overview.series.range', {
+    label,
+    n: usable.length,
+    min: formatPercent(Math.min(...values)),
+    max: formatPercent(Math.max(...values)),
+  });
 }
 
 // --- Source status --------------------------------------------------------------------------
 
-export const sourceStatusLabels: Record<SourceStatusDto, string> = {
-  live: 'Trực tiếp',
-  'last-known': 'Giá trị cuối đã biết',
-  unavailable: 'Không khả dụng',
-};
+export const sourceStatusLabels: Record<SourceStatusDto, string> = labelTable({
+  live: 'overview.metric.status.live',
+  'last-known': 'overview.metric.status.last-known',
+  unavailable: 'overview.metric.status.unavailable',
+});
+
+/** ` (reason)` when the source gave one, otherwise nothing. */
+export function reasonSuffix(reason: string | null | undefined): string {
+  return reason ? translate('overview.metric.reasonParen', { reason }) : '';
+}
 
 /** One sentence on where a process/port figure comes from; honest about stale or missing data. */
 export function describeSource(
@@ -157,13 +171,14 @@ export function describeSource(
   reason: string | null,
   formatTime: (value: number) => string,
 ): string {
-  if (status === 'live') return 'Đọc trực tiếp từ hệ điều hành.';
+  if (status === 'live') return translate('overview.source.live');
   if (status === 'last-known') {
-    return `Không đọc được lúc này${reason ? ` (${reason})` : ''}; đang hiện giá trị của lần đọc ${
-      asOf !== null ? formatTime(asOf) : 'trước đó'
-    }.`;
+    return translate('overview.source.lastKnown', {
+      reason: reasonSuffix(reason),
+      when: asOf !== null ? formatTime(asOf) : translate('overview.source.lastKnownEarlier'),
+    });
   }
-  return `Không đọc được${reason ? ` (${reason})` : ''} và chưa có lần đọc nào trước đó.`;
+  return translate('overview.source.unavailable', { reason: reasonSuffix(reason) });
 }
 
 export type SourceStat = { value: number | '—'; hint: string | null };
@@ -178,9 +193,15 @@ export function sourceStat(
   asOf: number | null,
   formatTime: (value: number) => string,
 ): SourceStat {
-  if (status === 'unavailable') return { value: '—', hint: 'không xác định được' };
+  if (status === 'unavailable') return { value: '—', hint: translate('overview.stat.unknown') };
   if (status === 'last-known') {
-    return { value, hint: asOf !== null ? `lần đọc cuối ${formatTime(asOf)}` : 'lần đọc cuối' };
+    return {
+      value,
+      hint:
+        asOf !== null
+          ? translate('overview.stat.lastReadAt', { when: formatTime(asOf) })
+          : translate('overview.stat.lastRead'),
+    };
   }
   return { value, hint: null };
 }
@@ -191,11 +212,13 @@ export function describeNoConflicts(
   asOf: number | null,
   formatTime: (value: number) => string,
 ): string {
-  if (status === 'live') return 'Không có cổng xung đột.';
+  if (status === 'live') return translate('overview.noConflicts.live');
   if (status === 'last-known') {
-    return `Lần đọc cuối${asOf !== null ? ` (${formatTime(asOf)})` : ''} không thấy xung đột; chưa xác nhận được hiện tại.`;
+    return translate('overview.noConflicts.lastKnown', {
+      when: asOf !== null ? ` (${formatTime(asOf)})` : '',
+    });
   }
-  return 'Không xác định được xung đột cổng vì không đọc được nguồn dữ liệu.';
+  return translate('overview.noConflicts.unavailable');
 }
 
 // --- Dashboard normalisation ----------------------------------------------------------------
@@ -265,21 +288,43 @@ export function alertLink(
       if (firstError && firstError.seq > 0) {
         return {
           to: executionErrorPath(alert.executionId, firstError),
-          label: `Mở dòng lỗi đầu tiên (dòng #${firstError.seq})`,
+          label: translate('overview.alert.openFirstError', { seq: firstError.seq }),
           direct: true,
         };
       }
       return {
         to: executionErrorPath(alert.executionId, null),
-        label: 'Mở execution lỗi',
+        label: translate('overview.alert.openExecution'),
         direct: false,
       };
     }
     case 'process_orphan':
-      return { to: '/processes', label: 'Mở Processes', direct: false };
+      return { to: '/processes', label: translate('overview.alert.openProcesses'), direct: false };
     case 'port_conflict':
-      return { to: '/ports', label: 'Mở Ports', direct: false };
+      return { to: '/ports', label: translate('overview.alert.openPorts'), direct: false };
     default:
       return null;
   }
+}
+
+/**
+ * Text of an alert: translated from its stable code (`titleKey`/`detailKey`); an alert without a
+ * code, or with one this client does not know, keeps the server's English text.
+ */
+export function alertTitle(alert: AlertDto): string {
+  const key = alert.titleKey ? `alert.title.${alert.titleKey}` : null;
+  if (key === null || !hasMessageKey(key)) return alert.title;
+  return translateDynamic(key, alertParams(alert));
+}
+
+export function alertDetail(alert: AlertDto): string {
+  const key = alert.detailKey ? `alert.detail.${alert.detailKey}` : null;
+  if (key === null || !hasMessageKey(key)) return alert.detail;
+  return translateDynamic(key, alertParams(alert));
+}
+
+function alertParams(alert: AlertDto): Record<string, string | number> {
+  const params = alert.params ?? {};
+  // `count` selects the plural variant of "N orphan processes".
+  return typeof params.count === 'number' ? { ...params, n: params.count } : params;
 }

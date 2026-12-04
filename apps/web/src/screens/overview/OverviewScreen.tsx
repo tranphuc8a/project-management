@@ -12,6 +12,7 @@ import { analyticsKeys, getDashboard, getMetricSeries, sampleMetrics } from '../
 import { listProjects, projectKeys } from '../../api/projects';
 import { useRealtimeStatus } from '../../api/useRealtime';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import { describeError, useT } from '../../i18n';
 import { AppLink } from '../../shell/AppLink';
 import { formatTimestamp } from '../environments/env-model';
 import { formatDuration } from '../executions/execution-state';
@@ -21,8 +22,10 @@ import { processStatusLabels } from '../processes/process-model';
 import { SeverityTag } from '../notifications/SeverityTag';
 import { MetricCard } from './MetricCard';
 import {
+  alertDetail,
   alertExecutionIds,
   alertLink,
+  alertTitle,
   describeNoConflicts,
   describeSource,
   formatUptime,
@@ -88,6 +91,7 @@ function FailureRow({
   projectName: string;
   firstError: FirstErrorLocationDto | null | undefined;
 }) {
+  const { t } = useT();
   const clickFor = useFirstErrorClick();
   return (
     <li className="dwp-exec-row">
@@ -96,8 +100,8 @@ function FailureRow({
           className="dwp-ov-link"
           to={executionErrorPath(brief.id, firstError)}
           onClick={clickFor(brief.id, firstError)}
-          aria-label={`Mở execution ${brief.actionName} của ${projectName}${
-            firstError ? `, tới dòng lỗi đầu tiên #${firstError.seq}` : ''
+          aria-label={`${t('overview.exec.openAria', { action: brief.actionName, project: projectName })}${
+            firstError ? t('overview.exec.openAriaFirstError', { seq: firstError.seq }) : ''
           }`}
         >
           {brief.actionName}
@@ -106,7 +110,9 @@ function FailureRow({
       </div>
       <div className="dwp-exec-row-meta">
         <ExecutionStatus state={brief.state as ExecutionStateDto} />
-        {brief.exitCode !== null ? <span>exit {brief.exitCode}</span> : null}
+        {brief.exitCode !== null ? (
+          <span>{t('overview.exec.exit', { code: brief.exitCode })}</span>
+        ) : null}
         <span>{formatTimestamp(brief.endedAt)}</span>
         {brief.durationMs !== null ? <span>{formatDuration(brief.durationMs)}</span> : null}
       </div>
@@ -123,20 +129,21 @@ function AlertsPanel({
   projectName: (id: string | null) => string | null;
   firstErrors: ReadonlyMap<string, FirstErrorLocationDto | null | undefined>;
 }) {
+  const { t } = useT();
   const clickFor = useFirstErrorClick();
   return (
     <section className="dwp-exec-panel" aria-labelledby="alerts-heading">
       <Typography.Title level={2} id="alerts-heading" className="dwp-exec-heading">
-        Cảnh báo ({alerts.length})
+        {t('overview.alerts.title', { n: alerts.length })}
       </Typography.Title>
       {alerts.length === 0 ? (
         <EmptyState
           compact
-          title="Không có cảnh báo"
-          description="Không có execution lỗi gần đây, process mất theo dõi, xung đột cổng hay ngưỡng vượt."
+          title={t('overview.alerts.none')}
+          description={t('overview.alerts.noneDesc')}
         />
       ) : (
-        <ul className="dwp-exec-list" aria-label="Danh sách cảnh báo">
+        <ul className="dwp-exec-list" aria-label={t('overview.alerts.list')}>
           {alerts.map((alert) => {
             const firstError = alert.executionId ? firstErrors.get(alert.executionId) : null;
             const link = alertLink(alert, firstError);
@@ -146,10 +153,10 @@ function AlertsPanel({
                 <div className="dwp-exec-row-main">
                   <div className="dwp-exec-row-meta">
                     <SeverityTag severity={alert.severity} />
-                    <strong className="dwp-ov-alert-title">{alert.title}</strong>
+                    <strong className="dwp-ov-alert-title">{alertTitle(alert)}</strong>
                   </div>
                   <Typography.Text type="secondary" className="dwp-ov-detail">
-                    {alert.detail}
+                    {alertDetail(alert)}
                   </Typography.Text>
                   <span className="dwp-exec-row-meta">
                     {project ? `${project} · ` : ''}
@@ -164,7 +171,10 @@ function AlertsPanel({
                       ? { onClick: clickFor(alert.executionId, firstError) }
                       : {})}
                     data-direct={link.direct ? 'true' : 'false'}
-                    aria-label={`${link.label}: ${alert.title}`}
+                    aria-label={t('overview.alert.linkAria', {
+                      link: link.label,
+                      title: alertTitle(alert),
+                    })}
                   >
                     {link.label}
                   </AppLink>
@@ -180,6 +190,7 @@ function AlertsPanel({
 
 /** `/`: the dashboard. Every figure comes from `GET /analytics/dashboard` (docs/18). */
 export function OverviewScreen() {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const connected = useRealtimeStatus() === 'connected';
   const pollMs = connected ? 30_000 : 10_000;
@@ -216,12 +227,12 @@ export function OverviewScreen() {
   const refreshFailed = dashboard.isRefetchError;
   const retryDashboard = () => void dashboard.refetch();
   const refreshError = dashboard.error;
-  if (dashboard.isPending) return <LoadingState label="Đang tải tổng quan" />;
+  if (dashboard.isPending) return <LoadingState label={t('overview.loading')} />;
   if (!data) {
     return (
       <ErrorState
-        title="Không tải được tổng quan"
-        description={refreshError?.message ?? 'Máy chủ không trả về dữ liệu tổng quan.'}
+        title={t('overview.loadFailed')}
+        description={refreshError ? describeError(refreshError).description : t('overview.noData')}
         onRetry={() => void dashboard.refetch()}
       />
     );
@@ -238,8 +249,8 @@ export function OverviewScreen() {
     <div className="dwp-projects-screen">
       <div className="dwp-projects-toolbar">
         <Typography.Text type="secondary" role="status">
-          Cập nhật lúc {formatTimestamp(data.generatedAt)}
-          {dashboard.isFetching ? ' · đang làm mới…' : ''}
+          {t('overview.updatedAt', { when: formatTimestamp(data.generatedAt) })}
+          {dashboard.isFetching ? t('overview.refreshing') : ''}
         </Typography.Text>
         <span className="dwp-projects-toolbar-spacer" />
         <Button
@@ -247,29 +258,36 @@ export function OverviewScreen() {
           loading={sample.isPending}
           onClick={() => sample.mutate()}
         >
-          Lấy mẫu metric ngay
+          {t('overview.sampleNow')}
         </Button>
         <Button
           icon={<ReloadOutlined aria-hidden="true" />}
           loading={dashboard.isFetching}
           onClick={refresh}
         >
-          Làm mới
+          {t('overview.refresh')}
         </Button>
       </div>
       {refreshFailed ? (
         <InlineError
-          title="Không làm mới được tổng quan"
-          description={`${refreshError?.message ?? 'Lỗi không rõ'} Đang hiện dữ liệu lần tải trước.`}
+          title={t('overview.refreshFailed')}
+          description={t('overview.refreshFailedDesc', {
+            message: refreshError
+              ? describeError(refreshError).description
+              : t('overview.unknownError'),
+          })}
           onRetry={retryDashboard}
         />
       ) : null}
       {sample.isError ? (
-        <InlineError title="Không lấy được mẫu metric" description={sample.error.message} />
+        <InlineError
+          title={t('overview.sampleFailed')}
+          description={describeError(sample.error).description}
+        />
       ) : null}
       {sample.isSuccess && sample.data.unavailable.length > 0 ? (
         <InlineError
-          title="Một số metric không đọc được"
+          title={t('overview.sampleUnavailable')}
           description={sample.data.unavailable
             .map((item) => `${item.kind}: ${item.reason}`)
             .join('; ')}
@@ -279,11 +297,11 @@ export function OverviewScreen() {
       {nothingToShow ? (
         <EmptyState
           compact
-          title="Chưa có dữ liệu để theo dõi"
-          description="Thêm project hoặc workspace để tổng quan hiện execution, process và cổng."
+          title={t('overview.empty.title')}
+          description={t('overview.empty.desc')}
           action={
             <AppLink className="dwp-ov-link" to="/projects">
-              Mở Projects
+              {t('overview.empty.open')}
             </AppLink>
           }
         />
@@ -293,28 +311,30 @@ export function OverviewScreen() {
 
       <section aria-labelledby="system-heading" className="dwp-exec-panel">
         <Typography.Title level={2} id="system-heading" className="dwp-exec-heading">
-          Hệ thống
+          {t('overview.system.title')}
         </Typography.Title>
         <Typography.Text type="secondary">
-          {system.platform} · bật máy {formatUptime(system.uptimeSeconds)}. Số liệu không đọc được
-          sẽ ghi rõ là không khả dụng, không có số giả.
+          {t('overview.system.note', {
+            platform: system.platform,
+            uptime: formatUptime(system.uptimeSeconds),
+          })}
         </Typography.Text>
         <div className="dwp-ov-grid">
           <MetricCard
             id="metric-cpu"
-            label="CPU"
+            label={t('overview.metric.cpu')}
             view={metricView(system.cpu, cpu.data)}
             points={cpu.data?.points}
           />
           <MetricCard
             id="metric-memory"
-            label="RAM"
+            label={t('overview.metric.memory')}
             view={metricView(system.memory, memory.data)}
             points={memory.data?.points}
           />
           <MetricCard
             id="metric-disk"
-            label="Ổ đĩa"
+            label={t('overview.metric.disk')}
             view={metricView(system.disk, disk.data)}
             points={disk.data?.points}
           />
@@ -324,23 +344,23 @@ export function OverviewScreen() {
       <div className="dwp-ov-grid dwp-ov-grid-wide">
         <section className="dwp-exec-panel" aria-labelledby="exec-heading">
           <Typography.Title level={2} id="exec-heading" className="dwp-exec-heading">
-            Executions
+            {t('overview.exec.title')}
           </Typography.Title>
           <dl className="dwp-ov-stats">
-            <Stat label="Đang chạy" value={data.executions.running} />
-            <Stat label="Trong hàng đợi" value={data.executions.queued} />
+            <Stat label={t('overview.exec.running')} value={data.executions.running} />
+            <Stat label={t('overview.exec.queued')} value={data.executions.queued} />
             <Stat
-              label="Lỗi gần đây"
+              label={t('overview.exec.recent')}
               value={data.executions.recentFailed}
-              hint={`trong ${failedWindow} phút`}
+              hint={t('overview.exec.recentHint', { n: failedWindow })}
             />
           </dl>
           {data.executions.recentFailures.length === 0 ? (
             <Typography.Text type="secondary">
-              Không có execution lỗi trong {failedWindow} phút qua.
+              {t('overview.exec.noFailures', { n: failedWindow })}
             </Typography.Text>
           ) : (
-            <ul className="dwp-exec-list" aria-label="Execution lỗi gần đây">
+            <ul className="dwp-exec-list" aria-label={t('overview.exec.failuresList')}>
               {data.executions.recentFailures.map((brief) => (
                 <FailureRow
                   key={brief.id}
@@ -352,13 +372,13 @@ export function OverviewScreen() {
             </ul>
           )}
           <AppLink className="dwp-ov-link" to="/executions">
-            Mở danh sách Executions
+            {t('overview.exec.openList')}
           </AppLink>
         </section>
 
         <section className="dwp-exec-panel" aria-labelledby="proc-heading">
           <Typography.Title level={2} id="proc-heading" className="dwp-exec-heading">
-            Processes
+            {t('overview.proc.title')}
           </Typography.Title>
           <dl className="dwp-ov-stats">
             {(
@@ -390,19 +410,19 @@ export function OverviewScreen() {
             reason={data.processes.reason}
           />
           <AppLink className="dwp-ov-link" to="/processes">
-            Mở Processes
+            {t('overview.proc.open')}
           </AppLink>
         </section>
 
         <section className="dwp-exec-panel" aria-labelledby="ports-heading">
           <Typography.Title level={2} id="ports-heading" className="dwp-exec-heading">
-            Cổng
+            {t('overview.ports.title')}
           </Typography.Title>
           <dl className="dwp-ov-stats">
             {(
               [
-                ['Đang lắng nghe', data.ports.listening],
-                ['Xung đột', data.ports.conflicts.length],
+                [t('overview.ports.listening'), data.ports.listening],
+                [t('overview.ports.conflicts'), data.ports.conflicts.length],
               ] as const
             ).map(([label, value]) => {
               const stat = sourceStat(data.ports.status, value, data.ports.asOf, formatTimestamp);
@@ -422,19 +442,27 @@ export function OverviewScreen() {
             reason={data.ports.reason}
           />
           {data.ports.conflicts.length > 0 && data.ports.status !== 'unavailable' ? (
-            <ul className="dwp-exec-list" aria-label="Cổng xung đột">
+            <ul className="dwp-exec-list" aria-label={t('overview.ports.conflictList')}>
               {data.ports.conflicts.map((conflict) => (
                 <li key={conflict.port} className="dwp-exec-row">
                   <div className="dwp-exec-row-main">
-                    <strong>Cổng {conflict.port}</strong>
+                    <strong>{t('overview.ports.port', { port: conflict.port })}</strong>
                     <span className="dwp-exec-row-meta">
                       {conflict.owner
-                        ? `${conflict.owner.managed ? ownerKindLabels.managed : ownerKindLabels.unmanaged} · ${conflict.owner.command} (PID ${conflict.owner.pid})`
-                        : 'Không xác định được process đang giữ cổng'}
+                        ? t('overview.ports.owner', {
+                            kind: conflict.owner.managed
+                              ? ownerKindLabels.managed
+                              : ownerKindLabels.unmanaged,
+                            command: conflict.owner.command,
+                            pid: conflict.owner.pid,
+                          })
+                        : t('overview.ports.ownerUnknown')}
                     </span>
                     <span className="dwp-exec-row-meta">
-                      Project cần cổng:{' '}
-                      {conflict.projectIds.map((id) => projectName(id) ?? id).join(', ') || '—'}
+                      {t('overview.ports.projectsNeed', {
+                        names:
+                          conflict.projectIds.map((id) => projectName(id) ?? id).join(', ') || '—',
+                      })}
                     </span>
                   </div>
                 </li>
@@ -446,27 +474,27 @@ export function OverviewScreen() {
             </Typography.Text>
           )}
           <AppLink className="dwp-ov-link" to="/ports">
-            Mở Ports
+            {t('overview.ports.open')}
           </AppLink>
         </section>
 
         <section className="dwp-exec-panel" aria-labelledby="ws-heading">
           <Typography.Title level={2} id="ws-heading" className="dwp-exec-heading">
-            Workspaces
+            {t('overview.ws.title')}
           </Typography.Title>
           <dl className="dwp-ov-stats">
-            <Stat label="Tổng" value={data.workspaces.total} />
-            <Stat label="Đang hoạt động" value={data.workspaces.active} />
+            <Stat label={t('overview.ws.total')} value={data.workspaces.total} />
+            <Stat label={t('overview.ws.active')} value={data.workspaces.active} />
             <Stat
-              label="Project"
+              label={t('overview.ws.projects')}
               value={data.projects.total}
-              hint={`${data.projects.archived} đã lưu trữ`}
+              hint={t('overview.ws.archived', { n: data.projects.archived })}
             />
           </dl>
           {data.workspaces.items.length === 0 ? (
-            <Typography.Text type="secondary">Chưa có workspace nào.</Typography.Text>
+            <Typography.Text type="secondary">{t('overview.ws.none')}</Typography.Text>
           ) : (
-            <ul className="dwp-exec-list" aria-label="Workspace">
+            <ul className="dwp-exec-list" aria-label={t('overview.ws.list')}>
               {data.workspaces.items.map((workspace) => (
                 <li key={workspace.id} className="dwp-exec-row">
                   <div className="dwp-exec-row-main">
@@ -477,13 +505,18 @@ export function OverviewScreen() {
                       {workspace.name}
                     </AppLink>
                     <span className="dwp-exec-row-meta">
-                      {workspace.activeMembers}/{workspace.members} member đang chạy
+                      {t('overview.ws.members', {
+                        active: workspace.activeMembers,
+                        total: workspace.members,
+                      })}
                       {workspace.lastRunStatus
-                        ? ` · lần chạy cuối: ${workspace.lastRunStatus}`
+                        ? t('overview.ws.lastRun', { status: workspace.lastRunStatus })
                         : ''}
                     </span>
                   </div>
-                  <span className="dwp-exec-row-meta">{workspaceStateLabel(workspace.state)}</span>
+                  <span className="dwp-exec-row-meta">
+                    {t(`overview.ws.state.${workspace.state}`)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -492,17 +525,4 @@ export function OverviewScreen() {
       </div>
     </div>
   );
-}
-
-function workspaceStateLabel(state: 'idle' | 'starting' | 'running' | 'unconfigured'): string {
-  switch (state) {
-    case 'running':
-      return 'Đang chạy';
-    case 'starting':
-      return 'Đang khởi động';
-    case 'unconfigured':
-      return 'Chưa cấu hình';
-    default:
-      return 'Rảnh';
-  }
 }

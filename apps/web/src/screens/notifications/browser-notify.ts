@@ -1,5 +1,10 @@
 import type { BrowserPermissionDto, NotificationDto } from '@dwp/contracts';
-import { decideBrowserDelivery, type BrowserDecision } from './notifications-model';
+import {
+  decideBrowserDelivery,
+  eventBody,
+  eventTitle,
+  type BrowserDecision,
+} from './notifications-model';
 
 // The only place that touches the browser Notification API. Permission is requested only from
 // `requestBrowserPermission`, which callers invoke from a user gesture (the opt-in switch).
@@ -68,7 +73,10 @@ export async function deliverBrowserNotification(
   try {
     const Notifier = api();
     if (Notifier) {
-      new Notifier(notification.title, { body: notification.body, tag: notification.id });
+      new Notifier(eventTitle(notification), {
+        body: eventBody(notification),
+        tag: notification.id,
+      });
       shown = true;
     }
   } catch {

@@ -1,21 +1,48 @@
 import type {
   BrowserPermissionDto,
+  EventDto,
   EventSeverityDto,
   NotificationDto,
   NotificationPreferenceDto,
 } from '@dwp/contracts';
-import { ApiClientError } from '../../api/client';
+import {
+  describeError,
+  errorCodeOf,
+  hasMessageKey,
+  labelTable,
+  translate,
+  translateDynamic,
+} from '../../i18n';
 import type { NotificationListParams } from '../../api/notifications';
 import { executionErrorPath } from '../executions/output-focus';
 
 // Pure logic of the notification centre (docs/18): list filters, what a desktop notification
 // attempt means (never claim something was sent when it was not), links and error wording.
 
-export const severityLabels: Record<EventSeverityDto, string> = {
-  error: 'Lỗi',
-  warning: 'Cảnh báo',
-  info: 'Thông tin',
-};
+export const severityLabels: Record<EventSeverityDto, string> = labelTable({
+  error: 'notifications.severity.error',
+  warning: 'notifications.severity.warning',
+  info: 'notifications.severity.info',
+});
+
+/**
+ * Title of an event or notification: worded from its stable `titleKey` in the language in use;
+ * an event recorded without a code (or with one this client does not know) keeps its stored text.
+ */
+export function eventTitle(event: Pick<EventDto, 'title' | 'titleKey' | 'params'>): string {
+  const key = event.titleKey ? `evt.title.${event.titleKey}` : null;
+  if (key === null || !hasMessageKey(key)) return event.title;
+  return translateDynamic(key, event.params);
+}
+
+/** Body of an event: from `bodyKey` (prefixed with the project when the event names one). */
+export function eventBody(event: Pick<EventDto, 'body' | 'bodyKey' | 'params'>): string {
+  const key = event.bodyKey ? `evt.body.${event.bodyKey}` : null;
+  if (key === null || !hasMessageKey(key)) return event.body;
+  const text = translateDynamic(key, event.params);
+  const project = event.params?.project;
+  return project === undefined ? text : `${String(project)}: ${text}`;
+}
 
 export const SEVERITIES: readonly EventSeverityDto[] = ['error', 'warning', 'info'];
 
@@ -60,14 +87,13 @@ export function emptyListText(filters: NotificationFilters): {
 } {
   if (isFiltered(filters)) {
     return {
-      title: 'Không có thông báo khớp bộ lọc',
-      description: 'Thử bỏ bớt bộ lọc để xem thêm thông báo.',
+      title: translate('notifications.empty.filteredTitle'),
+      description: translate('notifications.empty.filteredDesc'),
     };
   }
   return {
-    title: 'Chưa có thông báo nào',
-    description:
-      'Thông báo xuất hiện khi execution lỗi, process mất theo dõi, cổng xung đột hoặc workspace chạy không trọn vẹn.',
+    title: translate('notifications.empty.title'),
+    description: translate('notifications.empty.desc'),
   };
 }
 
@@ -80,8 +106,8 @@ export function matchesNotificationQuery(
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const haystack = [
-    notification.title,
-    notification.body,
+    eventTitle(notification),
+    eventBody(notification),
     projectName(notification.projectId) ?? '',
     notification.type,
   ]
@@ -92,14 +118,10 @@ export function matchesNotificationQuery(
 
 // --- Browser (desktop) delivery -------------------------------------------------------------
 
-export const BROWSER_DENIED_MESSAGE =
-  'Chưa gửi thông báo trình duyệt vì quyền bị từ chối. Thông báo vẫn hiện trong ứng dụng.';
-export const BROWSER_DEFAULT_MESSAGE =
-  'Chưa gửi thông báo trình duyệt vì trình duyệt chưa được cấp quyền. Thông báo vẫn hiện trong ứng dụng.';
-export const BROWSER_UNSUPPORTED_MESSAGE =
-  'Chưa gửi thông báo trình duyệt vì trình duyệt này không hỗ trợ thông báo. Thông báo vẫn hiện trong ứng dụng.';
-export const BROWSER_FAILED_MESSAGE =
-  'Chưa gửi thông báo trình duyệt vì trình duyệt không hiển thị được. Thông báo vẫn hiện trong ứng dụng.';
+export const browserDeniedMessage = () => translate('notifications.browser.denied');
+export const browserDefaultMessage = () => translate('notifications.browser.default');
+export const browserUnsupportedMessage = () => translate('notifications.browser.unsupported');
+export const browserFailedMessage = () => translate('notifications.browser.failed');
 
 export type BrowserDecision =
   /** The user did not opt in: nothing to attempt and nothing to report. */
@@ -119,11 +141,11 @@ export function decideBrowserDelivery(
     case 'granted':
       return { action: 'show', permission, message: null };
     case 'denied':
-      return { action: 'skip', permission, message: BROWSER_DENIED_MESSAGE };
+      return { action: 'skip', permission, message: browserDeniedMessage() };
     case 'unsupported':
-      return { action: 'skip', permission, message: BROWSER_UNSUPPORTED_MESSAGE };
+      return { action: 'skip', permission, message: browserUnsupportedMessage() };
     default:
-      return { action: 'skip', permission: 'default', message: BROWSER_DEFAULT_MESSAGE };
+      return { action: 'skip', permission: 'default', message: browserDefaultMessage() };
   }
 }
 
@@ -134,18 +156,18 @@ export function describePermission(permission: BrowserPermissionDto): {
 } {
   switch (permission) {
     case 'granted':
-      return { tone: 'success', text: 'Trình duyệt đã cấp quyền hiện thông báo cho trang này.' };
+      return { tone: 'success', text: translate('notifications.permission.granted') };
     case 'denied':
       return {
         tone: 'warning',
-        text: `${BROWSER_DENIED_MESSAGE} Cấp lại quyền trong cài đặt trang của trình duyệt nếu muốn dùng.`,
+        text: translate('notifications.permission.denied', { message: browserDeniedMessage() }),
       };
     case 'unsupported':
-      return { tone: 'warning', text: BROWSER_UNSUPPORTED_MESSAGE };
+      return { tone: 'warning', text: browserUnsupportedMessage() };
     default:
       return {
         tone: 'info',
-        text: 'Trình duyệt chưa được hỏi quyền. Bật thông báo trình duyệt để trình duyệt hỏi bạn.',
+        text: translate('notifications.permission.default'),
       };
   }
 }
@@ -158,25 +180,25 @@ export type DeliveryView = { delivered: boolean; label: string; note: string | n
  */
 export function describeDelivery(notification: NotificationDto): DeliveryView {
   if (notification.deliveredVia === 'browser' && notification.browserDelivery.delivered) {
-    return { delivered: true, label: 'Đã hiện qua trình duyệt', note: null };
+    return { delivered: true, label: translate('notifications.delivery.browser'), note: null };
   }
-  const label = 'Chỉ trong ứng dụng';
+  const label = translate('notifications.delivery.inApp');
   const delivery = notification.browserDelivery;
   if (!delivery.requested) return { delivered: false, label, note: null };
   switch (delivery.permission) {
     case 'denied':
-      return { delivered: false, label, note: BROWSER_DENIED_MESSAGE };
+      return { delivered: false, label, note: browserDeniedMessage() };
     case 'unsupported':
-      return { delivered: false, label, note: BROWSER_UNSUPPORTED_MESSAGE };
+      return { delivered: false, label, note: browserUnsupportedMessage() };
     case 'default':
-      return { delivered: false, label, note: BROWSER_DEFAULT_MESSAGE };
+      return { delivered: false, label, note: browserDefaultMessage() };
     case 'granted':
-      return { delivered: false, label, note: BROWSER_FAILED_MESSAGE };
+      return { delivered: false, label, note: browserFailedMessage() };
     default:
       return {
         delivered: false,
         label,
-        note: 'Chưa có xác nhận từ trình duyệt rằng thông báo đã được hiện.',
+        note: translate('notifications.delivery.noConfirm'),
       };
   }
 }
@@ -205,29 +227,33 @@ export function notificationTarget(
       to: executionErrorPath(notification.executionId, failure ? firstError : null),
       label: failure
         ? firstError
-          ? `Mở dòng lỗi đầu tiên (dòng #${firstError.seq})`
-          : 'Mở execution lỗi'
-        : 'Mở execution',
+          ? translate('notifications.target.firstError', { seq: firstError.seq })
+          : translate('notifications.target.failedExecution')
+        : translate('notifications.target.execution'),
       firstErrorFor: failure ? notification.executionId : null,
     };
   }
   if (notification.workspaceId) {
     return {
       to: `/workspaces/${encodeURIComponent(notification.workspaceId)}`,
-      label: 'Mở workspace',
+      label: translate('notifications.target.workspace'),
       firstErrorFor: null,
     };
   }
   if (notification.type === 'process.orphan') {
-    return { to: '/processes', label: 'Mở Processes', firstErrorFor: null };
+    return {
+      to: '/processes',
+      label: translate('notifications.target.processes'),
+      firstErrorFor: null,
+    };
   }
   if (notification.type === 'port.conflict') {
-    return { to: '/ports', label: 'Mở Ports', firstErrorFor: null };
+    return { to: '/ports', label: translate('notifications.target.ports'), firstErrorFor: null };
   }
   if (notification.projectId) {
     return {
       to: `/projects/${encodeURIComponent(notification.projectId)}`,
-      label: 'Mở project',
+      label: translate('notifications.target.project'),
       firstErrorFor: null,
     };
   }
@@ -239,41 +265,22 @@ export function notificationTarget(
 export function describePreferenceSource(preference: NotificationPreferenceDto): string {
   switch (preference.source) {
     case 'project':
-      return 'Cấu hình riêng của project này.';
+      return translate('notifications.prefs.source.project');
     case 'global':
-      return 'Đang dùng cấu hình chung (chưa có cấu hình riêng).';
+      return translate('notifications.prefs.source.global');
     default:
-      return 'Đang dùng mặc định (chưa lưu cấu hình nào).';
+      return translate('notifications.prefs.source.default');
   }
 }
 
 // --- Errors ---------------------------------------------------------------------------------
 
-export function errorDomainCode(error: unknown): string | undefined {
-  if (!(error instanceof ApiClientError)) return undefined;
-  const code = error.details?.errorCode;
-  return typeof code === 'string' ? code : undefined;
-}
+export const errorDomainCode = errorCodeOf;
 
 export function describeNotificationError(error: unknown): { title: string; description: string } {
-  const message = error instanceof Error ? error.message : 'Không rõ nguyên nhân.';
-  switch (errorDomainCode(error)) {
-    case 'NOTIFICATION_NOT_FOUND':
-      return {
-        title: 'Thông báo không còn tồn tại',
-        description: 'Thông báo đã bị dọn hoặc chưa từng được gửi. Làm mới danh sách.',
-      };
-    case 'INVALID_EVENT_CURSOR':
-      return {
-        title: 'Danh sách đã thay đổi',
-        description: 'Trang kế tiếp không còn hợp lệ. Làm mới để tải lại từ đầu.',
-      };
-    case 'PROJECT_NOT_FOUND':
-      return {
-        title: 'Project không tồn tại',
-        description: 'Project này đã bị xóa khỏi portal. Chọn project khác.',
-      };
-    default:
-      return { title: 'Thao tác thông báo thất bại', description: message };
-  }
+  const { title, description } = describeError(error, {
+    scope: 'notifications',
+    fallbackTitle: 'err.notifications.generic.title',
+  });
+  return { title, description };
 }
