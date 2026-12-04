@@ -8,6 +8,8 @@ Base: `http://127.0.0.1:<port>/api/v1`. Auth: cookie phiên (HttpOnly, SameSite=
 ```
 Mã chính: `VALIDATION_FAILED`(400) `UNAUTHORIZED`(401) `FORBIDDEN_PATH`(403) `NOT_FOUND`(404) `CONFLICT`/`DUPLICATE_EXECUTION`/`PORT_CONFLICT`(409) `CONFIRMATION_REQUIRED`(412) `INTERNAL`(500). Thao tác phá hủy trả `CONFIRMATION_REQUIRED` trừ khi body có `confirm:true`.
 
+Mã miền ổn định (`error.details.errorCode`, web dịch theo mã; `message` tiếng Anh chỉ là dự phòng hiển thị kèm nhãn "Nội dung từ máy chủ"): mọi lỗi validate zod → `REQUEST_VALIDATION_FAILED` (400, `details.issues[{code,path,message}]`); Execution → `ACTION_NOT_FOUND`/`EXECUTION_NOT_FOUND` (404) `ACTION_ALREADY_ACTIVE`/`RERUN_NOT_ALLOWED` (409, kèm `state`); Project → `PROJECT_NOT_FOUND` (404) `PROJECT_PATH_CONFLICT`/`PROJECT_IMPORT_CONFLICT` (409) `PROJECT_SAME_PATH` (422, kèm `issues`) `PROJECT_PATH_NOT_ALLOWED` (403) `PROJECT_IMPORT_INVALID_SELECTION` (400); Process/Port nay cũng gửi `errorCode` (`PROCESS_NOT_FOUND`, `IDENTITY_MISMATCH`, `PROTECTED_PROCESS`, `ACKNOWLEDGEMENT_REQUIRED`, `BINDING_CONFLICT`, `BINDING_NOT_FOUND`, `BINDING_TARGET_NOT_FOUND`, `INVALID_PORT`); Backup → `SNAPSHOT_INVALID`, `CONFIRMATION_INVALID`, `CONFIRMATION_REQUIRED`, `ACTIVE_RUNS`, `RESTORE_FAILED`, `BACKUP_NOT_FOUND`, `BACKUP_WRITE_FAILED`. Enum ở `packages/contracts` (`ValidationErrorCodeSchema`, `ExecutionErrorCodeSchema`, `ProjectErrorCodeSchema`, `BackupErrorCodeSchema`, `ProcessErrorCodeSchema`, `PortErrorCodeSchema`). Run member / node của workspace-workflow có `reasonCode`/`errorCode` + `reasonParams`/`errorParams` (xem docs/17, docs/19).
+
 ## REST endpoints
 
 | Nhóm | Endpoint |

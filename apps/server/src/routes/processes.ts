@@ -34,7 +34,10 @@ export function registerProcessRoutes(server: FastifyInstance): void {
     try {
       const detail = await processes.detail(params.pid);
       if (!detail) {
-        return sendApiError(reply, request, 404, 'NOT_FOUND', 'The process was not found.');
+        return sendApiError(reply, request, 404, 'NOT_FOUND', 'The process was not found.', {
+          errorCode: 'PROCESS_NOT_FOUND',
+          pid: params.pid,
+        });
       }
       return reply.send({ data: detail });
     } catch (error) {

@@ -20,6 +20,8 @@ export function sendPortOperationError(
   if (!(error instanceof PortServiceError)) return false;
 
   const code = PORT_ERROR_API_CODE[error.code];
-  sendApiError(reply, request, STATUS_BY_API_CODE[code] ?? 500, code, error.message);
+  sendApiError(reply, request, STATUS_BY_API_CODE[code] ?? 500, code, error.message, {
+    errorCode: error.code,
+  });
   return true;
 }

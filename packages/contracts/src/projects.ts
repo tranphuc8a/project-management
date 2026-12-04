@@ -203,3 +203,14 @@ export interface ProjectDuplicateDto {
   actions: ProjectActionDto[];
   skipped: ProjectDuplicateSkippedDto[];
 }
+
+/** Stable `details.errorCode` of the project routes. */
+export const ProjectErrorCodeSchema = z.enum([
+  'PROJECT_NOT_FOUND',
+  'PROJECT_PATH_CONFLICT',
+  'PROJECT_SAME_PATH',
+  'PROJECT_PATH_NOT_ALLOWED',
+  'PROJECT_IMPORT_INVALID_SELECTION',
+  'PROJECT_IMPORT_CONFLICT',
+]);
+export type ProjectErrorCode = z.infer<typeof ProjectErrorCodeSchema>;

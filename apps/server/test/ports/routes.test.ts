@@ -335,6 +335,7 @@ describe('port API routes', () => {
       const duplicate = await api('POST', '/api/v1/ports/bindings', body);
       expect(duplicate.statusCode).toBe(409);
       expect(duplicate.json().error.code).toBe('CONFLICT');
+      expect(duplicate.json().error.details.errorCode).toBe('BINDING_CONFLICT');
 
       const other = (await api('POST', '/api/v1/ports/bindings', { ...body, port: 4201 })).json()
         .data as PortBindingDto;

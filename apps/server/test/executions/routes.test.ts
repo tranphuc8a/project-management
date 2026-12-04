@@ -176,6 +176,7 @@ describe('execution API routes', () => {
       const duplicate = await api('POST', `/api/v1/actions/${actionId}/run`);
       expect(duplicate.statusCode).toBe(409);
       expect(duplicate.json().error.code).toBe('CONFLICT');
+      expect(duplicate.json().error.details.errorCode).toBe('ACTION_ALREADY_ACTIVE');
 
       await waitFor(async () => (await outputText(started.id)).includes('ready'));
       const queue = (await api('GET', '/api/v1/executions/queue')).json().data;
@@ -185,6 +186,7 @@ describe('execution API routes', () => {
       const rerunWhileRunning = await api('POST', `/api/v1/executions/${started.id}/rerun`);
       expect(rerunWhileRunning.statusCode).toBe(409);
       expect(rerunWhileRunning.json().error.code).toBe('CONFLICT');
+      expect(rerunWhileRunning.json().error.details.errorCode).toBe('RERUN_NOT_ALLOWED');
 
       const cancelled = await api('POST', `/api/v1/executions/${started.id}/cancel`);
       expect(cancelled.statusCode).toBe(200);

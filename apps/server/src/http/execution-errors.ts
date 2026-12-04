@@ -11,11 +11,15 @@ export function sendExecutionOperationError(
   error: unknown,
 ): boolean {
   if (error instanceof ActionNotFoundError) {
-    sendApiError(reply, request, 404, 'NOT_FOUND', 'The action was not found.');
+    sendApiError(reply, request, 404, 'NOT_FOUND', 'The action was not found.', {
+      errorCode: 'ACTION_NOT_FOUND',
+    });
     return true;
   }
   if (error instanceof ExecutionNotFoundError) {
-    sendApiError(reply, request, 404, 'NOT_FOUND', 'The execution was not found.');
+    sendApiError(reply, request, 404, 'NOT_FOUND', 'The execution was not found.', {
+      errorCode: 'EXECUTION_NOT_FOUND',
+    });
     return true;
   }
   if (error instanceof DuplicateStartError) {
@@ -25,11 +29,13 @@ export function sendExecutionOperationError(
       409,
       'CONFLICT',
       'The action already has an execution that is queued or running.',
+      { errorCode: 'ACTION_ALREADY_ACTIVE' },
     );
     return true;
   }
   if (error instanceof RerunNotAllowedError) {
     sendApiError(reply, request, 409, 'CONFLICT', 'Only finished executions can be rerun.', {
+      errorCode: 'RERUN_NOT_ALLOWED',
       state: error.state,
     });
     return true;

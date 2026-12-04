@@ -25,3 +25,11 @@ export const ApiErrorResponseSchema = z.object({
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;
+
+/**
+ * Stable `details.errorCode` of errors that have no module enum of their own (docs/04 "Mã lỗi miền"):
+ * a request that failed zod validation, plus the execution and project routes. The web app
+ * translates the code and keeps the English `message` only as a labelled fallback.
+ */
+export const ValidationErrorCodeSchema = z.enum(['REQUEST_VALIDATION_FAILED']);
+export type ValidationErrorCode = z.infer<typeof ValidationErrorCodeSchema>;

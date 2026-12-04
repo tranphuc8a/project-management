@@ -205,7 +205,7 @@ describe('project API routes', () => {
     expect(invalid.statusCode).toBe(400);
     expect(invalid.json().error).toMatchObject({
       code: 'VALIDATION_FAILED',
-      details: { issues: expect.any(Array) },
+      details: { errorCode: 'REQUEST_VALIDATION_FAILED', issues: expect.any(Array) },
     });
 
     const first = await apiRequest('POST', '/api/v1/projects/import', {
@@ -219,6 +219,7 @@ describe('project API routes', () => {
     });
     expect(duplicate.statusCode).toBe(409);
     expect(duplicate.json().error.code).toBe('CONFLICT');
+    expect(duplicate.json().error.details.errorCode).toBe('PROJECT_PATH_CONFLICT');
   });
 
   describe('POST /projects/:id/duplicate', () => {
@@ -321,16 +322,19 @@ describe('project API routes', () => {
         });
         expect(missing.statusCode).toBe(404);
         expect(missing.json().error.code).toBe('NOT_FOUND');
+        expect(missing.json().error.details.errorCode).toBe('PROJECT_NOT_FOUND');
 
         const same = await apiRequest('POST', url, { name: 'x', path: projectPath });
         expect(same.statusCode).toBe(422);
         expect(same.json().error.code).toBe('VALIDATION_FAILED');
         expect(same.json().error.message).toMatch(/different folder/i);
+        expect(same.json().error.details.errorCode).toBe('PROJECT_SAME_PATH');
 
         for (const path of [join(copyPath, 'absent'), '/etc']) {
           const refused = await apiRequest('POST', url, { name: 'x', path });
           expect(refused.statusCode).toBe(403);
           expect(refused.json().error.code).toBe('PATH_NOT_ALLOWED');
+          expect(refused.json().error.details.errorCode).toBe('PROJECT_PATH_NOT_ALLOWED');
         }
 
         const bad = await apiRequest('POST', url, { name: '', path: copyPath });

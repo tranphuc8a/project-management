@@ -46,10 +46,18 @@ export function sendProcessOperationError(
       status,
       code,
       `Process ${error.pid} (${error.command}) was not started by the portal. Stopping it ends it and all of its child processes immediately; unsaved work is lost and the portal cannot restart it. Send acknowledged: true to confirm.`,
-      { pid: error.pid, command: error.command, requiresAcknowledgement: true },
+      {
+        errorCode: error.code,
+        pid: error.pid,
+        command: error.command,
+        requiresAcknowledgement: true,
+      },
     );
     return true;
   }
-  sendApiError(reply, request, status, code, error.message, { pid: error.pid });
+  sendApiError(reply, request, status, code, error.message, {
+    errorCode: error.code,
+    pid: error.pid,
+  });
   return true;
 }

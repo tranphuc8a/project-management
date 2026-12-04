@@ -128,3 +128,15 @@ export type RestorePreviewDto = z.infer<typeof RestorePreviewDtoSchema>;
 export type RestoreResultDto = z.infer<typeof RestoreResultDtoSchema>;
 export type BackupFileDto = z.infer<typeof BackupFileDtoSchema>;
 export type BackupFileListDto = z.infer<typeof BackupFileListDtoSchema>;
+
+/** Stable `details.errorCode` of the backup, export and restore routes. */
+export const BackupErrorCodeSchema = z.enum([
+  'SNAPSHOT_INVALID',
+  'CONFIRMATION_INVALID',
+  'CONFIRMATION_REQUIRED',
+  'ACTIVE_RUNS',
+  'RESTORE_FAILED',
+  'BACKUP_NOT_FOUND',
+  'BACKUP_WRITE_FAILED',
+]);
+export type BackupErrorCode = z.infer<typeof BackupErrorCodeSchema>;

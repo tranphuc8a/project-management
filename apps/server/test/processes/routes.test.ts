@@ -109,6 +109,7 @@ describe('process API routes', () => {
       const missing = await api('GET', '/api/v1/processes/4194000');
       expect(missing.statusCode).toBe(404);
       expect(missing.json().error.code).toBe('NOT_FOUND');
+      expect(missing.json().error.details.errorCode).toBe('PROCESS_NOT_FOUND');
       const malformed = await api('GET', '/api/v1/processes/abc');
       expect(malformed.statusCode).toBe(400);
     });

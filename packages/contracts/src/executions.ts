@@ -150,3 +150,12 @@ export interface ExecutionsChangedEventData {
   projectId: string;
   state: ExecutionStateDto;
 }
+
+/** Stable `details.errorCode` of the execution routes (404/409). */
+export const ExecutionErrorCodeSchema = z.enum([
+  'ACTION_NOT_FOUND',
+  'EXECUTION_NOT_FOUND',
+  'ACTION_ALREADY_ACTIVE',
+  'RERUN_NOT_ALLOWED',
+]);
+export type ExecutionErrorCode = z.infer<typeof ExecutionErrorCodeSchema>;
