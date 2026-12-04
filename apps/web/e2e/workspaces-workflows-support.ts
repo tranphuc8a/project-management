@@ -450,6 +450,7 @@ export class WorkspacesWorkflowsApi extends MockApi {
           executionId: null,
           blockedBy: [],
           reason: skipped ? 'No start action is configured.' : null,
+          ...(skipped ? { reasonCode: 'no_start_action' as const } : {}),
           updatedAt: Date.now(),
         };
       }),
@@ -530,9 +531,12 @@ export class WorkspacesWorkflowsApi extends MockApi {
           if (target && target.state === 'pending') {
             target.state = 'blocked';
             target.blockedBy = [failedId];
-            target.reason = `Blocked because a dependency did not start: ${this.nameOf(
+            const blocker = this.nameOf(
               run.members.find((m) => m.memberId === failedId)?.projectId ?? '',
-            )}.`;
+            );
+            target.reason = `Blocked because a dependency did not start: ${blocker}.`;
+            target.reasonCode = 'dependency_blocked';
+            target.reasonParams = { names: blocker };
             target.updatedAt = Date.now();
           }
           grew = true;
@@ -1071,6 +1075,7 @@ export class WorkspacesWorkflowsApi extends MockApi {
             } else if (node.state === 'pending') {
               node.state = 'skipped';
               node.reason = 'run cancelled';
+              node.reasonCode = 'run_cancelled';
               node.endedAt = Date.now();
             }
           }

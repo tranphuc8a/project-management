@@ -575,7 +575,11 @@ test.describe('workspace start and stop (mocked API)', () => {
     const run = await startAll(page, api);
 
     api.advance(WS, run, 'm-cache', 'running');
-    api.advance(WS, run, 'm-db', 'failed', { reason: 'The process exited with code 1.' });
+    api.advance(WS, run, 'm-db', 'failed', {
+      reason: 'The process exited with code 1.',
+      reasonCode: 'process_exit_code',
+      reasonParams: { code: 1 },
+    });
     await expect(stateRow(page, 'db').getByText('Thất bại')).toBeVisible({ timeout: 1000 });
     await expect(stateRow(page, 'db')).toContainText('Tiến trình thoát với mã 1.');
     for (const key of ['api', 'worker', 'web'] as const) {
@@ -1062,7 +1066,7 @@ test.describe('workflow run page (mocked API)', () => {
     await page.goto(`/workflow-runs/${RUN}`);
 
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Chi tiết run workflow' }),
+      page.getByRole('heading', { level: 1, name: 'Chi tiết Workflow Run' }),
     ).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'ci' })).toBeVisible();
     await expect(page.getByText('Kích hoạt: thủ công')).toBeVisible();
@@ -1083,11 +1087,17 @@ test.describe('workflow run page (mocked API)', () => {
     await expect(nodeItem(page, 'test').getByText('Đang chạy', { exact: true })).toBeVisible({
       timeout: 1000,
     });
-    api.advanceNode(RUN, 'notify', 'skipped', { reason: 'a dependency did not succeed' });
+    api.advanceNode(RUN, 'notify', 'skipped', {
+      reason: 'a dependency did not succeed',
+      reasonCode: 'dependency_not_succeeded',
+    });
     await expect(nodeItem(page, 'notify')).toContainText('Bỏ qua: có phụ thuộc không thành công', {
       timeout: 1000,
     });
-    api.advanceNode(RUN, 'test', 'timed_out', { error: 'Script timed_out' });
+    api.advanceNode(RUN, 'test', 'timed_out', {
+      error: 'Script timed_out',
+      errorCode: 'script_timed_out',
+    });
     await expect(nodeItem(page, 'test').getByText('Quá thời gian', { exact: true })).toBeVisible({
       timeout: 1000,
     });
@@ -1249,7 +1259,12 @@ for (const colorScheme of ['dark', 'light'] as const) {
       ciDefinition,
       [
         { nodeId: 'build', state: 'failed', attempts: 2, exitCode: 1, error: 'exit 1' },
-        { nodeId: 'test', state: 'skipped', reason: 'a dependency did not succeed' },
+        {
+          nodeId: 'test',
+          state: 'skipped',
+          reason: 'a dependency did not succeed',
+          reasonCode: 'dependency_not_succeeded',
+        },
         { nodeId: 'notify', state: 'succeeded', exitCode: 0 },
       ],
     );
@@ -1285,7 +1300,11 @@ for (const colorScheme of ['dark', 'light'] as const) {
             await expect(memberTable(page).getByText('Chờ khởi động')).toHaveCount(5);
             const run = lastRunId(api);
             api.advance(WS, run, 'm-cache', 'running');
-            api.advance(WS, run, 'm-db', 'failed', { reason: 'The process exited with code 1.' });
+            api.advance(WS, run, 'm-db', 'failed', {
+              reason: 'The process exited with code 1.',
+              reasonCode: 'process_exit_code',
+              reasonParams: { code: 1 },
+            });
           }
           await expect(
             page.getByText('Một phần thành công', { exact: true }).first(),
