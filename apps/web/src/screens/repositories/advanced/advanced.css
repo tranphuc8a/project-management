@@ -932,3 +932,9 @@
   overflow: auto;
   border-bottom: var(--dwp-border-width) solid var(--dwp-border);
 }
+
+/* Inside a tab that scrolls as a whole the reflog table does not get a scroll area of its own. */
+.dwp-repo-flow .dwp-adv-reflog {
+  max-height: none;
+  overflow: visible;
+}

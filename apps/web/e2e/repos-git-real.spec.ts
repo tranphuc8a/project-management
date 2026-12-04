@@ -793,16 +793,19 @@ test.describe('advanced git: merge conflicts', () => {
     const before = head(dir);
     await openRepo(page, repo.id, name, 'Thao tác');
     const ops = panel(page);
-    const merge = ops.getByRole('button', { name: 'Merge', exact: true });
+    const merge = ops.getByRole('button', { name: /^(loading )?Merge$/ });
 
     // --- 1. A conflicting merge stops, nothing is aborted by itself, and writes are locked.
     await fillRef(page, 'Nhánh nguồn', 'clash');
     await merge.click();
-    await expect(page.getByText('Thao tác dừng vì xung đột').first()).toBeVisible();
+    // The conflicts are what the user needs next: the Xung đột tab opens by itself, once.
+    await expect(tab(page, 'Xung đột')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText(/đã mở tab Xung đột/).first()).toBeVisible();
     await expect(banner(page)).toContainText('Repository đang merge');
     await expect(banner(page)).toContainText('Còn file xung đột');
     await expect(banner(page).getByRole('button', { name: 'Tiếp tục merge' })).toBeDisabled();
     await expect(banner(page).getByRole('button', { name: 'Hủy merge' })).toBeEnabled();
+    await selectTab(page, 'Thao tác');
     await expect(page.getByText('Thao tác ghi đang bị khóa').first()).toBeVisible();
     await expect(merge).toBeDisabled();
     expect(existsSync(join(dir, '.git', 'MERGE_HEAD'))).toBe(true);
@@ -840,10 +843,9 @@ test.describe('advanced git: merge conflicts', () => {
     // --- 3. Merge again and resolve: a = ours, b = theirs, c = by hand.
     await selectTab(page, 'Thao tác');
     await fillRef(page, 'Nhánh nguồn', 'clash');
-    await panel(page).getByRole('button', { name: 'Merge', exact: true }).click();
-    await expect(banner(page)).toContainText('Repository đang merge');
-    await banner(page).getByRole('button', { name: 'Mở tab Xung đột' }).click();
+    await merge.click();
     await expect(tab(page, 'Xung đột')).toHaveAttribute('aria-selected', 'true');
+    await expect(banner(page)).toContainText('Repository đang merge');
     await expect(page.getByText('Còn 3 file xung đột')).toBeVisible();
     await expect(
       panel(page)

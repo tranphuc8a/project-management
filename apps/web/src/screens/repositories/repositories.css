@@ -498,6 +498,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--dwp-space-1);
+
+  /* The switch stays in view while a long section scrolls under it. */
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  padding-block: var(--dwp-space-1);
+  background: var(--dwp-bg);
 }
 
 .dwp-repo-tabs.dwp-tabs {

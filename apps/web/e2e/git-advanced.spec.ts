@@ -992,13 +992,13 @@ test.describe('stash', () => {
 
     // Contents: files and the diff.
     const item = (n: number) => list.getByRole('listitem').nth(n);
-    const open = (n: number) =>
+    const openItem = (n: number) =>
       item(n)
         .getByRole('button', { name: /^Xem nội dung/ })
         .click();
     const content = (selector: string) =>
       page.getByRole('region', { name: `Nội dung ${selector}` });
-    await open(1);
+    await openItem(1);
     await expect(
       content('stash@{1}').getByRole('grid', { name: 'File trong stash' }),
     ).toBeVisible();
@@ -1007,7 +1007,7 @@ test.describe('stash', () => {
       'notes.txt',
     );
 
-    await open(0);
+    await openItem(0);
     await content('stash@{0}').getByRole('button', { name: 'Apply', exact: true }).click();
     expect(post(api, 'stash/apply').at(-1)?.body).toEqual({ index: 0 });
     await expect(list.getByRole('listitem')).toHaveCount(2);

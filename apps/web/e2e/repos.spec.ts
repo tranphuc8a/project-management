@@ -921,12 +921,13 @@ test.describe('remotes, branches and tags (mocked API)', () => {
 
     await page.getByRole('button', { name: 'Đổi tên nhánh feature/login' }).click();
     const rename = page.getByRole('group', { name: 'Đổi tên nhánh feature/login' });
+    // While the button's loading icon fades out its accessible name still starts with "loading".
     await rename.getByLabel('Tên mới').fill('main');
-    await expect(rename.getByRole('button', { name: 'Đổi tên', exact: true })).toBeEnabled();
-    await rename.getByRole('button', { name: 'Đổi tên', exact: true }).click();
+    await expect(rename.getByRole('button', { name: /Đổi tên$/ })).toBeEnabled();
+    await rename.getByRole('button', { name: /Đổi tên$/ }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Tên đã được dùng' })).toBeVisible();
     await rename.getByLabel('Tên mới').fill('feature/signin');
-    await rename.getByRole('button', { name: 'Đổi tên', exact: true }).click();
+    await rename.getByRole('button', { name: /Đổi tên$/ }).click();
     await expect(page.getByText('feature/signin', { exact: true }).first()).toBeVisible();
     expect(api.calls('POST', /branches\/rename$/).at(-1)?.body).toEqual({
       from: 'feature/login',
