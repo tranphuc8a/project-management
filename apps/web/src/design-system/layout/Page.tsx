@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { InfoCircleOutlined, ToolOutlined } from '@ant-design/icons';
@@ -163,6 +164,8 @@ export function PageBar({ title, description, summary, leading, actions, tools }
 
 export type TrayProps = {
   open: boolean;
+  /** Receives the tools row element (its natural height is what the Tray takes when open). */
+  rowRef?: Ref<HTMLDivElement>;
   /** Accessible name of the tools row. */
   label: string;
   id?: string;
@@ -173,16 +176,38 @@ export type TrayProps = {
  * Collapsible tools row (search, filters, display options) under the PageBar. Closed it takes no
  * room and its controls leave the tab order; open it is one row, never a block of rows.
  */
-export function Tray({ open, label, id, children }: TrayProps) {
+export function Tray({ open, rowRef, label, id, children }: TrayProps) {
   return (
     <div className="dwp-tray" data-open={open} id={id}>
       <div className="dwp-tray-clip" inert={!open}>
-        <div className="dwp-tray-row" role="toolbar" aria-label={label}>
+        <div ref={rowRef} className="dwp-tray-row" role="toolbar" aria-label={label}>
           {children}
         </div>
       </div>
     </div>
   );
+}
+
+/** Reports the height of the open tools row, and 0 when it closes or goes away. */
+function useTrayReserve(row: HTMLElement | null, report: ((height: number) => void) | undefined) {
+  const reportRef = useRef(report);
+  reportRef.current = report;
+  useLayoutEffect(() => {
+    const emit = (height: number) => reportRef.current?.(height);
+    if (!row) {
+      emit(0);
+      return undefined;
+    }
+    const measure = () => emit(Math.ceil(row.getBoundingClientRect().height));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return () => emit(0);
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => {
+      observer.disconnect();
+      emit(0);
+    };
+  }, [row]);
 }
 
 // --- Page --------------------------------------------------------------------------------------
@@ -208,6 +233,11 @@ export type PageProps = {
   scrollResetKey?: string;
   /** id of the body (the skip link target). `null` for a Page nested inside another one. */
   bodyId?: string | null;
+  /**
+   * Height the open tools row takes (0 when closed or absent), reported whenever it changes. The
+   * shell subtracts it when it bounds the docked bottom panel, so the body keeps its minimum.
+   */
+  onTrayReserveChange?: (height: number) => void;
   children: ReactNode;
 };
 
@@ -231,6 +261,7 @@ export function Page({
   bar = true,
   scrollResetKey,
   bodyId = 'main-content',
+  onTrayReserveChange,
   children,
 }: PageProps) {
   const { t } = useT();
@@ -250,6 +281,8 @@ export function Page({
   const shownTrayCount = trayCount ?? slotTray?.count;
   const bodyRef = useRef<HTMLDivElement>(null);
   useScrollFocusable(bodyRef);
+  const [trayRowEl, setTrayRowEl] = useState<HTMLDivElement | null>(null);
+  useTrayReserve(trayOpen && hasTray ? trayRowEl : null, onTrayReserveChange);
 
   useEffect(() => {
     bodyRef.current?.scrollTo?.({ top: 0 });
@@ -301,6 +334,7 @@ export function Page({
             open={trayOpen}
             label={trayLabel ?? slotTray?.label ?? t('page.trayLabel')}
             id={trayId}
+            rowRef={setTrayRowEl}
           >
             {tray}
             <span ref={setTrayEl} className="dwp-slot" />

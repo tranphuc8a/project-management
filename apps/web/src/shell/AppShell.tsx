@@ -134,7 +134,10 @@ function AppShellFrame({
   // docked panel (a saved `open: true` must not cover the page on a phone).
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const columnRef = useRef<HTMLElement>(null);
-  const geometry = usePanelGeometry(columnRef, panel.ratio, viewportHeight);
+  // The open tools row (Tray) is part of the page above the panel: the panel's largest size keeps
+  // the body PAGE_MIN tall after it too.
+  const [trayReserve, setTrayReserve] = useState(0);
+  const geometry = usePanelGeometry(columnRef, panel.ratio, viewportHeight, trayReserve);
   const backendState = useBackendIndicatorState();
   const realtimeState = useRealtimeIndicatorState();
   const bottomPanelOpen = mobile ? mobilePanelOpen : panel.open;
@@ -549,6 +552,7 @@ function AppShellFrame({
             bar={showPageBar}
             actions={showPageBar ? <ViewModeButtons view={view} /> : undefined}
             scrollResetKey={pathname}
+            onTrayReserveChange={setTrayReserve}
           >
             {children}
           </Page>

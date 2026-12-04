@@ -56,12 +56,14 @@ export function estimateColumnHeight(viewportHeight: number): number {
 
 /**
  * Smallest and largest height of the docked panel in a column `columnHeight` px tall: the page
- * keeps its bar plus `pageMin` px of body; on a window under 600px the panel takes at most 40%.
+ * keeps its bar, its open tools row (`reservedHeight`, 0 when closed) plus `pageMin` px of body;
+ * on a window under 600px the panel takes at most 40%.
  */
 export function panelBounds(
   columnHeight: number,
   viewportHeight: number = columnHeight + SHELL_CHROME_HEIGHT,
   pageMin: number = PAGE_MIN,
+  reservedHeight = 0,
 ): PanelBounds {
   // A window under 600px cannot give the page 320px and the panel a useful size at once: there
   // the panel takes at most 40% of the column instead.
@@ -69,7 +71,7 @@ export function panelBounds(
     PANEL_FLOOR_HEIGHT,
     viewportHeight < SHORT_VIEWPORT
       ? Math.floor(columnHeight * SHORT_VIEWPORT_MAX_RATIO)
-      : Math.floor(columnHeight - PAGE_BAR_HEIGHT - pageMin),
+      : Math.floor(columnHeight - PAGE_BAR_HEIGHT - Math.max(0, reservedHeight) - pageMin),
   );
   return { min: Math.min(PANEL_MIN_HEIGHT, max), max };
 }

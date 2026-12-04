@@ -270,6 +270,20 @@ describe('panel bounds', () => {
     expect(1016 - tall.max - PAGE_BAR_HEIGHT).toBe(PAGE_MIN);
   });
 
+  it('takes the open tools row off the panel limit so the body still keeps PAGE_MIN (AC-2)', () => {
+    // Projects at 1280x720: the 37px tools row is open. Without the reserve the body was 283px.
+    const tray = 37;
+    const without = panelBounds(656, 720);
+    const withTray = panelBounds(656, 720, undefined, tray);
+    expect(withTray.max).toBe(without.max - tray);
+    expect(656 - withTray.max - PAGE_BAR_HEIGHT - tray).toBe(PAGE_MIN);
+    // A closed row (0) and a negative reading change nothing.
+    expect(panelBounds(656, 720, undefined, 0)).toEqual(without);
+    expect(panelBounds(656, 720, undefined, -5)).toEqual(without);
+    // The window under 600px keeps its own 40% rule.
+    expect(panelBounds(436, 500, undefined, tray).max).toBe(Math.floor(436 * 0.4));
+  });
+
   it('keeps the page reachable on 1024x600 even when dragged to the limit', () => {
     const bounds = panelBounds(536, 600);
     expect(536 - bounds.max - PAGE_BAR_HEIGHT).toBeGreaterThanOrEqual(PAGE_MIN);

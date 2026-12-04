@@ -20,16 +20,19 @@ export type PanelGeometry = {
 
 /**
  * Pixel size of the docked panel from the stored ratio and the measured content column
- * (`columnRef`); until the column is measured the window height stands in for it.
+ * (`columnRef`); until the column is measured the window height stands in for it. The page body
+ * keeps its minimum below the bar and the open tools row, which `reservedHeight` accounts for.
  */
 export function usePanelGeometry(
   columnRef: RefObject<Element | null>,
   ratio: number,
   viewportHeight: number,
+  /** Height the page takes above its body besides its bar: the open tools row (Tray). */
+  reservedHeight = 0,
 ): PanelGeometry {
   const measured = useContainerSize(columnRef).height;
   const columnHeight = measured > 0 ? measured : estimateColumnHeight(viewportHeight);
-  const bounds = panelBounds(columnHeight, viewportHeight);
+  const bounds = panelBounds(columnHeight, viewportHeight, undefined, reservedHeight);
   return {
     columnHeight,
     bounds,
