@@ -110,9 +110,9 @@ export function RepositoryView({ repo, manage }: { repo: RepoDto; manage: RepoBa
     if (before === 0 && conflictsNow > 0) {
       open('conflicts');
       setSyncOpen(false);
-      void message.warning(`Có ${conflictsNow} file xung đột: đã mở tab Xung đột để giải quyết.`);
+      void message.warning(t('rr.view.conflicts', { n: conflictsNow }));
     }
-  }, [conflictsNow, open, message]);
+  }, [conflictsNow, open, message, t]);
 
   // A finished operation is a toast; its output (fetch / push messages) is one click away.
   const { result, clear } = actions;

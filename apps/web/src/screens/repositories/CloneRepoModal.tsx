@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, Input, Modal, Popconfirm, Progress, Typography
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CloneJobDto } from '@dwp/contracts';
 import { cancelCloneJob, getCloneJob, listCloneJobs, repoKeys, startClone } from '../../api/repos';
+import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { Field, RepoFailureAlert } from './RepoField';
 import {
@@ -35,21 +36,22 @@ export function CloneJobCard({
   cancelling?: boolean;
   onDismiss?: () => void;
 }) {
+  const { t } = useT();
   const progress = cloneProgressView(job);
   const detail = isCloneActive(job) ? cloneProgressDetail(job) : null;
   const failure = job.state === 'failed' ? describeCloneJobError(job) : null;
   const status =
     job.state === 'failed' ? 'exception' : job.state === 'succeeded' ? 'success' : 'active';
   return (
-    <div className="dwp-clone-job" role="group" aria-label={`Clone ${job.url}`}>
+    <div className="dwp-clone-job" role="group" aria-label={t('rr.cl.job.label', { url: job.url })}>
       <div className="dwp-clone-job-head">
         <Typography.Text strong className="dwp-clone-job-url">
           {job.url}
         </Typography.Text>
         <Typography.Text type="secondary" className="dwp-project-path">
           → {job.targetPath}
-          {job.branch ? ` · nhánh ${job.branch}` : ''}
-          {job.depth ? ` · depth ${job.depth}` : ''}
+          {job.branch ? t('rr.cl.job.branch', { branch: job.branch }) : ''}
+          {job.depth ? t('rr.cl.job.depth', { depth: job.depth }) : ''}
         </Typography.Text>
       </div>
       {isCloneActive(job) || job.state === 'succeeded' ? (
@@ -57,42 +59,41 @@ export function CloneJobCard({
           percent={progress.percent ?? 100}
           status={progress.percent === null ? 'active' : status}
           showInfo={progress.percent !== null}
-          aria-label="Tiến độ clone"
+          aria-label={t('rr.cl.job.progressLabel')}
         />
       ) : null}
       <Typography.Text role="status" aria-live="polite">
-        {progress.label}
-        {detail ? ` — ${detail}` : ''}
+        {detail ? t('rr.cl.job.status', { label: progress.label, detail }) : progress.label}
       </Typography.Text>
       {failure ? <RepoFailureAlert failure={failure} /> : null}
       {job.state === 'cancelled' ? (
         <Alert
           type="info"
           showIcon
-          title="Clone đã bị hủy"
-          description="Thư mục tạo dở đã được dọn."
+          title={t('rr.cl.job.cancelled.title')}
+          description={t('rr.cl.job.cancelled.desc')}
         />
       ) : null}
       {job.state === 'succeeded' && job.projectError ? (
         <Alert
           type="warning"
           showIcon
-          title="Clone xong nhưng chưa tạo được project"
+          title={t('rr.cl.job.projectError')}
           description={job.projectError}
         />
       ) : null}
       <div className="dwp-project-form-row">
         {isCloneActive(job) && onCancel ? (
           <Popconfirm
-            title="Hủy clone?"
-            description={`Thư mục đích ${job.targetPath} do clone tạo ra sẽ bị xóa (thư mục rỗng có sẵn được giữ). Dữ liệu đã tải về sẽ mất.`}
-            okText="Hủy clone và xóa thư mục"
-            cancelText="Tiếp tục clone"
+            title={t('rr.cl.job.confirm.title')}
+            description={t('rr.cl.job.confirm.desc', { path: job.targetPath })}
+            okText={t('rr.cl.job.confirm.ok')}
+            cancelText={t('rr.cl.job.confirm.keep')}
             okButtonProps={{ danger: true }}
             onConfirm={onCancel}
           >
             <Button danger loading={cancelling}>
-              Hủy clone
+              {t('rr.cl.job.cancel')}
             </Button>
           </Popconfirm>
         ) : null}
@@ -101,7 +102,7 @@ export function CloneJobCard({
             type="primary"
             onClick={() => navigateTo(repoPath((job.repo as { id: string }).id))}
           >
-            Mở repository
+            {t('rr.cl.job.openRepo')}
           </Button>
         ) : null}
         {job.state === 'succeeded' && job.project ? (
@@ -110,10 +111,12 @@ export function CloneJobCard({
               navigateTo(`/projects/${encodeURIComponent((job.project as { id: string }).id)}`)
             }
           >
-            Mở project
+            {t('rr.cl.job.openProject')}
           </Button>
         ) : null}
-        {!isCloneActive(job) && onDismiss ? <Button onClick={onDismiss}>Ẩn</Button> : null}
+        {!isCloneActive(job) && onDismiss ? (
+          <Button onClick={onDismiss}>{t('rr.cl.job.dismiss')}</Button>
+        ) : null}
       </div>
     </div>
   );
@@ -148,6 +151,7 @@ function useRefreshOnSuccess(jobs: readonly CloneJobDto[]) {
 
 /** Running and recently finished clones above the repository list; polls while any is running. */
 export function CloneJobsBanner() {
+  const { t } = useT();
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const cancel = useCancelClone();
   const jobs = useQuery({
@@ -163,7 +167,7 @@ export function CloneJobsBanner() {
   return (
     <section className="dwp-project-panel" aria-labelledby="clone-jobs-heading">
       <Typography.Title level={2} id="clone-jobs-heading" className="dwp-project-section-title">
-        Clone từ remote
+        {t('rr.cl.title')}
       </Typography.Title>
       {shown.map((job) => (
         <CloneJobCard
@@ -184,6 +188,7 @@ export function CloneJobsBanner() {
  * closed while it keeps running (the list screen then shows it).
  */
 export function CloneRepoModal({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<CloneForm>(emptyCloneForm);
   const [submitted, setSubmitted] = useState(false);
@@ -228,7 +233,7 @@ export function CloneRepoModal({ onClose }: { onClose: () => void }) {
     return (
       <Modal
         open
-        title="Clone từ remote"
+        title={t('rr.cl.title')}
         onCancel={onClose}
         mask={{ closable: false }}
         width={620}
@@ -241,11 +246,11 @@ export function CloneRepoModal({ onClose }: { onClose: () => void }) {
                   setFailure(null);
                 }}
               >
-                Quay lại biểu mẫu
+                {t('rr.cl.back')}
               </Button>
             ) : null}
             <Button autoFocus onClick={onClose}>
-              {running ? 'Đóng (clone chạy nền)' : 'Đóng'}
+              {running ? t('rr.cl.closeBackground') : t('rr.cl.close')}
             </Button>
           </>
         }
@@ -259,7 +264,7 @@ export function CloneRepoModal({ onClose }: { onClose: () => void }) {
             onCancel={() => cancel.mutate(current.id)}
           />
         ) : (
-          <Typography.Text role="status">Đang khởi động clone…</Typography.Text>
+          <Typography.Text role="status">{t('rr.cl.starting')}</Typography.Text>
         )}
       </Modal>
     );
@@ -268,17 +273,17 @@ export function CloneRepoModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       open
-      title="Clone từ remote"
+      title={t('rr.cl.title')}
       onCancel={onClose}
       mask={{ closable: false }}
       width={620}
       footer={
         <>
           <Button disabled={start.isPending} onClick={onClose}>
-            Hủy
+            {t('rr.cl.cancel')}
           </Button>
           <Button type="primary" loading={start.isPending} onClick={submit}>
-            Bắt đầu clone
+            {t('rr.cl.start')}
           </Button>
         </>
       }
@@ -292,10 +297,10 @@ export function CloneRepoModal({ onClose }: { onClose: () => void }) {
       >
         <Field
           id="clone-url"
-          label="URL repository"
+          label={t('rr.cl.url.label')}
           required
           error={shown('url')}
-          help="https://…, ssh://…, user@host:đường-dẫn, file://… hoặc đường dẫn cục bộ tuyệt đối. Không nhập mật khẩu/token vào URL."
+          help={t('rr.cl.url.help')}
         >
           {(aria) => (
             <Input
@@ -303,36 +308,36 @@ export function CloneRepoModal({ onClose }: { onClose: () => void }) {
               autoFocus
               value={form.url}
               spellCheck={false}
-              placeholder="git@github.com:acme/app.git"
+              placeholder={'git@github.com:acme/app.git'}
               onChange={(event) => set('url', event.target.value)}
             />
           )}
         </Field>
         <Field
           id="clone-parent"
-          label="Thư mục cha"
+          label={t('rr.cl.parent.label')}
           required
           error={shown('parentDir')}
-          help="Thư mục đã tồn tại sẽ chứa bản clone."
+          help={t('rr.cl.parent.help')}
         >
           {(aria) => (
             <Input
               {...aria}
               value={form.parentDir}
               spellCheck={false}
-              placeholder="/home/dev/work"
+              placeholder={'/home/dev/work'}
               onChange={(event) => set('parentDir', event.target.value)}
             />
           )}
         </Field>
         <Field
           id="clone-dir"
-          label="Tên thư mục (tùy chọn)"
+          label={t('rr.cl.dir.label')}
           error={shown('directoryName')}
           help={
             deriveDirectoryName(form.url)
-              ? `Để trống để dùng "${deriveDirectoryName(form.url)}".`
-              : 'Để trống để lấy từ URL.'
+              ? t('rr.cl.dir.helpDerived', { name: deriveDirectoryName(form.url) })
+              : t('rr.cl.dir.helpUrl')
           }
         >
           {(aria) => (
@@ -345,35 +350,35 @@ export function CloneRepoModal({ onClose }: { onClose: () => void }) {
           )}
         </Field>
         <div className="dwp-repo-form-pair">
-          <Field id="clone-branch" label="Nhánh (tùy chọn)" error={shown('branch')}>
+          <Field id="clone-branch" label={t('rr.cl.branch.label')} error={shown('branch')}>
             {(aria) => (
               <Input
                 {...aria}
                 value={form.branch}
                 spellCheck={false}
-                placeholder="mặc định của remote"
+                placeholder={t('rr.cl.branch.placeholder')}
                 onChange={(event) => set('branch', event.target.value)}
               />
             )}
           </Field>
           <Field
             id="clone-depth"
-            label="Độ sâu (depth, tùy chọn)"
+            label={t('rr.cl.depth.label')}
             error={shown('depth')}
-            help="Số commit gần nhất cần lấy (shallow clone)."
+            help={t('rr.cl.depth.help')}
           >
             {(aria) => (
               <Input
                 {...aria}
                 value={form.depth}
                 inputMode="numeric"
-                placeholder="đầy đủ lịch sử"
+                placeholder={t('rr.cl.depth.placeholder')}
                 onChange={(event) => set('depth', event.target.value)}
               />
             )}
           </Field>
         </div>
-        <Field id="clone-name" label="Tên hiển thị (tùy chọn)">
+        <Field id="clone-name" label={t('rr.cl.name.label')}>
           {(aria) => (
             <Input
               {...aria}
@@ -387,18 +392,18 @@ export function CloneRepoModal({ onClose }: { onClose: () => void }) {
           checked={form.asProject}
           onChange={(event) => set('asProject', event.target.checked)}
         >
-          Đăng ký thành project sau khi clone
+          {t('rr.cl.asProject')}
         </Checkbox>
         {target ? (
           <Typography.Text type="secondary" className="dwp-project-path">
-            Sẽ clone vào: <code>{target}</code>
+            {t('rr.cl.target', { target })}
           </Typography.Text>
         ) : null}
         <Alert
           type="info"
           showIcon
-          title="Xác thực"
-          description="Portal không hỏi và không lưu mật khẩu. Xác thực dùng ssh key hoặc credential helper của máy chạy portal; git chạy không tương tác."
+          title={t('rr.cl.auth.title')}
+          description={t('rr.cl.auth.desc')}
         />
         {failure ? <RepoFailureAlert failure={failure} onClose={() => setFailure(null)} /> : null}
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />

@@ -284,7 +284,10 @@ describe('clone job', () => {
     expect(describeCloneJobError(job())).toBeNull();
     expect(
       describeCloneJobError(job({ error: { code: 'OPERATION_FAILED', message: 'boom' } })),
-    ).toMatchObject({ title: 'Thao tác thất bại', description: 'boom' });
+    ).toMatchObject({
+      title: 'Thao tác thất bại',
+      description: 'Nội dung từ máy chủ: boom',
+    });
   });
 
   it('maps request errors of the registry by their domain code', () => {
@@ -299,7 +302,7 @@ describe('clone job', () => {
       'Thư mục đã là repository Git',
     );
     expect(describeRepoError(error('AUTH_FAILED')).stderr).toBe('e');
-    expect(describeRepoError(new Error('boom')).description).toBe('boom');
+    expect(describeRepoError(new Error('boom')).description).toBe('Nội dung từ máy chủ: boom');
   });
 
   it('keeps running jobs, and finished ones only for a while and until dismissed', () => {

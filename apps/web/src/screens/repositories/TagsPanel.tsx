@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { gitKeys, listGitRemotes } from '../../api/git';
 import { createGitTag, deleteGitTag, listGitTags, pushGitTag } from '../../api/repos';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { describeGitError } from './git-model';
 import { Field } from './RepoField';
 import {
@@ -21,6 +22,7 @@ const emptyForm: TagForm = { name: '', ref: '', message: '', annotated: false };
 
 /** Tags: create (lightweight or annotated), delete locally, push one tag to a chosen remote. */
 export function TagsPanel({ repoId, actions }: { repoId: string; actions: GitActions }) {
+  const { t } = useT();
   const target = repoTarget(repoId);
   const tags = useQuery({ queryKey: gitKeys.tags(target), queryFn: () => listGitTags(repoId) });
   const remotes = useQuery({
@@ -51,21 +53,21 @@ export function TagsPanel({ repoId, actions }: { repoId: string; actions: GitAct
     <div className="dwp-git-tab">
       <form
         className="dwp-git-create"
-        aria-label="Tạo tag"
+        aria-label={t('rr.tg.create.title')}
         onSubmit={(event) => {
           event.preventDefault();
           void create();
         }}
       >
         <Typography.Title level={3} className="dwp-git-group-title">
-          Tạo tag
+          {t('rr.tg.create.title')}
         </Typography.Title>
         <div className="dwp-repo-form-pair">
           <Field
             id="tag-name"
-            label="Tên tag"
+            label={t('rr.tg.create.name')}
             required
-            error={shown.name ?? (touched && exists ? 'Đã có tag tên này.' : undefined)}
+            error={shown.name ?? (touched && exists ? t('rr.tg.exists') : undefined)}
           >
             {(aria) => (
               <Input
@@ -73,16 +75,16 @@ export function TagsPanel({ repoId, actions }: { repoId: string; actions: GitAct
                 value={form.name}
                 maxLength={255}
                 spellCheck={false}
-                placeholder="v1.2.0"
+                placeholder={'v1.2.0'}
                 onChange={(event) => set('name', event.target.value)}
               />
             )}
           </Field>
           <Field
             id="tag-ref"
-            label="Tại (tùy chọn)"
+            label={t('rr.tg.create.ref')}
             error={shown.ref}
-            help="Commit, nhánh hoặc tag; để trống là HEAD."
+            help={t('rr.tg.create.refHelp')}
           >
             {(aria) => (
               <Input
@@ -99,10 +101,10 @@ export function TagsPanel({ repoId, actions }: { repoId: string; actions: GitAct
           checked={form.annotated}
           onChange={(event) => set('annotated', event.target.checked)}
         >
-          Tag annotated (có thông điệp, người tạo và ngày)
+          {t('rr.tg.create.annotated')}
         </Checkbox>
         {form.annotated ? (
-          <Field id="tag-message" label="Thông điệp" required error={shown.message}>
+          <Field id="tag-message" label={t('rr.tg.create.message')} required error={shown.message}>
             {(aria) => (
               <Input.TextArea
                 {...aria}
@@ -121,23 +123,23 @@ export function TagsPanel({ repoId, actions }: { repoId: string; actions: GitAct
             disabled={actions.busy}
             loading={actions.pending === 'tag-create'}
           >
-            Tạo tag
+            {t('rr.tg.create.title')}
           </Button>
         </div>
       </form>
 
       <div className="dwp-project-form-row">
         <Typography.Title level={3} className="dwp-git-group-title" id="git-tags">
-          Tag ({tags.data?.length ?? 0})
+          {t('rr.tg.list.heading', { n: tags.data?.length ?? 0 })}
         </Typography.Title>
         <span className="dwp-projects-toolbar-spacer" />
         <label htmlFor="tag-push-remote" className="dwp-git-label">
-          Remote để push tag
+          {t('rr.tg.list.pushRemote')}
         </label>
         <Select
           id="tag-push-remote"
           className="dwp-git-select"
-          placeholder="Chọn remote"
+          placeholder={t('rr.tg.list.pickRemote')}
           value={pushRemote}
           options={(remotes.data ?? []).map((remote) => ({
             value: remote.name,
@@ -147,18 +149,18 @@ export function TagsPanel({ repoId, actions }: { repoId: string; actions: GitAct
         />
       </div>
       {tags.isPending ? (
-        <LoadingState label="Đang tải tag" />
+        <LoadingState label={t('rr.tg.list.loading')} />
       ) : tags.isError ? (
         <ErrorState
-          title="Không tải được danh sách tag"
+          title={t('rr.tg.list.error')}
           description={describeGitError(tags.error).description}
           onRetry={() => void tags.refetch()}
         />
       ) : tags.data.length === 0 ? (
         <EmptyState
           compact
-          title="Chưa có tag nào"
-          description="Tạo tag để đánh dấu một phiên bản."
+          title={t('rr.tg.list.empty.title')}
+          description={t('rr.tg.list.empty.desc')}
         />
       ) : (
         <ul className="dwp-git-branches" aria-labelledby="git-tags">
@@ -176,20 +178,20 @@ export function TagsPanel({ repoId, actions }: { repoId: string; actions: GitAct
                 <Button
                   size="small"
                   disabled={actions.busy || pushRemote === null}
-                  aria-label={`Push tag ${tag.name}`}
-                  title={pushRemote === null ? 'Chọn remote để push tag' : undefined}
+                  aria-label={t('rr.tg.pushLabel', { name: tag.name })}
+                  title={pushRemote === null ? t('rr.tg.pushNeedRemote') : undefined}
                   onClick={() =>
                     pushRemote &&
                     void actions.run('tag-push', () => pushGitTag(repoId, pushRemote, tag.name))
                   }
                 >
-                  Push
+                  {t('rr.tg.push')}
                 </Button>
                 <Popconfirm
-                  title={`Xóa tag ${tag.name}?`}
-                  description="Chỉ xóa tag trong repository này. Tag đã push lên remote không bị xóa."
-                  okText="Xóa tag"
-                  cancelText="Giữ lại"
+                  title={t('rr.tg.del.title', { name: tag.name })}
+                  description={t('rr.tg.del.desc')}
+                  okText={t('rr.tg.del.ok')}
+                  cancelText={t('rr.tg.del.keep')}
                   onConfirm={() =>
                     void actions.run('tag-delete', () => deleteGitTag(repoId, tag.name))
                   }
@@ -198,9 +200,9 @@ export function TagsPanel({ repoId, actions }: { repoId: string; actions: GitAct
                     size="small"
                     danger
                     disabled={actions.busy}
-                    aria-label={`Xóa tag ${tag.name}`}
+                    aria-label={t('rr.tg.del.label', { name: tag.name })}
                   >
-                    Xóa
+                    {t('rr.tg.del.button')}
                   </Button>
                 </Popconfirm>
               </span>

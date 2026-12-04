@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { App as AntdApp } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { RepoDto } from '@dwp/contracts';
+import { translate } from '../../i18n';
 import { gitKeys } from '../../api/git';
 import { refreshRepo, repoKeys } from '../../api/repos';
 import { describeRepoError } from './repo-model';
@@ -32,9 +33,10 @@ export function useRefreshRepo() {
     onSuccess: async (repo) => {
       await invalidate(repo.id);
       void message.success(
-        repo.exists
-          ? `Đã làm mới ${repo.name}: ${repo.isGit ? 'repository Git' : 'chưa phải repository Git'}.`
-          : `Đã làm mới ${repo.name}: thư mục không còn tồn tại.`,
+        translate(
+          repo.exists ? (repo.isGit ? 'rr.refresh.git' : 'rr.refresh.plain') : 'rr.refresh.missing',
+          { name: repo.name },
+        ),
       );
     },
     onError: (error) => void message.error(describeRepoError(error).description),

@@ -1,4 +1,12 @@
-import { formatDate } from '../../i18n';
+import {
+  errorCodeOf,
+  formatDate,
+  hasMessageKey,
+  labelTable,
+  serverContentText,
+  translate,
+  translateDynamic,
+} from '../../i18n';
 import type {
   CloneJobDto,
   CloneRepoRequest,
@@ -10,7 +18,6 @@ import type {
 } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
 import type { RepoListParams } from '../../api/repos';
-import { AUTH_HINT } from './git-model';
 
 // Pure logic of the independent Repositories screens: client-side validation that mirrors the
 // server rules (so mistakes are caught before a request), the clone job, the "remote and branch
@@ -28,15 +35,15 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 /** An absolute POSIX, Windows drive or UNC path; the server resolves it with realpath. */
 export function validateRepoPath(value: string): Check {
   const path = value.trim();
-  if (path === '') return fail('Nhập đường dẫn thư mục.');
-  if (path.length > 4096) return fail('Đường dẫn quá dài (tối đa 4096 ký tự).');
-  if (CONTROL.test(path)) return fail('Đường dẫn chứa ký tự điều khiển.');
+  if (path === '') return fail(translate('rr.v.path.empty'));
+  if (path.length > 4096) return fail(translate('rr.v.path.tooLong'));
+  if (CONTROL.test(path)) return fail(translate('rr.v.path.control'));
   const absolute = path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\');
   if (!absolute) {
-    return fail('Dùng đường dẫn tuyệt đối, ví dụ /home/dev/my-repo (không dùng ~ hoặc ./).');
+    return fail(translate('rr.v.path.relative'));
   }
   if (path === '/' || /^[A-Za-z]:[\\/]?$/.test(path)) {
-    return fail('Không thể đăng ký thư mục gốc của ổ đĩa.');
+    return fail(translate('rr.v.path.root'));
   }
   return ok;
 }
@@ -54,18 +61,18 @@ const urlFail = (reason: string): GitUrlCheck => ({ ok: false, reason, kind: nul
  */
 export function validateGitUrl(value: string): GitUrlCheck {
   const url = value.trim();
-  if (url === '') return urlFail('Nhập URL của repository.');
-  if (url.length > 4096) return urlFail('URL quá dài (tối đa 4096 ký tự).');
-  if (url.startsWith('-')) return urlFail('URL không được bắt đầu bằng "-".');
-  if (/^(ext|fd|x)::/i.test(url)) return urlFail('Không hỗ trợ transport helper (ext::, fd::).');
+  if (url === '') return urlFail(translate('rr.v.url.empty'));
+  if (url.length > 4096) return urlFail(translate('rr.v.url.tooLong'));
+  if (url.startsWith('-')) return urlFail(translate('rr.v.url.dash'));
+  if (/^(ext|fd|x)::/i.test(url)) return urlFail(translate('rr.v.url.helper'));
 
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//.exec(url);
   if (scheme) {
     const name = (scheme[1] as string).toLowerCase();
     if (name !== 'https' && name !== 'ssh' && name !== 'file') {
-      return urlFail('Chỉ hỗ trợ https://, ssh:// và file://.');
+      return urlFail(translate('rr.v.url.scheme'));
     }
-    if (/\s/.test(url) || CONTROL.test(url)) return urlFail('URL không được chứa khoảng trắng.');
+    if (/\s/.test(url) || CONTROL.test(url)) return urlFail(translate('rr.v.url.space'));
     if (name === 'file') return { ok: true, kind: 'file' };
     const rest = url.slice(scheme[0].length);
     const authority = rest.split('/')[0] ?? '';
@@ -73,16 +80,16 @@ export function validateGitUrl(value: string): GitUrlCheck {
     const userinfo = at === -1 ? '' : authority.slice(0, at);
     const host = at === -1 ? authority : authority.slice(at + 1);
     if (host === '' || host.startsWith('-') || host.includes('%')) {
-      return urlFail('Tên máy chủ trong URL không hợp lệ.');
+      return urlFail(translate('rr.v.url.host'));
     }
     if (userinfo.startsWith('-') || userinfo.includes('%')) {
-      return urlFail('Tên người dùng trong URL không hợp lệ.');
+      return urlFail(translate('rr.v.url.user'));
     }
     if (userinfo.includes(':')) {
-      return urlFail('URL không được chứa mật khẩu. Dùng ssh key hoặc credential helper.');
+      return urlFail(translate('rr.v.url.password'));
     }
     if (name === 'https' && userinfo !== '') {
-      return urlFail('URL https không được chứa token/tên đăng nhập. Dùng credential helper.');
+      return urlFail(translate('rr.v.url.httpsUser'));
     }
     return { ok: true, kind: name === 'https' ? 'https' : 'ssh' };
   }
@@ -91,20 +98,20 @@ export function validateGitUrl(value: string): GitUrlCheck {
     return { ok: true, kind: 'local' };
   }
   if (url.startsWith('.') || url.startsWith('~')) {
-    return urlFail('Đường dẫn cục bộ phải là đường dẫn tuyệt đối.');
+    return urlFail(translate('rr.v.url.localRelative'));
   }
-  if (/\s/.test(url) || CONTROL.test(url)) return urlFail('URL không được chứa khoảng trắng.');
+  if (/\s/.test(url) || CONTROL.test(url)) return urlFail(translate('rr.v.url.space'));
   // scp-like: user@host:path
   const scp = /^(?:([^@/:\s]+)@)?([^@/:\s]+):(.+)$/.exec(url);
   if (scp) {
     const user = scp[1] ?? '';
     const host = scp[2] as string;
     if (host.startsWith('-') || user.startsWith('-') || host.includes('%') || user.includes('%')) {
-      return urlFail('Tên máy chủ hoặc người dùng không hợp lệ.');
+      return urlFail(translate('rr.v.url.scpHost'));
     }
     return { ok: true, kind: 'scp' };
   }
-  return urlFail('Không nhận ra URL: dùng https://…, ssh://…, user@host:đường-dẫn hoặc file://….');
+  return urlFail(translate('rr.v.url.unknown'));
 }
 
 /** Folder name `git clone` would pick for a URL: the last path segment without `.git`. */
@@ -122,44 +129,49 @@ export function deriveDirectoryName(url: string): string {
 export function validateDirectoryName(value: string): Check {
   const name = value.trim();
   if (name === '') return ok;
-  if (name.length > 255) return fail('Tên thư mục quá dài (tối đa 255 ký tự).');
-  if (/[\\/]/.test(name)) return fail('Tên thư mục không được chứa / hoặc \\.');
-  if (name === '.' || name === '..') return fail('Tên thư mục không hợp lệ.');
-  if (name.startsWith('-')) return fail('Tên thư mục không được bắt đầu bằng "-".');
-  if (CONTROL.test(name)) return fail('Tên thư mục chứa ký tự điều khiển.');
+  if (name.length > 255) return fail(translate('rr.v.dir.tooLong'));
+  if (/[\\/]/.test(name)) return fail(translate('rr.v.dir.separator'));
+  if (name === '.' || name === '..') return fail(translate('rr.v.dir.invalid'));
+  if (name.startsWith('-')) return fail(translate('rr.v.dir.dash'));
+  if (CONTROL.test(name)) return fail(translate('rr.v.dir.control'));
   return ok;
 }
 
+export type RefNameLabel = 'name' | 'branch' | 'tag' | 'ref' | 'start';
+
 /** A branch, tag or remote-branch name, by the rules of `git check-ref-format` that matter here. */
-export function validateRefName(value: string, label = 'Tên'): Check {
+export function validateRefName(value: string, kind: RefNameLabel = 'name'): Check {
   const name = value.trim();
-  if (name === '') return fail(`Nhập ${label.toLowerCase()}.`);
-  if (name.length > 255) return fail(`${label} quá dài (tối đa 255 ký tự).`);
-  if (name.startsWith('-')) return fail(`${label} không được bắt đầu bằng "-".`);
-  if (/\s/.test(name) || CONTROL.test(name)) return fail(`${label} không được chứa khoảng trắng.`);
-  if (/[~^:?*[\\]/.test(name)) return fail(`${label} không được chứa ~ ^ : ? * [ hoặc \\.`);
-  if (name.includes('..') || name.includes('@{'))
-    return fail(`${label} không được chứa ".." hay "@{".`);
+  const params = {
+    label: translateDynamic(`rr.ref.label.${kind}`),
+    lower: translateDynamic(`rr.ref.lower.${kind}`),
+  };
+  if (name === '') return fail(translate('rr.v.ref.empty', params));
+  if (name.length > 255) return fail(translate('rr.v.ref.tooLong', params));
+  if (name.startsWith('-')) return fail(translate('rr.v.ref.dash', params));
+  if (/\s/.test(name) || CONTROL.test(name)) return fail(translate('rr.v.ref.space', params));
+  if (/[~^:?*[\\]/.test(name)) return fail(translate('rr.v.ref.chars', params));
+  if (name.includes('..') || name.includes('@{')) return fail(translate('rr.v.ref.dots', params));
   if (name.startsWith('/') || name.endsWith('/') || name.includes('//')) {
-    return fail(`${label} không được bắt đầu/kết thúc bằng "/" hoặc chứa "//".`);
+    return fail(translate('rr.v.ref.slash', params));
   }
   if (name.endsWith('.') || name.endsWith('.lock') || name === '@') {
-    return fail(`${label} không được kết thúc bằng "." hoặc ".lock".`);
+    return fail(translate('rr.v.ref.end', params));
   }
   if (name.split('/').some((part) => part.startsWith('.'))) {
-    return fail(`Thành phần của ${label.toLowerCase()} không được bắt đầu bằng ".".`);
+    return fail(translate('rr.v.ref.part', params));
   }
   return ok;
 }
 
 export function validateRemoteName(value: string): Check {
   const name = value.trim();
-  if (name === '') return fail('Nhập tên remote.');
-  if (name.length > 255) return fail('Tên remote quá dài.');
+  if (name === '') return fail(translate('rr.v.remote.empty'));
+  if (name.length > 255) return fail(translate('rr.v.remote.tooLong'));
   if (name.startsWith('-') || /\s/.test(name) || /[~^:?*[\\/]/.test(name)) {
-    return fail('Tên remote không được chứa khoảng trắng, / hoặc ký tự đặc biệt.');
+    return fail(translate('rr.v.remote.chars'));
   }
-  if (name.includes('..')) return fail('Tên remote không được chứa "..".');
+  if (name.includes('..')) return fail(translate('rr.v.remote.dots'));
   return ok;
 }
 
@@ -175,10 +187,9 @@ export function parseDepth(
 ): { ok: true; depth: number | null } | { ok: false; reason: string } {
   const text = value.trim();
   if (text === '') return { ok: true, depth: null };
-  if (!/^\d+$/.test(text)) return { ok: false, reason: 'Độ sâu (depth) phải là số nguyên dương.' };
+  if (!/^\d+$/.test(text)) return { ok: false, reason: translate('rr.v.depth.int') };
   const depth = Number(text);
-  if (depth < 1 || depth > 1_000_000)
-    return { ok: false, reason: 'Độ sâu (depth) từ 1 đến 1.000.000.' };
+  if (depth < 1 || depth > 1_000_000) return { ok: false, reason: translate('rr.v.depth.range') };
   return { ok: true, depth };
 }
 
@@ -225,7 +236,7 @@ export function validateCloneForm(form: CloneForm): CloneFormErrors {
   const directory = validateDirectoryName(form.directoryName);
   if (!directory.ok) errors.directoryName = directory.reason;
   if (form.branch.trim() !== '') {
-    const branch = validateRefName(form.branch, 'Tên nhánh');
+    const branch = validateRefName(form.branch, 'branch');
     if (!branch.ok) errors.branch = branch.reason;
   }
   const depth = parseDepth(form.depth);
@@ -265,12 +276,16 @@ export type CloneProgressView = {
 export function cloneProgressView(job: CloneJobDto): CloneProgressView {
   const { phase, percent, message } = job.progress;
   const clamped = percent === null ? null : Math.min(100, Math.max(0, Math.round(percent)));
-  if (job.state === 'succeeded') return { percent: 100, label: 'Đã clone xong' };
-  if (job.state === 'cancelled') return { percent: clamped, label: 'Đã hủy' };
-  if (job.state === 'failed') return { percent: clamped, label: 'Clone thất bại' };
-  if (!phase && !message) return { percent: null, label: 'Đang khởi động git clone…' };
-  const base = phase ?? message ?? 'Đang clone';
-  return { percent: clamped, label: clamped === null ? base : `${base}: ${clamped}%` };
+  if (job.state === 'succeeded') return { percent: 100, label: translate('rr.clone.done') };
+  if (job.state === 'cancelled')
+    return { percent: clamped, label: translate('rr.clone.cancelled') };
+  if (job.state === 'failed') return { percent: clamped, label: translate('rr.clone.failed') };
+  if (!phase && !message) return { percent: null, label: translate('rr.clone.starting') };
+  const base = phase ?? message ?? translate('rr.clone.running');
+  return {
+    percent: clamped,
+    label: clamped === null ? base : translate('rr.clone.progress', { base, pct: clamped }),
+  };
 }
 
 /**
@@ -306,105 +321,36 @@ export type RepoFailure = {
   stderr: string | null;
 };
 
-/** Words for the domain codes of the repository registry and the clone job. */
+/** Words for the domain codes of the repository registry and the clone job (`err.repo.<CODE>.*`). */
 export function describeRepoCode(
   code: string | null,
-  fallback: string,
+  fallback: string | null,
   stderr: string | null = null,
 ): RepoFailure {
-  const out = (title: string, description: string, hint: string | null = null): RepoFailure => ({
-    title,
-    description,
-    hint,
-    stderr,
-  });
-  switch (code) {
-    case 'AUTH_FAILED':
-      return out(
-        'Remote từ chối xác thực',
-        'Máy chủ git từ chối thông tin xác thực mà máy này đang có.',
-        AUTH_HINT,
-      );
-    case 'REMOTE_UNREACHABLE':
-      return out(
-        'Không kết nối được remote',
-        'Không phân giải được máy chủ, không kết nối được, remote không tồn tại hoặc lỗi TLS.',
-        'Kiểm tra URL và kết nối mạng, rồi thử lại.',
-      );
-    case 'TIMEOUT':
-      return out(
-        'Quá thời gian chờ',
-        'Máy chủ không phản hồi kịp nên thao tác đã bị dừng.',
-        'Kiểm tra mạng/remote rồi thử lại (clone lớn có thể dùng depth nhỏ).',
-      );
-    case 'INVALID_URL':
-      return out(
-        'URL không hợp lệ hoặc không an toàn',
-        'Chỉ nhận https://, ssh://, user@host:đường-dẫn, file:// hoặc đường dẫn cục bộ tuyệt đối.',
-        'Bỏ mật khẩu/token khỏi URL: portal không lưu thông tin xác thực. ' + AUTH_HINT,
-      );
-    case 'TARGET_EXISTS':
-      return out(
-        'Thư mục đích đã tồn tại',
-        'Thư mục đích không rỗng, là một file hoặc đã được đăng ký làm repository.',
-        'Đổi tên thư mục đích hoặc chọn thư mục cha khác.',
-      );
-    case 'ALREADY_A_REPOSITORY':
-      return out(
-        'Thư mục đã là repository Git',
-        'Không ghi đè một repository có sẵn; git init bị bỏ qua.',
-      );
-    case 'REPO_PATH_CONFLICT':
-      return out(
-        'Thư mục này đã được đăng ký',
-        'Mỗi thư mục chỉ xuất hiện một lần trong danh sách repository.',
-        'Tìm repository đó trong danh sách.',
-      );
-    case 'REPO_PATH_NOT_ALLOWED':
-      return out(
-        'Đường dẫn không được phép',
-        'Thư mục gốc, thư mục hệ thống, thư mục home, kho khóa (~/.ssh, ~/.aws…) và thư mục dữ liệu của portal không thể đăng ký.',
-        'Chọn một thư mục dự án cụ thể.',
-      );
-    case 'REPO_PATH_INVALID':
-      return out(
-        'Đường dẫn không hợp lệ',
-        'Thư mục không tồn tại hoặc không phải thư mục.',
-        'Kiểm tra đường dẫn tuyệt đối (phân biệt hoa/thường).',
-      );
-    case 'REPO_NOT_FOUND':
-      return out(
-        'Không tìm thấy repository',
-        'Repository này đã bị xóa khỏi danh sách hoặc không tồn tại.',
-        'Quay lại danh sách repository.',
-      );
-    case 'CLONE_JOB_NOT_FOUND':
-      return out(
-        'Không còn thông tin tiến độ clone',
-        'Job clone không còn trong bộ nhớ của máy chủ (có thể đã khởi động lại).',
-        'Kiểm tra danh sách repository: nếu clone đã xong, repository vẫn nằm ở đó.',
-      );
-    case 'CANCELLED':
-      return out('Đã hủy clone', 'Thư mục đã tạo dở được dọn dẹp.');
-    case 'GIT_UNAVAILABLE':
-      return out(
-        'Không chạy được git',
-        'Máy chủ không tìm thấy hoặc không chạy được lệnh git.',
-        'Kiểm tra git đã được cài đặt.',
-      );
-    default:
-      return out('Thao tác thất bại', fallback);
+  if (code !== null && hasMessageKey(`err.repo.${code}.title`)) {
+    const hint = `err.repo.${code}.hint`;
+    return {
+      title: translateDynamic(`err.repo.${code}.title`),
+      description: translateDynamic(`err.repo.${code}.desc`),
+      hint: hasMessageKey(hint) ? translateDynamic(hint) : null,
+      stderr,
+    };
   }
+  return {
+    title: translate('errors.generic.title'),
+    description: serverContentText(fallback),
+    hint: null,
+    stderr,
+  };
 }
 
 /** Failure of a request to the repository registry. */
 export function describeRepoError(error: unknown): RepoFailure {
   if (!(error instanceof ApiClientError)) {
-    return describeRepoCode(null, error instanceof Error ? error.message : 'Không rõ nguyên nhân.');
+    return describeRepoCode(null, error instanceof Error ? error.message : null);
   }
-  const code = typeof error.details?.errorCode === 'string' ? error.details.errorCode : null;
   const stderr = typeof error.details?.stderr === 'string' ? error.details.stderr.trim() : '';
-  return describeRepoCode(code, error.message, stderr || null);
+  return describeRepoCode(errorCodeOf(error) ?? null, error.message, stderr || null);
 }
 
 /** Failure recorded in a finished clone job. */
@@ -422,11 +368,11 @@ export function repoKind(repo: Pick<RepoDto, 'isGit' | 'exists'>): RepoKind {
   return repo.isGit ? 'git' : 'plain';
 }
 
-export const repoKindLabels: Record<RepoKind, string> = {
-  git: 'Git',
-  plain: 'Không phải git',
-  missing: 'Thiếu thư mục',
-};
+export const repoKindLabels: Record<RepoKind, string> = labelTable<RepoKind>({
+  git: 'rr.kind.git',
+  plain: 'rr.kind.plain',
+  missing: 'rr.kind.missing',
+});
 
 export type IsGitFilter = 'all' | 'git' | 'plain';
 
@@ -500,8 +446,8 @@ export const emptySyncSelection: SyncSelection = {
 
 /** Why the operation cannot run yet; `null` when it can. There is no default remote or branch. */
 export function syncBlocker(kind: SyncKind, selection: SyncSelection): string | null {
-  if (!selection.remote) return 'Chọn remote.';
-  if (kind !== 'fetch' && !selection.branch) return 'Chọn nhánh.';
+  if (!selection.remote) return translate('rr.sync.pickRemote');
+  if (kind !== 'fetch' && !selection.branch) return translate('rr.sync.pickBranch');
   return null;
 }
 
@@ -543,11 +489,11 @@ export function buildSyncRequest(kind: SyncKind, selection: SyncSelection): Sync
   };
 }
 
-export const pullModeLabels: Record<GitPullMode, string> = {
-  'ff-only': 'Chỉ fast-forward (an toàn, không tạo commit)',
-  merge: 'Merge (có thể tạo merge commit hoặc xung đột)',
-  rebase: 'Rebase (viết lại commit local, cần xác nhận)',
-};
+export const pullModeLabels: Record<GitPullMode, string> = labelTable<GitPullMode>({
+  'ff-only': 'rr.pull.ff-only',
+  merge: 'rr.pull.merge',
+  rebase: 'rr.pull.rebase',
+});
 
 /** Branch names of one remote as the remote knows them (`origin/main` -> `main`). */
 export function remoteBranchNames(branches: readonly GitBranch[], remote: string | null): string[] {
@@ -574,21 +520,22 @@ export function branchOptions(
 ): Array<{ value: string; label: string }> {
   const options = known.map((name) => ({ value: name, label: name }));
   const text = typed.trim();
-  if (text !== '' && !known.includes(text) && validateRefName(text, 'Tên nhánh').ok) {
-    options.push({ value: text, label: `Dùng nhánh "${text}"` });
+  if (text !== '' && !known.includes(text) && validateRefName(text, 'branch').ok) {
+    options.push({ value: text, label: translate('rr.branch.use', { name: text }) });
   }
   return options;
 }
 
 /** ahead/behind of a local branch against its upstream, as one sentence. */
 export function branchSyncLabel(branch: Pick<GitBranch, 'upstream' | 'ahead' | 'behind' | 'gone'>) {
-  if (branch.gone) return 'upstream đã mất trên remote';
-  if (!branch.upstream) return 'chưa có upstream';
-  if (branch.ahead === 0 && branch.behind === 0) return `đồng bộ với ${branch.upstream}`;
+  if (branch.gone) return translate('rr.branch.gone');
+  if (!branch.upstream) return translate('rr.branch.noUpstream');
+  const upstream = branch.upstream;
+  if (branch.ahead === 0 && branch.behind === 0) return translate('rr.branch.inSync', { upstream });
   const parts: string[] = [];
-  if (branch.ahead > 0) parts.push(`đi trước ${branch.ahead}`);
-  if (branch.behind > 0) parts.push(`phía sau ${branch.behind}`);
-  return `${parts.join(', ')} so với ${branch.upstream}`;
+  if (branch.ahead > 0) parts.push(translate('rr.branch.ahead', { n: branch.ahead }));
+  if (branch.behind > 0) parts.push(translate('rr.branch.behind', { n: branch.behind }));
+  return translate('rr.branch.versus', { parts: parts.join(', '), upstream });
 }
 
 // --- Tags -----------------------------------------------------------------------------------
@@ -597,14 +544,14 @@ export type TagForm = { name: string; ref: string; message: string; annotated: b
 
 export function validateTagForm(form: TagForm): { name?: string; ref?: string; message?: string } {
   const errors: { name?: string; ref?: string; message?: string } = {};
-  const name = validateRefName(form.name, 'Tên tag');
+  const name = validateRefName(form.name, 'tag');
   if (!name.ok) errors.name = name.reason;
   if (form.ref.trim() !== '') {
-    const ref = validateRefName(form.ref, 'Tham chiếu');
+    const ref = validateRefName(form.ref, 'ref');
     if (!ref.ok) errors.ref = ref.reason;
   }
   if (form.annotated && form.message.trim() === '') {
-    errors.message = 'Tag annotated cần thông điệp.';
+    errors.message = translate('rr.v.tag.message');
   }
   return errors;
 }
@@ -619,7 +566,7 @@ export function buildTagRequest(form: TagForm): { name: string; ref?: string; me
 }
 
 export const tagKindLabel = (tag: Pick<GitTag, 'annotated'>): string =>
-  tag.annotated ? 'Annotated' : 'Nhẹ (lightweight)';
+  translate(tag.annotated ? 'rr.tag.annotated' : 'rr.tag.light');
 
 export function formatTagTime(value: string | null): string {
   if (!value) return '—';
@@ -674,12 +621,12 @@ export function describeRepoState(
   if (!state || state.state === 'idle') return null;
   const name = stateNames[state.state] ?? state.state;
   const progress =
-    state.step !== null && state.total !== null ? ` (bước ${state.step}/${state.total})` : '';
+    state.step !== null && state.total !== null
+      ? translate('rr.state.step', { step: state.step, total: state.total })
+      : '';
   return {
-    title: `Repository đang ${name} dở${progress}`,
-    description: state.conflicted
-      ? 'Còn file xung đột. Giải quyết xung đột rồi tiếp tục, bỏ qua hoặc hủy thao tác. Các thao tác ghi làm đổi lịch sử bị chặn cho tới lúc đó.'
-      : 'Thao tác chưa kết thúc: tiếp tục, bỏ qua hoặc hủy thao tác. Các thao tác ghi làm đổi lịch sử bị chặn cho tới lúc đó.',
+    title: translate('rr.state.title', { name, progress }),
+    description: translate(state.conflicted ? 'rr.state.conflicted' : 'rr.state.clean'),
     conflicted: state.conflicted,
   };
 }

@@ -3,6 +3,7 @@ import { Alert, App as AntdApp, Button, Input, Modal } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import type { RepoDto } from '@dwp/contracts';
 import { unregisterRepo, updateRepo } from '../../api/repos';
+import { useT } from '../../i18n';
 import { Field, RepoFailureAlert } from './RepoField';
 import { describeRepoError, parseTagInput, type RepoFailure } from './repo-model';
 import { useInvalidateRepos } from './useRepoMutations';
@@ -10,20 +11,21 @@ import './repositories.css';
 
 /** Rename and describe a registered repository (the record only; the folder is untouched). */
 export function EditRepositoryModal({ repo, onClose }: { repo: RepoDto; onClose: () => void }) {
+  const { t } = useT();
   const { message } = AntdApp.useApp();
   const invalidate = useInvalidateRepos();
   const [name, setName] = useState(repo.name);
   const [description, setDescription] = useState(repo.description);
   const [tags, setTags] = useState(repo.tags.join(', '));
   const [failure, setFailure] = useState<RepoFailure | null>(null);
-  const nameError = name.trim() === '' ? 'Tên không được để trống.' : undefined;
+  const nameError = name.trim() === '' ? t('rr.edit.nameEmpty') : undefined;
 
   const save = useMutation({
     mutationFn: () =>
       updateRepo(repo.id, { name: name.trim(), description, tags: parseTagInput(tags) }),
     onSuccess: async (updated) => {
       await invalidate(updated.id);
-      void message.success(`Đã lưu ${updated.name}.`);
+      void message.success(t('rr.edit.saved', { name: updated.name }));
       onClose();
     },
     onError: (error) => setFailure(describeRepoError(error)),
@@ -32,14 +34,14 @@ export function EditRepositoryModal({ repo, onClose }: { repo: RepoDto; onClose:
   return (
     <Modal
       open
-      title={`Sửa thông tin ${repo.name}`}
+      title={t('rr.edit.title', { name: repo.name })}
       onCancel={onClose}
       mask={{ closable: false }}
       width={520}
       footer={
         <>
           <Button disabled={save.isPending} onClick={onClose}>
-            Hủy
+            {t('rr.edit.cancel')}
           </Button>
           <Button
             type="primary"
@@ -50,13 +52,13 @@ export function EditRepositoryModal({ repo, onClose }: { repo: RepoDto; onClose:
               save.mutate();
             }}
           >
-            Lưu
+            {t('rr.edit.save')}
           </Button>
         </>
       }
     >
       <div className="dwp-repo-form">
-        <Field id="repo-edit-name" label="Tên hiển thị" required error={nameError}>
+        <Field id="repo-edit-name" label={t('rr.edit.name')} required error={nameError}>
           {(aria) => (
             <Input
               {...aria}
@@ -67,7 +69,7 @@ export function EditRepositoryModal({ repo, onClose }: { repo: RepoDto; onClose:
             />
           )}
         </Field>
-        <Field id="repo-edit-description" label="Mô tả">
+        <Field id="repo-edit-description" label={t('rr.edit.description')}>
           {(aria) => (
             <Input.TextArea
               {...aria}
@@ -78,7 +80,7 @@ export function EditRepositoryModal({ repo, onClose }: { repo: RepoDto; onClose:
             />
           )}
         </Field>
-        <Field id="repo-edit-tags" label="Tag" help="Cách nhau bằng dấu phẩy.">
+        <Field id="repo-edit-tags" label={t('rr.edit.tags')} help={t('rr.edit.tagsHelp')}>
           {(aria) => (
             <Input
               {...aria}
@@ -107,6 +109,7 @@ export function UnregisterRepositoryModal({
   onClose: () => void;
   onDone?: () => void;
 }) {
+  const { t } = useT();
   const { message } = AntdApp.useApp();
   const invalidate = useInvalidateRepos();
   const [failure, setFailure] = useState<RepoFailure | null>(null);
@@ -115,7 +118,7 @@ export function UnregisterRepositoryModal({
     mutationFn: () => unregisterRepo(repo.id),
     onSuccess: async () => {
       await invalidate();
-      void message.success(`Đã xóa ${repo.name} khỏi danh sách. File vẫn còn nguyên.`);
+      void message.success(t('rr.unreg.done', { name: repo.name }));
       onClose();
       onDone?.();
     },
@@ -125,7 +128,7 @@ export function UnregisterRepositoryModal({
   return (
     <Modal
       open
-      title={`Xóa ${repo.name} khỏi danh sách?`}
+      title={t('rr.unreg.title', { name: repo.name })}
       onCancel={onClose}
       mask={{ closable: false }}
       keyboard={!remove.isPending}
@@ -134,7 +137,7 @@ export function UnregisterRepositoryModal({
       footer={
         <>
           <Button autoFocus disabled={remove.isPending} onClick={onClose}>
-            Giữ lại
+            {t('rr.unreg.keep')}
           </Button>
           <Button
             danger
@@ -145,7 +148,7 @@ export function UnregisterRepositoryModal({
               remove.mutate();
             }}
           >
-            Xóa khỏi danh sách
+            {t('rr.unreg.confirm')}
           </Button>
         </>
       }
@@ -154,15 +157,13 @@ export function UnregisterRepositoryModal({
         <Alert
           type="info"
           showIcon
-          title="Chỉ xóa bản ghi trong portal"
+          title={t('rr.unreg.alert')}
           description={
-            <ul className="dwp-repo-effects" aria-label="Hậu quả">
-              <li>
-                File và thư mục <code>.git</code> tại <code>{repo.path}</code> được giữ nguyên.
-              </li>
-              <li>Tên, mô tả và tag bạn đã đặt cho repository này sẽ mất.</li>
-              <li>Project dùng cùng thư mục (nếu có) không bị ảnh hưởng.</li>
-              <li>Bạn có thể thêm lại thư mục này bất cứ lúc nào.</li>
+            <ul className="dwp-repo-effects" aria-label={t('rr.unreg.effects')}>
+              <li>{t('rr.unreg.effect.files', { path: repo.path })}</li>
+              <li>{t('rr.unreg.effect.meta')}</li>
+              <li>{t('rr.unreg.effect.projects')}</li>
+              <li>{t('rr.unreg.effect.readd')}</li>
             </ul>
           }
         />

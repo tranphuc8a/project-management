@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getProjectRepo, repoKeys } from '../../api/repos';
 import { ErrorState, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { noteLocationReplaced } from '../../shell/navigation';
 import { describeRepoError, repoPath } from './repo-model';
 
@@ -11,6 +12,7 @@ import { describeRepoError, repoPath } from './repo-model';
  * so Back does not return to the redirect.
  */
 export function OpenFromProject({ projectId }: { projectId: string }) {
+  const { t } = useT();
   const repo = useQuery({
     queryKey: repoKeys.ofProject(projectId),
     queryFn: () => getProjectRepo(projectId),
@@ -29,12 +31,12 @@ export function OpenFromProject({ projectId }: { projectId: string }) {
     const failure = describeRepoError(repo.error);
     return (
       <ErrorState
-        title="Không mở được repository của project"
+        title={t('rr.open.error')}
         description={failure.description}
         onRetry={() => void repo.refetch()}
       />
     );
   }
-  if (repo.data) return <LoadingState label="Đang mở repository" />;
-  return <LoadingState label="Đang tìm repository của project" />;
+  if (repo.data) return <LoadingState label={t('rr.open.opening')} />;
+  return <LoadingState label={t('rr.open.finding')} />;
 }

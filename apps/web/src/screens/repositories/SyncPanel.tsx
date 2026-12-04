@@ -5,6 +5,7 @@ import type { GitOperationRequest, GitStatus } from '@dwp/contracts';
 import { gitKeys, listGitBranches, listGitRemotes } from '../../api/git';
 import { fetchRepo, pullRepo, pushRepo } from '../../api/repos';
 import { EmptyState, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { describeGitError, syncText } from './git-model';
 import {
   branchOptions,
@@ -34,6 +35,7 @@ type Props = {
  * made. Pull by rebase and force push rewrite history, so they only start the confirmation flow.
  */
 export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
+  const { t } = useT();
   const target = repoTarget(repoId);
   const remotes = useQuery({
     queryKey: gitKeys.remotes(target),
@@ -56,15 +58,14 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
   /** The choices of one operation, with the shared remote. */
   const sel = (kind: SyncKind): SyncSelection => ({ ...forms[kind], remote });
 
-  if (remotes.isPending || branches.isPending)
-    return <LoadingState label="Đang tải remote và nhánh" />;
+  if (remotes.isPending || branches.isPending) return <LoadingState label={t('rr.sp.loading')} />;
   if (remotes.isError || branches.isError) {
     return (
       <Alert
         type="error"
         showIcon
         role="alert"
-        title="Không tải được remote hoặc nhánh"
+        title={t('rr.sp.error')}
         description={describeGitError(remotes.error ?? branches.error).description}
         action={
           <Button
@@ -74,7 +75,7 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
               void branches.refetch();
             }}
           >
-            Thử lại
+            {t('rr.sp.retry')}
           </Button>
         }
       />
@@ -84,8 +85,8 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
     return (
       <EmptyState
         compact
-        title="Chưa có remote để đồng bộ"
-        description="Fetch, pull và push cần một remote cụ thể. Thêm remote ở tab Remote."
+        title={t('rr.sp.noRemote.title')}
+        description={t('rr.sp.noRemote.desc')}
       />
     );
   }
@@ -101,7 +102,7 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
       id={id}
       className="dwp-git-select"
       aria-label={label}
-      placeholder={kind === 'fetch' ? 'Mọi nhánh của remote (tùy chọn)' : 'Chọn nhánh'}
+      placeholder={kind === 'fetch' ? t('rr.sp.fetchAny') : t('rr.sp.pickBranch')}
       showSearch
       allowClear={kind === 'fetch'}
       searchValue={typed[kind]}
@@ -144,26 +145,26 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
       <Alert
         type="info"
         showIcon
-        title="Chọn remote và nhánh trước khi chạy"
-        description="Portal không có “fetch tất cả” hay pull/push mặc định: mỗi thao tác mạng chỉ chạy với remote (và nhánh) bạn chọn rõ ràng."
+        title={t('rr.sp.intro.title')}
+        description={t('rr.sp.intro.desc')}
       />
       <dl className="dwp-pp-facts">
-        <dt>Nhánh hiện tại</dt>
+        <dt>{t('rr.sp.current')}</dt>
         <dd>
-          <code>{branch.name ?? 'HEAD tách rời'}</code>
+          <code>{branch.name ?? t('rr.sp.detached')}</code>
         </dd>
-        <dt>So với upstream</dt>
+        <dt>{t('rr.sp.upstream')}</dt>
         <dd>{syncText(branch)}</dd>
       </dl>
 
       <div className="dwp-project-form-row">
         <label htmlFor="sync-remote" className="dwp-git-label">
-          Remote
+          {t('rr.sp.remote')}
         </label>
         <Select
           id="sync-remote"
           className="dwp-git-select"
-          placeholder="Chọn remote"
+          placeholder={t('rr.sp.pickRemote')}
           aria-required
           value={remote}
           options={remotes.data.map((item) => ({ value: item.name, label: item.name }))}
@@ -181,27 +182,25 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
 
       <section className="dwp-repo-sync-card" aria-labelledby="sync-fetch-heading">
         <Typography.Title level={3} id="sync-fetch-heading" className="dwp-git-group-title">
-          Fetch
+          {'Fetch'}
         </Typography.Title>
-        <Typography.Text type="secondary">
-          Lấy dữ liệu mới từ remote đã chọn, không đụng tới working tree.
-        </Typography.Text>
+        <Typography.Text type="secondary">{t('rr.sp.fetch.desc')}</Typography.Text>
         <div className="dwp-project-form-row">
           <label htmlFor="sync-fetch-branch" className="dwp-git-label">
-            Nhánh
+            {t('rr.sp.branch')}
           </label>
-          {branchSelect('fetch', remoteNames, 'sync-fetch-branch', 'Nhánh để fetch')}
+          {branchSelect('fetch', remoteNames, 'sync-fetch-branch', t('rr.sp.fetch.branchLabel'))}
           <Checkbox
             checked={forms.fetch.tags}
             onChange={(e) => update('fetch', { tags: e.target.checked })}
           >
-            Kèm tag
+            {t('rr.sp.withTags')}
           </Checkbox>
           <Checkbox
             checked={forms.fetch.prune}
             onChange={(e) => update('fetch', { prune: e.target.checked })}
           >
-            Dọn tracking branch đã bị xóa (prune)
+            {t('rr.sp.fetch.prune')}
           </Checkbox>
         </div>
         <div className="dwp-project-form-row">
@@ -211,7 +210,7 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
             loading={actions.pending === 'fetch'}
             onClick={() => run('fetch')}
           >
-            Fetch
+            {'Fetch'}
           </Button>
           {blocker('fetch') ? (
             <Typography.Text type="secondary">{blocker('fetch')}</Typography.Text>
@@ -221,19 +220,17 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
 
       <section className="dwp-repo-sync-card" aria-labelledby="sync-pull-heading">
         <Typography.Title level={3} id="sync-pull-heading" className="dwp-git-group-title">
-          Pull
+          {'Pull'}
         </Typography.Title>
-        <Typography.Text type="secondary">
-          Đưa nhánh của remote vào nhánh hiện tại. Nhánh phải có trên remote.
-        </Typography.Text>
+        <Typography.Text type="secondary">{t('rr.sp.pull.desc')}</Typography.Text>
         <div className="dwp-project-form-row">
           <label htmlFor="sync-pull-branch" className="dwp-git-label">
-            Nhánh remote
+            {t('rr.sp.pull.remoteBranch')}
           </label>
-          {branchSelect('pull', remoteNames, 'sync-pull-branch', 'Nhánh để pull')}
+          {branchSelect('pull', remoteNames, 'sync-pull-branch', t('rr.sp.pull.branchLabel'))}
         </div>
         <Radio.Group
-          aria-label="Cách pull"
+          aria-label={t('rr.sp.pull.mode')}
           value={forms.pull.pullMode}
           onChange={(event) => update('pull', { pullMode: event.target.value })}
           className="dwp-repo-radios"
@@ -252,7 +249,7 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
             loading={actions.pending === 'pull'}
             onClick={() => run('pull')}
           >
-            {forms.pull.pullMode === 'rebase' ? 'Pull (rebase)…' : 'Pull'}
+            {forms.pull.pullMode === 'rebase' ? t('rr.sp.pull.rebase') : 'Pull'}
           </Button>
           {blocker('pull') ? (
             <Typography.Text type="secondary">{blocker('pull')}</Typography.Text>
@@ -262,27 +259,25 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
 
       <section className="dwp-repo-sync-card" aria-labelledby="sync-push-heading">
         <Typography.Title level={3} id="sync-push-heading" className="dwp-git-group-title">
-          Push
+          {'Push'}
         </Typography.Title>
-        <Typography.Text type="secondary">
-          Đẩy một nhánh local lên remote đã chọn, không ghi đè lịch sử.
-        </Typography.Text>
+        <Typography.Text type="secondary">{t('rr.sp.push.desc')}</Typography.Text>
         <div className="dwp-project-form-row">
           <label htmlFor="sync-push-branch" className="dwp-git-label">
-            Nhánh local
+            {t('rr.sp.push.localBranch')}
           </label>
-          {branchSelect('push', localNames, 'sync-push-branch', 'Nhánh để push')}
+          {branchSelect('push', localNames, 'sync-push-branch', t('rr.sp.push.branchLabel'))}
           <Checkbox
             checked={forms.push.setUpstream}
             onChange={(e) => update('push', { setUpstream: e.target.checked })}
           >
-            Đặt upstream
+            {t('rr.sp.push.upstream')}
           </Checkbox>
           <Checkbox
             checked={forms.push.tags}
             onChange={(e) => update('push', { tags: e.target.checked })}
           >
-            Kèm tag
+            {t('rr.sp.withTags')}
           </Checkbox>
         </div>
         <div className="dwp-project-form-row">
@@ -292,7 +287,7 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
             loading={actions.pending === 'push'}
             onClick={() => run('push')}
           >
-            Push
+            {'Push'}
           </Button>
           <Button
             danger
@@ -307,7 +302,7 @@ export function SyncPanel({ repoId, status, actions, onDestructive }: Props) {
               })
             }
           >
-            Force push…
+            {t('rr.sp.push.force')}
           </Button>
           {blocker('push') ? (
             <Typography.Text type="secondary">{blocker('push')}</Typography.Text>

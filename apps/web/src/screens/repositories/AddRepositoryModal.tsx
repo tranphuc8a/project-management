@@ -3,6 +3,7 @@ import { Alert, App as AntdApp, Button, Input, Modal, Typography } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import type { RepoDto } from '@dwp/contracts';
 import { initRepo, registerRepo } from '../../api/repos';
+import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { Field, RepoFailureAlert } from './RepoField';
 import {
@@ -24,51 +25,50 @@ export function InitGitConfirm({
   repo,
   onCancel,
   onDone,
-  cancelLabel = 'Hủy',
+  cancelLabel,
 }: {
   repo: Pick<RepoDto, 'id' | 'name' | 'path'>;
   onCancel: () => void;
   onDone: (repo: RepoDto) => void;
   cancelLabel?: string;
 }) {
+  const { t } = useT();
   const { message } = AntdApp.useApp();
   const invalidate = useInvalidateRepos();
   const [branch, setBranch] = useState('');
   const [failure, setFailure] = useState<RepoFailure | null>(null);
-  const branchCheck = branch.trim() === '' ? null : validateRefName(branch, 'Tên nhánh');
+  const branchCheck = branch.trim() === '' ? null : validateRefName(branch, 'branch');
   const branchError = branchCheck && !branchCheck.ok ? branchCheck.reason : undefined;
 
   const init = useMutation({
     mutationFn: () => initRepo(repo.id, branch.trim() ? { initialBranch: branch.trim() } : {}),
     onSuccess: async (updated) => {
       await invalidate(updated.id);
-      void message.success(`Đã khởi tạo git cho ${updated.name}.`);
+      void message.success(t('rr.init.done', { name: updated.name }));
       onDone(updated);
     },
     onError: (error) => setFailure(describeRepoError(error)),
   });
 
   return (
-    <div className="dwp-repo-confirm" role="group" aria-label="Xác nhận git init">
+    <div className="dwp-repo-confirm" role="group" aria-label={t('rr.init.groupLabel')}>
       <Alert
         type="info"
         showIcon
-        title="git init sẽ làm gì"
+        title={t('rr.init.alertTitle')}
         description={
-          <ul className="dwp-repo-effects" aria-label="Tác dụng của git init">
-            <li>
-              Tạo thư mục <code>.git</code> trong <code>{repo.path}</code>.
-            </li>
-            <li>Không sửa, không xóa, không commit file nào đang có trong thư mục.</li>
-            <li>Thư mục đã là repository Git thì không bị ghi đè (portal báo lỗi).</li>
+          <ul className="dwp-repo-effects" aria-label={t('rr.init.effectsLabel')}>
+            <li>{t('rr.init.effect.create', { path: repo.path })}</li>
+            <li>{t('rr.init.effect.untouched')}</li>
+            <li>{t('rr.init.effect.existing')}</li>
           </ul>
         }
       />
       <Field
         id="repo-init-branch"
-        label="Tên nhánh khởi tạo (tùy chọn)"
+        label={t('rr.init.branch.label')}
         error={branchError}
-        help="Để trống để dùng nhánh mặc định của git (init.defaultBranch)."
+        help={t('rr.init.branch.help')}
       >
         {(aria) => (
           <Input
@@ -76,7 +76,7 @@ export function InitGitConfirm({
             value={branch}
             maxLength={255}
             spellCheck={false}
-            placeholder="main"
+            placeholder={'main'}
             onChange={(event) => setBranch(event.target.value)}
           />
         )}
@@ -84,7 +84,7 @@ export function InitGitConfirm({
       {failure ? <RepoFailureAlert failure={failure} onClose={() => setFailure(null)} /> : null}
       <div className="dwp-project-form-row">
         <Button autoFocus disabled={init.isPending} onClick={onCancel}>
-          {cancelLabel}
+          {cancelLabel ?? t('rr.init.cancel')}
         </Button>
         <Button
           type="primary"
@@ -95,7 +95,7 @@ export function InitGitConfirm({
             init.mutate();
           }}
         >
-          Khởi tạo git (git init)
+          {t('rr.init.submit')}
         </Button>
       </div>
     </div>
@@ -110,10 +110,11 @@ export function InitRepositoryModal({
   repo: Pick<RepoDto, 'id' | 'name' | 'path'>;
   onClose: () => void;
 }) {
+  const { t } = useT();
   return (
     <Modal
       open
-      title={`Khởi tạo git cho ${repo.name}`}
+      title={t('rr.init.title', { name: repo.name })}
       onCancel={onClose}
       footer={null}
       mask={{ closable: false }}
@@ -123,7 +124,7 @@ export function InitRepositoryModal({
         repo={repo}
         onCancel={onClose}
         onDone={onClose}
-        cancelLabel="Hủy, giữ nguyên"
+        cancelLabel={t('rr.init.cancelKeep')}
       />
     </Modal>
   );
@@ -136,6 +137,7 @@ type Step = { kind: 'form' } | { kind: 'done'; repo: RepoDto } | { kind: 'init';
  * repository is accepted; the next step offers `git init` (with its own confirmation).
  */
 export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
   const { message } = AntdApp.useApp();
   const invalidate = useInvalidateRepos();
   const [step, setStep] = useState<Step>({ kind: 'form' });
@@ -159,7 +161,7 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
     },
     onSuccess: async (repo) => {
       await invalidate(repo.id);
-      void message.success(`Đã thêm ${repo.name} vào danh sách.`);
+      void message.success(t('rr.add.added', { name: repo.name }));
       setStep({ kind: 'done', repo });
     },
     onError: (error) => setFailure(describeRepoError(error)),
@@ -176,7 +178,7 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
     return (
       <Modal
         open
-        title={`Khởi tạo git cho ${step.repo.name}`}
+        title={t('rr.init.title', { name: step.repo.name })}
         onCancel={onClose}
         footer={null}
         mask={{ closable: false }}
@@ -184,7 +186,7 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
       >
         <InitGitConfirm
           repo={step.repo}
-          cancelLabel="Quay lại"
+          cancelLabel={t('rr.init.back')}
           onCancel={() => setStep({ kind: 'done', repo: step.repo })}
           onDone={(repo) => setStep({ kind: 'done', repo })}
         />
@@ -197,13 +199,13 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
     return (
       <Modal
         open
-        title="Đã thêm repository"
+        title={t('rr.add.done.title')}
         onCancel={onClose}
         mask={{ closable: false }}
         width={560}
         footer={
           <>
-            <Button onClick={onClose}>Xong</Button>
+            <Button onClick={onClose}>{t('rr.add.done.close')}</Button>
             <Button
               type="primary"
               autoFocus
@@ -212,7 +214,7 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
                 navigateTo(repoPath(repo.id));
               }}
             >
-              Mở repository
+              {t('rr.add.done.open')}
             </Button>
           </>
         }
@@ -226,8 +228,8 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
             <Alert
               type="success"
               showIcon
-              title="Đây là repository Git"
-              description="Bạn có thể xem thay đổi, nhánh, remote, tag và đồng bộ ngay."
+              title={t('rr.add.done.git.title')}
+              description={t('rr.add.done.git.desc')}
               role="status"
             />
           ) : (
@@ -235,14 +237,12 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
               type="info"
               showIcon
               role="status"
-              title="Thư mục này chưa phải repository Git"
+              title={t('rr.add.done.plain.title')}
               description={
                 <>
-                  <p className="dwp-git-alert-text">
-                    Thư mục vẫn nằm trong danh sách. Khởi tạo git để dùng các tính năng Git.
-                  </p>
+                  <p className="dwp-git-alert-text">{t('rr.add.done.plain.desc')}</p>
                   <Button onClick={() => setStep({ kind: 'init', repo })}>
-                    Khởi tạo git (git init)…
+                    {t('rr.init.submitDots')}
                   </Button>
                 </>
               }
@@ -256,17 +256,17 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       open
-      title="Thêm repository"
+      title={t('rr.add.title')}
       onCancel={onClose}
       mask={{ closable: false }}
       width={560}
       footer={
         <>
           <Button disabled={register.isPending} onClick={onClose}>
-            Hủy
+            {t('rr.add.cancel')}
           </Button>
           <Button type="primary" loading={register.isPending} onClick={submit}>
-            Thêm vào danh sách
+            {t('rr.add.submit')}
           </Button>
         </>
       }
@@ -280,10 +280,10 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
       >
         <Field
           id="repo-add-path"
-          label="Đường dẫn thư mục"
+          label={t('rr.add.path.label')}
           required
           error={pathError}
-          help="Đường dẫn tuyệt đối của thư mục trên máy chạy portal. Thư mục chưa phải repository Git vẫn được thêm."
+          help={t('rr.add.path.help')}
         >
           {(aria) => (
             <Input
@@ -291,13 +291,13 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
               autoFocus
               value={path}
               spellCheck={false}
-              placeholder="/home/dev/my-repo"
+              placeholder={'/home/dev/my-repo'}
               onChange={(event) => setPath(event.target.value)}
               onBlur={() => setTouched(true)}
             />
           )}
         </Field>
-        <Field id="repo-add-name" label="Tên hiển thị (tùy chọn)" help="Mặc định là tên thư mục.">
+        <Field id="repo-add-name" label={t('rr.add.name.label')} help={t('rr.add.name.help')}>
           {(aria) => (
             <Input
               {...aria}
@@ -307,13 +307,13 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
             />
           )}
         </Field>
-        <Field id="repo-add-tags" label="Tag (tùy chọn)" help="Cách nhau bằng dấu phẩy.">
+        <Field id="repo-add-tags" label={t('rr.add.tags.label')} help={t('rr.add.tags.help')}>
           {(aria) => (
             <Input
               {...aria}
               value={tags}
               spellCheck={false}
-              placeholder="backend, internal"
+              placeholder={'backend, internal'}
               onChange={(event) => setTags(event.target.value)}
             />
           )}

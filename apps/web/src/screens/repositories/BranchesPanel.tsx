@@ -12,6 +12,7 @@ import {
 } from '../../api/git';
 import { renameGitBranch, setGitUpstream } from '../../api/repos';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
+import { useT } from '../../i18n';
 import { describeGitError, type GitFailure } from './git-model';
 import { GitFailureAlert } from './GitFailureAlert';
 import { Field } from './RepoField';
@@ -50,12 +51,13 @@ function BranchRow({
   onDeleteForce: () => void;
   onEdit: (mode: 'rename' | 'upstream') => void;
 }) {
+  const { t } = useT();
   return (
     <>
       <span className="dwp-git-branch-name">
         <code>{branch.name}</code>
-        {branch.current ? <Tag>nhánh hiện tại</Tag> : null}
-        {branch.gone ? <Tag>upstream đã mất</Tag> : null}
+        {branch.current ? <Tag>{t('rr.br.current')}</Tag> : null}
+        {branch.gone ? <Tag>{t('rr.br.gone')}</Tag> : null}
       </span>
       <span className="dwp-pp-meta">
         {branchSyncLabel(branch)}
@@ -67,9 +69,9 @@ function BranchRow({
             size="small"
             disabled={busy}
             onClick={onCheckout}
-            aria-label={`Checkout ${branch.name}`}
+            aria-label={t('rr.br.checkoutLabel', { name: branch.name })}
           >
-            Checkout
+            {'Checkout'}
           </Button>
         ) : null}
         <Button
@@ -77,30 +79,34 @@ function BranchRow({
           disabled={busy}
           aria-expanded={editing === 'rename'}
           onClick={() => onEdit('rename')}
-          aria-label={`Đổi tên nhánh ${branch.name}`}
+          aria-label={t('rr.br.renameLabel', { name: branch.name })}
         >
-          Đổi tên
+          {t('rr.br.rename')}
         </Button>
         <Button
           size="small"
           disabled={busy}
           aria-expanded={editing === 'upstream'}
           onClick={() => onEdit('upstream')}
-          aria-label={`Đặt upstream cho ${branch.name}`}
+          aria-label={t('rr.br.upstreamLabel', { name: branch.name })}
         >
-          Upstream
+          {t('rr.br.upstream')}
         </Button>
         {!branch.current ? (
           <>
             <Popconfirm
-              title={`Xóa nhánh ${branch.name}?`}
-              description="Chỉ xóa được nhánh đã merge; git từ chối nếu còn commit chưa merge. Nhánh trên remote không bị ảnh hưởng."
-              okText="Xóa nhánh"
-              cancelText="Giữ lại"
+              title={t('rr.br.del.title', { name: branch.name })}
+              description={t('rr.br.del.desc')}
+              okText={t('rr.br.del.ok')}
+              cancelText={t('rr.br.del.keep')}
               onConfirm={onDelete}
             >
-              <Button size="small" disabled={busy} aria-label={`Xóa nhánh ${branch.name}`}>
-                Xóa
+              <Button
+                size="small"
+                disabled={busy}
+                aria-label={t('rr.br.del.label', { name: branch.name })}
+              >
+                {t('rr.br.del.button')}
               </Button>
             </Popconfirm>
             <Button
@@ -108,9 +114,9 @@ function BranchRow({
               danger
               disabled={busy}
               onClick={onDeleteForce}
-              aria-label={`Xóa nhánh ${branch.name} (force)`}
+              aria-label={t('rr.br.delForce.label', { name: branch.name })}
             >
-              Xóa (force)…
+              {t('rr.br.delForce.button')}
             </Button>
           </>
         ) : null}
@@ -130,8 +136,9 @@ function RenameEditor({
   repoId: string;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const [name, setName] = useState(branch.name);
-  const check = validateRefName(name, 'Tên nhánh');
+  const check = validateRefName(name, 'branch');
   const unchanged = name.trim() === branch.name;
   const error = !check.ok && name !== branch.name ? check.reason : undefined;
   const id = `branch-rename-${branch.name}`;
@@ -145,9 +152,9 @@ function RenameEditor({
     <div
       className="dwp-repo-inline-editor"
       role="group"
-      aria-label={`Đổi tên nhánh ${branch.name}`}
+      aria-label={t('rr.br.renameLabel', { name: branch.name })}
     >
-      <Field id={id} label="Tên mới" error={error}>
+      <Field id={id} label={t('rr.br.renameNew')} error={error}>
         {(aria) => (
           <Input
             {...aria}
@@ -167,9 +174,9 @@ function RenameEditor({
           loading={actions.pending === 'rename-branch'}
           onClick={() => void save()}
         >
-          Đổi tên
+          {t('rr.br.rename')}
         </Button>
-        <Button onClick={onClose}>Hủy</Button>
+        <Button onClick={onClose}>{t('rr.br.renameCancel')}</Button>
       </div>
     </div>
   );
@@ -190,6 +197,7 @@ function UpstreamEditor({
   repoId: string;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const [remote, setRemote] = useState<string | null>(null);
   const [remoteBranch, setRemoteBranch] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
@@ -202,16 +210,19 @@ function UpstreamEditor({
     if (done) onClose();
   };
   return (
-    <div className="dwp-repo-inline-editor" role="group" aria-label={`Upstream của ${branch.name}`}>
+    <div
+      className="dwp-repo-inline-editor"
+      role="group"
+      aria-label={t('rr.br.up.group', { name: branch.name })}
+    >
       <Typography.Text type="secondary">
-        Upstream hiện tại: {branch.upstream ?? 'chưa có'}. Nhánh remote phải đã có tracking ref
-        (fetch trước nếu chưa thấy).
+        {t('rr.br.up.current', { upstream: branch.upstream ?? t('rr.br.up.none') })}
       </Typography.Text>
       <div className="dwp-project-form-row">
         <Select
           className="dwp-git-select"
-          aria-label="Remote của upstream"
-          placeholder="Chọn remote"
+          aria-label={t('rr.br.up.remoteLabel')}
+          placeholder={t('rr.br.up.pickRemote')}
           value={remote}
           options={remotes.map((name) => ({ value: name, label: name }))}
           onChange={(value: string) => {
@@ -221,8 +232,8 @@ function UpstreamEditor({
         />
         <Select
           className="dwp-git-select"
-          aria-label="Nhánh remote của upstream"
-          placeholder="Chọn nhánh remote"
+          aria-label={t('rr.br.up.branchLabel')}
+          placeholder={t('rr.br.up.pickBranch')}
           showSearch
           searchValue={typed}
           onSearch={setTyped}
@@ -244,7 +255,7 @@ function UpstreamEditor({
             remote && remoteBranch && void run('set-upstream', { remote, remoteBranch })
           }
         >
-          Đặt upstream
+          {t('rr.br.up.set')}
         </Button>
         {branch.upstream ? (
           <Button
@@ -252,10 +263,10 @@ function UpstreamEditor({
             loading={actions.pending === 'unset-upstream'}
             onClick={() => void run('unset-upstream', {})}
           >
-            Bỏ upstream
+            {t('rr.br.up.unset')}
           </Button>
         ) : null}
-        <Button onClick={onClose}>Hủy</Button>
+        <Button onClick={onClose}>{t('rr.br.up.cancel')}</Button>
       </div>
     </div>
   );
@@ -263,6 +274,7 @@ function UpstreamEditor({
 
 /** Branches: create, checkout, rename, set upstream, delete (force goes through confirmation). */
 export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
+  const { t } = useT();
   const target = repoTarget(repoId);
   const branches = useQuery({
     queryKey: gitKeys.branches(target),
@@ -278,11 +290,11 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
   const [dirty, setDirty] = useState<{ ref: string; failure: GitFailure } | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
 
-  if (branches.isPending) return <LoadingState label="Đang tải nhánh" />;
+  if (branches.isPending) return <LoadingState label={t('rr.br.loading')} />;
   if (branches.isError) {
     return (
       <ErrorState
-        title="Không tải được danh sách nhánh"
+        title={t('rr.br.error')}
         description={describeGitError(branches.error).description}
         onRetry={() => void branches.refetch()}
       />
@@ -290,9 +302,9 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
   }
   const local = branches.data.branches.filter((branch) => branch.kind === 'local');
   const remote = branches.data.branches.filter((branch) => branch.kind === 'remote');
-  const nameCheck = name.trim() === '' ? null : validateRefName(name, 'Tên nhánh');
+  const nameCheck = name.trim() === '' ? null : validateRefName(name, 'branch');
   const nameError = nameCheck && !nameCheck.ok ? nameCheck.reason : undefined;
-  const fromCheck = from.trim() === '' ? null : validateRefName(from, 'Điểm bắt đầu');
+  const fromCheck = from.trim() === '' ? null : validateRefName(from, 'start');
   const fromError = fromCheck && !fromCheck.ok ? fromCheck.reason : undefined;
 
   const checkout = (ref: string) => {
@@ -325,7 +337,7 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
     <div className="dwp-git-tab">
       <div className="dwp-git-create">
         <label htmlFor="git-branch-name" className="dwp-git-label">
-          Tạo nhánh mới
+          {t('rr.br.create.label')}
         </label>
         <div className="dwp-project-form-row">
           <Input
@@ -333,7 +345,7 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
             value={name}
             maxLength={255}
             spellCheck={false}
-            placeholder="feature/ten-nhanh"
+            placeholder={t('rr.br.create.placeholder')}
             aria-invalid={nameError !== undefined}
             aria-describedby={nameError ? 'git-branch-name-error' : undefined}
             onChange={(event) => setName(event.target.value)}
@@ -341,16 +353,16 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
           />
           <Input
             id="git-branch-from"
-            aria-label="Điểm bắt đầu của nhánh mới"
+            aria-label={t('rr.br.create.fromLabel')}
             value={from}
             maxLength={255}
             spellCheck={false}
-            placeholder="từ HEAD (hoặc nhánh/tag/commit)"
+            placeholder={t('rr.br.create.fromPlaceholder')}
             aria-invalid={fromError !== undefined}
             onChange={(event) => setFrom(event.target.value)}
           />
           <Checkbox checked={switchTo} onChange={(event) => setSwitchTo(event.target.checked)}>
-            Chuyển sang nhánh mới
+            {t('rr.br.create.switch')}
           </Checkbox>
           <Button
             disabled={
@@ -359,7 +371,7 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
             loading={actions.pending === 'create-branch'}
             onClick={() => void create()}
           >
-            Tạo nhánh
+            {t('rr.br.create.button')}
           </Button>
         </div>
         {nameError || fromError ? (
@@ -374,7 +386,7 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
           type="warning"
           showIcon
           role="alert"
-          title={`Không thể chuyển sang ${dirty.ref}: working tree chưa sạch`}
+          title={t('rr.br.dirty.title', { ref: dirty.ref })}
           description={
             <>
               <GitFailureAlert failure={dirty.failure} />
@@ -383,7 +395,7 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
                 style={{ marginTop: 8 }}
                 onClick={() => onDestructive({ operation: 'checkoutForce', ref: dirty.ref })}
               >
-                Checkout {dirty.ref} và bỏ thay đổi…
+                {t('rr.br.dirty.force', { ref: dirty.ref })}
               </Button>
             </>
           }
@@ -391,10 +403,10 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
       ) : null}
 
       <Typography.Title level={3} className="dwp-git-group-title" id="git-local-branches">
-        Nhánh local ({local.length})
+        {t('rr.br.local.heading', { n: local.length })}
       </Typography.Title>
       {local.length === 0 ? (
-        <EmptyState compact title="Chưa có nhánh local nào" />
+        <EmptyState compact title={t('rr.br.local.empty')} />
       ) : (
         <ul className="dwp-git-branches" aria-labelledby="git-local-branches">
           {local.map((branch) => {
@@ -449,8 +461,8 @@ export function BranchesPanel({ repoId, actions, onDestructive }: Props) {
 
       {remote.length > 0 ? (
         <details className="dwp-git-remote-branches">
-          <summary>Nhánh remote ({remote.length})</summary>
-          <ul className="dwp-git-branches" aria-label="Nhánh remote">
+          <summary>{t('rr.br.remote.summary', { n: remote.length })}</summary>
+          <ul className="dwp-git-branches" aria-label={t('rr.br.remote.label')}>
             {remote.map((branch) => (
               <li key={branch.fullName} className="dwp-git-branch">
                 <code>{branch.name}</code>
