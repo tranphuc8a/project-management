@@ -13,6 +13,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ProjectDto } from '@dwp/contracts';
 import { projectKeys, updateProject } from '../../api/projects';
+import { useT } from '../../i18n';
 import { registerNavigationGuard } from '../../shell/navigation';
 import {
   buildPatch,
@@ -29,15 +30,16 @@ import {
 
 /** Asks before unsaved edits are thrown away; resolves true when leaving is fine. */
 export function useDiscardConfirm(): () => Promise<boolean> {
+  const { t } = useT();
   const { modal } = AntdApp.useApp();
   return () =>
     new Promise<boolean>((resolve) => {
       modal.confirm({
-        title: 'Bỏ thay đổi chưa lưu?',
-        content: 'Các chỉnh sửa trong biểu mẫu chưa được lưu và sẽ mất nếu bạn rời đi.',
-        okText: 'Bỏ thay đổi',
+        title: t('projects.edit.discardTitle'),
+        content: t('projects.edit.discardBody'),
+        okText: t('projects.edit.discardOk'),
         okButtonProps: { danger: true },
-        cancelText: 'Tiếp tục chỉnh sửa',
+        cancelText: t('projects.edit.discardCancel'),
         onOk: () => resolve(true),
         onCancel: () => resolve(false),
       });
@@ -69,6 +71,7 @@ type Props = { project: ProjectDto; open: boolean; onClose: () => void };
 
 /** Edits every metadata field `PATCH /projects/:id` accepts, with inline and server errors. */
 export function ProjectEditDrawer({ project, open, onClose }: Props) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const confirmDiscard = useDiscardConfirm();
@@ -97,7 +100,7 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
     onSuccess: async (saved) => {
       queryClient.setQueryData(projectKeys.detail(project.id), saved);
       await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
-      void message.success('Đã lưu thông tin project.');
+      void message.success(t('projects.edit.saved'));
       onClose();
     },
     onError: (error) => setServerError(describeProjectError(error)),
@@ -126,7 +129,7 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
   return (
     <Drawer
       open={open}
-      title="Chỉnh sửa project"
+      title={t('projects.edit.title')}
       size={480}
       onClose={() => void requestClose()}
       mask={{ closable: !dirty }}
@@ -134,9 +137,9 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
       footer={
         <Space>
           <Button type="primary" loading={save.isPending} disabled={!dirty} onClick={submit}>
-            Lưu thay đổi
+            {t('projects.edit.save')}
           </Button>
-          <Button onClick={() => void requestClose()}>Hủy</Button>
+          <Button onClick={() => void requestClose()}>{t('projects.btn.cancel')}</Button>
         </Space>
       }
     >
@@ -146,13 +149,13 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
             type="error"
             showIcon
             role="alert"
-            title="Không lưu được thay đổi"
+            title={t('projects.edit.saveFailed')}
             description={serverError.message}
             style={{ marginBottom: 'var(--dwp-space-3)' }}
           />
         ) : null}
         <Form.Item
-          label="Tên project"
+          label={t('projects.label.name')}
           htmlFor="project-edit-name"
           required
           validateStatus={status('name')}
@@ -166,7 +169,7 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
           />
         </Form.Item>
         <Form.Item
-          label="Mô tả"
+          label={t('projects.label.description')}
           htmlFor="project-edit-description"
           validateStatus={status('description')}
           help={help('description')}
@@ -180,7 +183,7 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
           />
         </Form.Item>
         <Form.Item
-          label="Loại project"
+          label={t('projects.label.type')}
           htmlFor="project-edit-type"
           validateStatus={status('projectType')}
           help={help('projectType')}
@@ -188,13 +191,13 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
           <Input
             id="project-edit-type"
             value={values.projectType}
-            placeholder="Ví dụ: web-app, library"
+            placeholder={t('projects.edit.typePlaceholder')}
             onChange={(event) => set('projectType', event.target.value)}
           />
         </Form.Item>
         <div className="dwp-project-form-pair">
           <Form.Item
-            label="Ngôn ngữ"
+            label={t('projects.label.language')}
             htmlFor="project-edit-language"
             validateStatus={status('language')}
             help={help('language')}
@@ -206,7 +209,7 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
             />
           </Form.Item>
           <Form.Item
-            label="Framework"
+            label={t('projects.label.framework')}
             htmlFor="project-edit-framework"
             validateStatus={status('framework')}
             help={help('framework')}
@@ -219,12 +222,14 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
           </Form.Item>
         </div>
         <Form.Item
-          label="Thư mục làm việc"
+          label={t('projects.label.cwd')}
           htmlFor="project-edit-cwd"
           required
           extra={
             <span>
-              Tính từ thư mục project <code>{project.path}</code>; không được nằm ngoài project.
+              {t('projects.edit.cwdExtra1')}
+              <code>{project.path}</code>
+              {t('projects.edit.cwdExtra2')}
             </span>
           }
           validateStatus={status('workingDirectory')}
@@ -237,7 +242,7 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
           />
         </Form.Item>
         <Form.Item
-          label="Cổng mặc định"
+          label={t('projects.label.port')}
           htmlFor="project-edit-port"
           validateStatus={status('defaultPort')}
           help={help('defaultPort')}
@@ -250,12 +255,12 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
             controls={false}
             style={{ width: '100%' }}
             value={parsePort(values.defaultPort).value}
-            placeholder="Không có"
+            placeholder={t('projects.edit.noPort')}
             onChange={(value) => set('defaultPort', value === null ? '' : String(value))}
           />
         </Form.Item>
         <Form.Item
-          label="Tags"
+          label={t('projects.label.tags')}
           htmlFor="project-edit-tags"
           validateStatus={status('tags')}
           help={help('tags')}
@@ -265,15 +270,15 @@ export function ProjectEditDrawer({ project, open, onClose }: Props) {
             mode="tags"
             tokenSeparators={[',']}
             value={values.tags}
-            placeholder="Nhập tag rồi nhấn Enter"
+            placeholder={t('projects.edit.tagsPlaceholder')}
             onChange={(next: string[]) => set('tags', normalizeTags(next))}
           />
         </Form.Item>
         <Alert
           type="info"
           showIcon
-          title="Đường dẫn project không đổi ở đây"
-          description="Đổi tên hoặc mô tả chỉ cập nhật record trong portal; file trong thư mục project không bị chạm tới."
+          title={t('projects.edit.infoTitle')}
+          description={t('projects.edit.infoDesc')}
         />
       </Form>
     </Drawer>

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cancelCloneJob, getCloneJob, repoKeys, startClone } from '../../api/repos';
 import { projectKeys } from '../../api/projects';
 import { useFeature } from '../../api/features';
+import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { CloneJobCard } from '../repositories/CloneRepoModal';
 import { RepoFailureAlert } from '../repositories/RepoField';
@@ -24,6 +25,7 @@ import {
  * The form model and the job card are the Repositories screen's own, imported rather than copied.
  */
 export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const feature = useFeature('repos.clone');
   const [form, setForm] = useState<CloneForm>({ ...emptyCloneForm, asProject: true });
@@ -38,7 +40,7 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
   const start = useMutation({
     mutationFn: () => {
       const request = buildCloneRequest(form);
-      if (!request) throw new Error('Biểu mẫu chưa hợp lệ.');
+      if (!request) throw new Error(t('projects.clone.invalid'));
       return startClone({
         ...request,
         ...(form.asProject
@@ -93,9 +95,15 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       open
-      title="Clone từ remote"
-      okText="Clone"
-      cancelText={active ? 'Đóng (clone vẫn chạy nền)' : running ? 'Đóng' : 'Hủy'}
+      title={t('projects.clone.title')}
+      okText={t('projects.clone.ok')}
+      cancelText={
+        active
+          ? t('projects.clone.closeBackground')
+          : running
+            ? t('projects.btn.close')
+            : t('projects.btn.cancel')
+      }
       okButtonProps={{
         loading: start.isPending,
         disabled: !feature.supported || running,
@@ -109,8 +117,8 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
         <Alert
           type="info"
           showIcon
-          title="Máy chủ chưa hỗ trợ clone"
-          description="Biểu mẫu đã sẵn sàng; nút Clone sẽ bật khi máy chủ công bố tính năng clone."
+          title={t('projects.clone.unsupportedTitle')}
+          description={t('projects.clone.unsupportedDesc')}
           style={{ marginBottom: 'var(--dwp-space-3)' }}
         />
       ) : null}
@@ -128,8 +136,7 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
                 id="clone-background-note"
                 style={{ marginTop: 'var(--dwp-space-2)', marginBottom: 0 }}
               >
-                Có thể đóng hộp này: clone tiếp tục ở nền, xem tiến độ ở màn Repositories. Chỉ nút
-                "Hủy clone" mới dừng clone.
+                {t('projects.clone.background')}
               </Typography.Paragraph>
             ) : null}
             {failedProject ? (
@@ -137,23 +144,23 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
                 style={{ marginTop: 'var(--dwp-space-2)' }}
                 type="info"
                 showIcon
-                title="Repository đã được clone và đăng ký"
-                description="Chỉ việc tạo project gặp lỗi (xem trên); file vẫn nguyên vẹn."
+                title={t('projects.clone.registeredTitle')}
+                description={t('projects.clone.registeredDesc')}
               />
             ) : null}
           </>
         ) : job.isError ? (
           <RepoFailureAlert failure={describeRepoError(job.error)} />
         ) : (
-          <p role="status">Đang bắt đầu clone…</p>
+          <p role="status">{t('projects.clone.starting')}</p>
         )
       ) : (
         <Form layout="vertical" onFinish={submit} requiredMark="optional">
           <Form.Item
-            label="Địa chỉ remote"
+            label={t('projects.clone.urlLabel')}
             htmlFor="clone-url"
             required
-            extra="Xác thực dùng ssh key hoặc credential helper của máy này; portal không lưu mật khẩu hay token."
+            extra={t('projects.clone.urlExtra')}
             validateStatus={touched && errors.url ? 'error' : ''}
             help={touched ? errors.url : undefined}
           >
@@ -165,7 +172,7 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
             />
           </Form.Item>
           <Form.Item
-            label="Thư mục cha"
+            label={t('projects.clone.parentLabel')}
             htmlFor="clone-directory"
             required
             validateStatus={touched && errors.parentDir ? 'error' : ''}
@@ -178,21 +185,21 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
             />
           </Form.Item>
           <Form.Item
-            label="Tên thư mục clone"
+            label={t('projects.clone.dirLabel')}
             htmlFor="clone-name"
-            extra={preview ? `Sẽ clone vào ${preview}` : undefined}
+            extra={preview ? t('projects.clone.dirPreview', { path: preview }) : undefined}
             validateStatus={touched && errors.directoryName ? 'error' : ''}
             help={touched ? errors.directoryName : undefined}
           >
             <Input
               id="clone-name"
               value={form.directoryName}
-              placeholder="Mặc định: tên repo"
+              placeholder={t('projects.clone.dirPlaceholder')}
               onChange={(event) => set({ directoryName: event.target.value })}
             />
           </Form.Item>
           <Form.Item
-            label="Nhánh"
+            label={t('projects.clone.branchLabel')}
             htmlFor="clone-branch"
             validateStatus={touched && errors.branch ? 'error' : ''}
             help={touched ? errors.branch : undefined}
@@ -200,7 +207,7 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
             <Input
               id="clone-branch"
               value={form.branch}
-              placeholder="Mặc định của remote"
+              placeholder={t('projects.clone.branchPlaceholder')}
               onChange={(event) => set({ branch: event.target.value })}
             />
           </Form.Item>
@@ -209,15 +216,15 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
               checked={form.asProject}
               onChange={(event) => set({ asProject: event.target.checked })}
             >
-              Đăng ký thành project sau khi clone
+              {t('projects.clone.asProject')}
             </Checkbox>
           </Form.Item>
           {form.asProject ? (
-            <Form.Item label="Tên project" htmlFor="clone-project-name">
+            <Form.Item label={t('projects.clone.projectName')} htmlFor="clone-project-name">
               <Input
                 id="clone-project-name"
                 value={projectName}
-                placeholder="Mặc định: tên thư mục"
+                placeholder={t('projects.clone.projectNamePlaceholder')}
                 onChange={(event) => setProjectName(event.target.value)}
               />
             </Form.Item>

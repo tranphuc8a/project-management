@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ProjectDetectionDto } from '@dwp/contracts';
 import { createProject, detectProject, importProject, projectKeys } from '../../api/projects';
 import { InlineError, LoadingState } from '../../design-system';
+import { describeError, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import './projects.css';
 
@@ -20,21 +21,31 @@ function toggle(values: Set<string>, id: string, checked: boolean): Set<string> 
 }
 
 function DetectionSummary({ detection }: { detection: ProjectDetectionDto }) {
+  const { t } = useT();
   return (
     <Descriptions
       size="small"
       column={{ xs: 1, md: 2 }}
       items={[
-        { key: 'name', label: 'Tên gợi ý', children: detection.name },
-        { key: 'path', label: 'Đường dẫn', children: <code>{detection.path}</code> },
-        { key: 'language', label: 'Ngôn ngữ', children: detection.language ?? '—' },
-        { key: 'framework', label: 'Framework', children: detection.framework ?? '—' },
+        { key: 'name', label: t('projects.import.suggestedName'), children: detection.name },
+        { key: 'path', label: t('projects.label.path'), children: <code>{detection.path}</code> },
+        {
+          key: 'language',
+          label: t('projects.label.language'),
+          children: detection.language ?? '—',
+        },
+        {
+          key: 'framework',
+          label: t('projects.label.framework'),
+          children: detection.framework ?? '—',
+        },
       ]}
     />
   );
 }
 
 function ManualCreate({ detection }: { detection: ProjectDetectionDto }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [name, setName] = useState(detection.name);
@@ -42,19 +53,16 @@ function ManualCreate({ detection }: { detection: ProjectDetectionDto }) {
     mutationFn: () => createProject({ name: name.trim(), path: detection.path }),
     onSuccess: async (project) => {
       await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
-      void message.success(`Đã tạo project "${project.name}" không có action`);
+      void message.success(t('projects.import.created', { name: project.name }));
       navigateTo(`/projects/${encodeURIComponent(project.id)}`);
     },
   });
   return (
-    <div role="group" className="dwp-import-section" aria-label="Tạo project chỉ gồm thông tin">
-      <Typography.Text>
-        Portal không đoán action cho trạng thái này. Bạn có thể tạo project chỉ gồm tên và đường
-        dẫn, rồi cấu hình action sau.
-      </Typography.Text>
+    <div role="group" className="dwp-import-section" aria-label={t('projects.import.manualAria')}>
+      <Typography.Text>{t('projects.import.manualIntro')}</Typography.Text>
       <div className="dwp-project-form-row">
         <Input
-          aria-label="Tên project"
+          aria-label={t('projects.import.nameAria')}
           value={name}
           maxLength={200}
           onChange={(event) => setName(event.target.value)}
@@ -65,17 +73,21 @@ function ManualCreate({ detection }: { detection: ProjectDetectionDto }) {
           loading={create.isPending}
           onClick={() => create.mutate()}
         >
-          Tạo project không có action
+          {t('projects.import.createManual')}
         </Button>
       </div>
       {create.isError ? (
-        <InlineError title="Không tạo được project" description={create.error.message} />
+        <InlineError
+          title={t('projects.import.createFailed')}
+          description={describeError(create.error, { scope: 'project' }).description}
+        />
       ) : null}
     </div>
   );
 }
 
 function ReadyReview({ detection }: { detection: ProjectDetectionDto }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [selection, setSelection] = useState<Selection>(emptySelection);
@@ -84,20 +96,20 @@ function ReadyReview({ detection }: { detection: ProjectDetectionDto }) {
     mutationFn: () => importProject(detection.path, accept),
     onSuccess: async ({ project, actions }) => {
       await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
-      void message.success(`Đã import "${project.name}" với ${actions.length} action`);
+      void message.success(
+        t('projects.import.imported', { name: project.name, n: actions.length }),
+      );
       navigateTo(`/projects/${encodeURIComponent(project.id)}`);
     },
   });
 
   return (
-    <div role="group" className="dwp-import-section" aria-label="Xem lại gợi ý trước khi import">
-      <Typography.Text type="secondary">
-        Chỉ các mục bạn chọn dưới đây được lưu. Không có file nào của project bị thay đổi.
-      </Typography.Text>
+    <div role="group" className="dwp-import-section" aria-label={t('projects.import.reviewAria')}>
+      <Typography.Text type="secondary">{t('projects.import.reviewIntro')}</Typography.Text>
       <fieldset className="dwp-import-fieldset">
-        <legend>Action gợi ý ({detection.actions.length})</legend>
+        <legend>{t('projects.import.actionLegend', { n: detection.actions.length })}</legend>
         {detection.actions.length === 0 ? (
-          <Typography.Text type="secondary">Không có action gợi ý.</Typography.Text>
+          <Typography.Text type="secondary">{t('projects.import.noActions')}</Typography.Text>
         ) : (
           detection.actions.map((action) => (
             <div key={action.id}>
@@ -120,7 +132,7 @@ function ReadyReview({ detection }: { detection: ProjectDetectionDto }) {
       </fieldset>
       {detection.modules.length > 0 ? (
         <fieldset className="dwp-import-fieldset">
-          <legend>Module gợi ý ({detection.modules.length})</legend>
+          <legend>{t('projects.import.moduleLegend', { n: detection.modules.length })}</legend>
           {detection.modules.map((module) => (
             <div key={module.id}>
               <Checkbox
@@ -146,27 +158,34 @@ function ReadyReview({ detection }: { detection: ProjectDetectionDto }) {
           loading={importMutation.isPending}
           onClick={() => importMutation.mutate()}
         >
-          Import project
+          {t('projects.import.importBtn')}
         </Button>
         <Typography.Text type="secondary" role="status">
           {selection.actions.size === 0
-            ? 'Chưa chọn action nào — project sẽ được lưu không có action.'
-            : `Đã chọn ${selection.actions.size} action, ${selection.modules.size} module.`}
+            ? t('projects.import.noneSelected')
+            : t('projects.import.selected', {
+                actions: selection.actions.size,
+                modules: selection.modules.size,
+              })}
         </Typography.Text>
       </div>
       {importMutation.isError ? (
-        <InlineError title="Không import được project" description={importMutation.error.message} />
+        <InlineError
+          title={t('projects.import.importFailed')}
+          description={describeError(importMutation.error, { scope: 'project' }).description}
+        />
       ) : null}
     </div>
   );
 }
 
 function DetectionOutcome({ detection }: { detection: ProjectDetectionDto }) {
+  const { t } = useT();
   const warnings = detection.warnings.length > 0 && (
     <Alert
       type="warning"
       showIcon
-      title="Cảnh báo từ bộ phát hiện"
+      title={t('projects.import.warnTitle')}
       description={
         <ul className="dwp-import-warnings">
           {detection.warnings.map((warning) => (
@@ -183,8 +202,8 @@ function DetectionOutcome({ detection }: { detection: ProjectDetectionDto }) {
         <Alert
           type="info"
           showIcon
-          title="Thư mục này đã được đăng ký"
-          description="Không thể import lần nữa. Mở project hiện có trong danh sách."
+          title={t('projects.import.dupTitle')}
+          description={t('projects.import.dupDesc')}
         />
         <DetectionSummary detection={detection} />
         <div>
@@ -192,7 +211,7 @@ function DetectionOutcome({ detection }: { detection: ProjectDetectionDto }) {
             type="primary"
             onClick={() => navigateTo(`/projects?search=${encodeURIComponent(detection.path)}`)}
           >
-            Xem project hiện có
+            {t('projects.import.viewExisting')}
           </Button>
         </div>
       </div>
@@ -207,13 +226,13 @@ function DetectionOutcome({ detection }: { detection: ProjectDetectionDto }) {
           showIcon
           title={
             detection.status === 'conflict'
-              ? 'Phát hiện nhiều stack được hỗ trợ'
-              : 'Không nhận ra stack được hỗ trợ'
+              ? t('projects.import.conflictTitle')
+              : t('projects.import.unknownTitle')
           }
           description={
             detection.status === 'conflict'
-              ? 'Portal không tự chọn stack hay action khi có xung đột.'
-              : 'Thư mục không có manifest được hỗ trợ nên không có action gợi ý.'
+              ? t('projects.import.conflictDesc')
+              : t('projects.import.unknownDesc')
           }
         />
         {warnings}
@@ -225,7 +244,7 @@ function DetectionOutcome({ detection }: { detection: ProjectDetectionDto }) {
 
   return (
     <div className="dwp-project-panel">
-      <Alert type="success" showIcon title="Đã phát hiện project — chưa lưu gì" />
+      <Alert type="success" showIcon title={t('projects.import.detected')} />
       {warnings}
       <DetectionSummary detection={detection} />
       <ReadyReview detection={detection} />
@@ -234,6 +253,7 @@ function DetectionOutcome({ detection }: { detection: ProjectDetectionDto }) {
 }
 
 export function ProjectImportScreen() {
+  const { t } = useT();
   const [path, setPath] = useState('');
   const detect = useMutation({ mutationFn: detectProject });
   const trimmed = path.trim();
@@ -250,18 +270,18 @@ export function ProjectImportScreen() {
           icon={<ArrowLeftOutlined aria-hidden="true" />}
           onClick={() => navigateTo('/projects')}
         >
-          Quay lại danh sách
+          {t('projects.btn.back')}
         </Button>
       </div>
       <div className="dwp-project-panel">
         <label htmlFor="import-path">
-          <Typography.Text strong>Đường dẫn tuyệt đối tới thư mục project</Typography.Text>
+          <Typography.Text strong>{t('projects.import.pathLabel')}</Typography.Text>
         </label>
         <div className="dwp-project-form-row">
           <Input
             id="import-path"
             value={path}
-            placeholder="/home/ban/du-an"
+            placeholder={t('projects.import.pathPlaceholder')}
             spellCheck={false}
             onChange={(event) => {
               setPath(event.target.value);
@@ -276,18 +296,16 @@ export function ProjectImportScreen() {
             loading={detect.isPending}
             onClick={runDetect}
           >
-            Phát hiện
+            {t('projects.import.detect')}
           </Button>
         </div>
-        <Typography.Text type="secondary">
-          Phát hiện chỉ đọc thư mục; không ghi database hay file cho tới khi bạn import.
-        </Typography.Text>
+        <Typography.Text type="secondary">{t('projects.import.detectHint')}</Typography.Text>
       </div>
-      {detect.isPending ? <LoadingState label="Đang phát hiện project" /> : null}
+      {detect.isPending ? <LoadingState label={t('projects.import.detecting')} /> : null}
       {detect.isError ? (
         <InlineError
-          title="Không thể phát hiện project"
-          description={detect.error.message}
+          title={t('projects.import.detectFailed')}
+          description={describeError(detect.error, { scope: 'project' }).description}
           onRetry={runDetect}
         />
       ) : null}

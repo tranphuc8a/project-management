@@ -20,13 +20,14 @@ import {
   selectActionEnvProfile,
 } from '../../api/environments';
 import { projectKeys } from '../../api/projects';
+import { describeError, useT } from '../../i18n';
 import { describeEnvError } from '../environments/env-model';
 import {
   emptyActionForm,
   formFromAction,
   previewCommand,
-  SHELL_WARNING_TEXT,
-  SHELL_WARNING_TITLE,
+  shellWarningText,
+  shellWarningTitle,
   toCreateRequest,
   toUpdateRequest,
   validateActionForm,
@@ -59,6 +60,7 @@ const fieldNames: ActionFormField[] = [
 
 /** Create/edit one action. Mount it only while open so every open starts from fresh values. */
 export function ActionFormModal({ projectId, projectWorkingDirectory, action, onClose }: Props) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [form] = Form.useForm<ActionFormValues>();
@@ -109,22 +111,24 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
       // Listing rows show action summaries.
       await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
       await queryClient.invalidateQueries({ queryKey: executionKeys.lists });
-      void message.success(editing ? 'Đã lưu action.' : 'Đã thêm action.');
+      void message.success(t(editing ? 'actions.form.savedEdit' : 'actions.form.savedNew'));
       onClose();
     },
     onError: (error) => {
       if (error instanceof ApiClientError && error.code === 'PATH_NOT_ALLOWED') {
         showErrors({
-          workingDirectory:
-            'Thư mục làm việc phải nằm trong thư mục project (kể cả khi đi qua symlink).',
+          workingDirectory: t('actions.form.cwdInside'),
         });
         setFormError(null);
         return;
       }
       setFormError(
         envChanged && (action ?? createdRef.current)
-          ? `${describeEnvError(error).title}: ${describeEnvError(error).description} Action đã được lưu; chưa áp dụng được env profile.`
-          : error.message,
+          ? t('actions.form.envFailed', {
+              title: describeEnvError(error).title,
+              description: describeEnvError(error).description,
+            })
+          : describeError(error).description,
       );
     },
   });
@@ -143,9 +147,11 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
   return (
     <Modal
       open
-      title={editing ? `Sửa action ${action.name}` : 'Thêm action'}
-      okText={editing ? 'Lưu action' : 'Thêm action'}
-      cancelText="Hủy"
+      title={
+        editing ? t('actions.form.editTitle', { name: action.name }) : t('actions.form.addTitle')
+      }
+      okText={editing ? t('actions.form.saveOk') : t('actions.form.addOk')}
+      cancelText={t('actions.form.cancel')}
       confirmLoading={save.isPending}
       onOk={submit}
       onCancel={onClose}
@@ -161,28 +167,28 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
         onFinish={submit}
         autoComplete="off"
       >
-        <Form.Item name="name" label="Tên" required>
+        <Form.Item name="name" label={t('actions.form.name')} required>
           <Input maxLength={200} />
         </Form.Item>
         <Form.Item
           name="category"
-          label="Nhóm"
+          label={t('actions.form.category')}
           required
-          extra="Ví dụ build, run, test. Nút Build/Run trong danh sách project dùng nhóm build và run."
+          extra={t('actions.form.categoryExtra')}
         >
           <Input maxLength={50} />
         </Form.Item>
-        <Form.Item name="executable" label="Lệnh thực thi" required>
+        <Form.Item name="executable" label={t('actions.form.executable')} required>
           <Input maxLength={4096} spellCheck={false} placeholder="npm" />
         </Form.Item>
         <Form.Item
           name="argsText"
-          label="Tham số"
-          extra="Mỗi dòng là một tham số; dòng trống bị bỏ qua."
+          label={t('actions.form.args')}
+          extra={t('actions.form.argsExtra')}
         >
           <Input.TextArea rows={3} spellCheck={false} placeholder={'run\nbuild'} />
         </Form.Item>
-        <Form.Item name="useShell" label="Chạy qua shell" valuePropName="checked">
+        <Form.Item name="useShell" label={t('actions.form.useShell')} valuePropName="checked">
           <Switch />
         </Form.Item>
         {values?.useShell ? (
@@ -190,58 +196,50 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
             className="dwp-action-warning"
             type="warning"
             showIcon
-            title={SHELL_WARNING_TITLE}
-            description={SHELL_WARNING_TEXT}
+            title={shellWarningTitle()}
+            description={shellWarningText()}
             role="alert"
           />
         ) : null}
         <Form.Item
           name="workingDirectory"
-          label="Thư mục làm việc"
-          extra={`Để trống để dùng thư mục của project: ${projectWorkingDirectory}`}
+          label={t('actions.form.cwd')}
+          extra={t('actions.form.cwdExtra', { dir: projectWorkingDirectory })}
         >
           <Input spellCheck={false} maxLength={4096} />
         </Form.Item>
-        <Form.Item
-          name="port"
-          label="Cổng (TCP)"
-          extra="Để trống nếu action không mở cổng. Khi có cổng, portal kiểm tra cổng còn trống trước khi chạy và gợi ý cổng thay thế nếu bị chiếm."
-        >
+        <Form.Item name="port" label={t('actions.form.port')} extra={t('actions.form.portExtra')}>
           <InputNumber
             min={1}
             max={65_535}
             precision={0}
             style={{ width: '100%' }}
-            placeholder="Ví dụ 3000"
+            placeholder={t('actions.form.portPlaceholder')}
           />
         </Form.Item>
         <Form.Item
           name="timeoutMs"
-          label="Timeout (ms)"
-          extra="Để trống nếu không giới hạn; quá hạn thì execution chuyển sang “Quá thời gian”."
+          label={t('actions.form.timeout')}
+          extra={t('actions.form.timeoutExtra')}
         >
           <InputNumber min={1} max={86_400_000} precision={0} style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
           name="maxAttempts"
-          label="Số lần thử tối đa"
-          extra="Thất bại sẽ được thử lại tới giới hạn này; hủy thủ công không thử lại."
+          label={t('actions.form.attempts')}
+          extra={t('actions.form.attemptsExtra')}
         >
           <InputNumber min={1} max={10} precision={0} style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
-          label="Env profile"
+          label={t('actions.form.env')}
           htmlFor="action-env-profile"
-          extra={
-            profiles.isError
-              ? 'Không tải được danh sách profile.'
-              : 'Biến của profile được trộn vào môi trường khi chạy action. Dùng nút “Xem biến môi trường” trên action để xem kết quả giải biến.'
-          }
+          extra={profiles.isError ? t('actions.form.envLoadError') : t('actions.form.envExtra')}
         >
           <Select
             id="action-env-profile"
             allowClear
-            placeholder="Không dùng profile"
+            placeholder={t('actions.form.envPlaceholder')}
             loading={profiles.isPending || (editing && currentEnv.isPending)}
             disabled={editing && currentEnv.isPending}
             value={selectedEnv ?? undefined}
@@ -252,20 +250,21 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
             onChange={(value: string | undefined) => setEnvChoice(value ?? null)}
           />
         </Form.Item>
-        <Form.Item name="description" label="Mô tả">
+        <Form.Item name="description" label={t('actions.form.description')}>
           <Input.TextArea rows={2} maxLength={4000} />
         </Form.Item>
       </Form>
       <Typography.Paragraph type="secondary">
-        Lệnh sẽ chạy
-        {values?.useShell ? ' (qua shell)' : ''} tại <code>{cwd}</code>:{' '}
-        <code>{preview || '(chưa nhập lệnh)'}</code>
+        {t('actions.form.preview1')}
+        {values?.useShell ? t('actions.form.previewShell') : ''}
+        {t('actions.form.previewAt')}
+        <code>{cwd}</code>: <code>{preview || t('actions.form.previewEmpty')}</code>
       </Typography.Paragraph>
       {formError ? (
         <Alert
           type="error"
           showIcon
-          title="Không lưu được action"
+          title={t('actions.form.saveFailed')}
           description={formError}
           role="alert"
         />

@@ -1,4 +1,5 @@
 import type { ProjectListItemDto } from '@dwp/contracts';
+import { translate } from '../../i18n';
 
 export type SortKey = 'name' | 'updatedAt' | 'createdAt';
 export type StatusFilter = 'all' | 'favorite' | 'pinned';
@@ -25,8 +26,6 @@ export const defaultView: ProjectView = {
   sortDirection: 'asc',
   groupBy: 'none',
 };
-
-const UNKNOWN_LANGUAGE = 'Chưa rõ ngôn ngữ';
 
 function matchesSearch(project: ProjectListItemDto, search: string): boolean {
   const needle = search.trim().toLowerCase();
@@ -66,16 +65,17 @@ export function filterProjects(
 
 export function groupProjects(projects: ProjectListItemDto[], groupBy: GroupBy): ProjectGroup[] {
   if (groupBy === 'none') return projects.length ? [{ key: 'all', label: '', projects }] : [];
+  const unknownLanguage = translate('projects.view.unknownLanguage');
   const groups = new Map<string, ProjectListItemDto[]>();
   for (const project of projects) {
-    const label = project.language ?? UNKNOWN_LANGUAGE;
+    const label = project.language ?? unknownLanguage;
     groups.set(label, [...(groups.get(label) ?? []), project]);
   }
   return [...groups.entries()]
     .sort(([left], [right]) =>
-      left === UNKNOWN_LANGUAGE
+      left === unknownLanguage
         ? 1
-        : right === UNKNOWN_LANGUAGE
+        : right === unknownLanguage
           ? -1
           : left.localeCompare(right, undefined, { sensitivity: 'base' }),
     )

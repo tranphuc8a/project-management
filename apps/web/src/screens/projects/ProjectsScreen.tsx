@@ -22,7 +22,7 @@ import {
   usePagedItems,
   type FilterChip,
 } from '../../design-system';
-import { useT } from '../../i18n';
+import { describeError, useT, type TFunction } from '../../i18n';
 import { useNarrowViewport } from '../../hooks/useNarrowViewport';
 import { navigateTo } from '../../shell/navigation';
 import { CloneRepositoryModal } from './CloneRepositoryModal';
@@ -45,6 +45,7 @@ const LIST_LIMIT = 200;
 export { useNarrowViewport };
 
 function useProjectFlagMutation() {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   return useMutation({
@@ -53,20 +54,20 @@ function useProjectFlagMutation() {
     onSuccess: async (_data, { project, flag, value }) => {
       await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
       const verb = {
-        favorite: value ? 'Đã đánh dấu yêu thích' : 'Đã bỏ yêu thích',
-        pin: value ? 'Đã ghim' : 'Đã bỏ ghim',
-        archive: value ? 'Đã lưu trữ' : 'Đã bỏ lưu trữ',
+        favorite: t(value ? 'projects.screen.flag.favoriteOn' : 'projects.screen.flag.favoriteOff'),
+        pin: t(value ? 'projects.screen.flag.pinOn' : 'projects.screen.flag.pinOff'),
+        archive: t(value ? 'projects.screen.flag.archiveOn' : 'projects.screen.flag.archiveOff'),
       }[flag];
-      void message.success(`${verb}: ${project.name}`);
+      void message.success(t('projects.screen.flag.done', { verb, name: project.name }));
     },
-    onError: (error: Error) => void message.error(error.message),
+    onError: (error: Error) => void message.error(describeError(error).description),
   });
 }
 
-const sortOptions: { value: SortKey; label: string }[] = [
-  { value: 'name', label: 'Tên' },
-  { value: 'updatedAt', label: 'Cập nhật gần đây' },
-  { value: 'createdAt', label: 'Ngày tạo' },
+const sortOptions = (t: TFunction): { value: SortKey; label: string }[] => [
+  { value: 'name', label: t('projects.screen.sortName') },
+  { value: 'updatedAt', label: t('projects.screen.sortUpdated') },
+  { value: 'createdAt', label: t('projects.screen.sortCreated') },
 ];
 
 const listDefaults = {
@@ -133,12 +134,12 @@ export function ProjectsScreen() {
       icon={<PlusOutlined aria-hidden="true" />}
       onClick={() => navigateTo('/projects/import')}
     >
-      Import Project
+      {t('projects.screen.import')}
     </Button>
   );
   const cloneButton = (
     <Button icon={<BranchesOutlined aria-hidden="true" />} onClick={() => setCloning(true)}>
-      Clone từ remote
+      {t('projects.screen.clone')}
     </Button>
   );
   const clearFilters = () => {
@@ -184,12 +185,12 @@ export function ProjectsScreen() {
 
   let body;
   if (query.isPending) {
-    body = <LoadingState label="Đang tải danh sách project" />;
+    body = <LoadingState label={t('projects.screen.loading')} />;
   } else if (query.isError) {
     body = (
       <ErrorState
-        title="Không tải được danh sách project"
-        description={query.error.message}
+        title={t('projects.screen.loadError')}
+        description={describeError(query.error).description}
         {...(query.error instanceof ApiClientError ? { code: query.error.code } : {})}
         onRetry={() => void query.refetch()}
       />
@@ -197,8 +198,8 @@ export function ProjectsScreen() {
   } else if (projects.length === 0) {
     body = (
       <EmptyState
-        title="Chưa có project nào"
-        description="Nhập một thư mục project cục bộ để portal gợi ý action Build/Run. Việc phát hiện không thay đổi file của project."
+        title={t('projects.screen.empty')}
+        description={t('projects.screen.emptyHint')}
         action={
           <>
             {importButton} {cloneButton}
@@ -209,9 +210,9 @@ export function ProjectsScreen() {
   } else if (filtered.length === 0) {
     body = (
       <EmptyState
-        title="Không có project khớp bộ lọc"
-        description="Thử đổi từ khóa hoặc bỏ bớt bộ lọc."
-        action={<Button onClick={clearFilters}>Xóa bộ lọc</Button>}
+        title={t('projects.screen.noMatch')}
+        description={t('projects.screen.noMatchHint')}
+        action={<Button onClick={clearFilters}>{t('projects.screen.clearFilters')}</Button>}
       />
     );
   } else {
@@ -220,7 +221,7 @@ export function ProjectsScreen() {
       <div className="dwp-project-groups">
         {groups.map((group) => {
           const headingId = `project-group-${group.key}`;
-          const label = group.label || 'Danh sách project';
+          const label = group.label || t('projects.screen.groupFallback');
           return (
             <section key={group.key} aria-labelledby={group.label ? headingId : undefined}>
               {group.label ? (
@@ -249,7 +250,7 @@ export function ProjectsScreen() {
         })}
         {query.data?.nextCursor ? (
           <Typography.Text type="secondary" role="status">
-            Chỉ hiển thị {LIST_LIMIT} project đầu tiên. Dùng ô tìm kiếm để thu hẹp danh sách.
+            {t('projects.screen.limit', { n: LIST_LIMIT })}
           </Typography.Text>
         ) : null}
       </div>
@@ -285,12 +286,12 @@ export function ProjectsScreen() {
       {showTools ? (
         <PageTray label={t('projects.tray.label')} count={activeFilters} stateKey="projects">
           <ListTools
-            label="project"
+            label={t('projects.screen.noun')}
             search={{
               value: list.state.search,
               onChange: list.setSearch,
-              label: 'Tìm project',
-              placeholder: 'Tìm theo tên, đường dẫn, tag…',
+              label: t('projects.screen.searchLabel'),
+              placeholder: t('projects.screen.searchPlaceholder'),
             }}
             onReset={clearFilters}
             activeFilters={activeFilters}
@@ -312,8 +313,8 @@ export function ProjectsScreen() {
                   t('projects.filter.language'),
                   <Select
                     allowClear
-                    placeholder="Tất cả"
-                    aria-label="Lọc theo ngôn ngữ"
+                    placeholder={t('projects.screen.all')}
+                    aria-label={t('projects.screen.filterLanguage')}
                     value={view.language}
                     options={languages.map((value) => ({ value, label: value }))}
                     onChange={(value: string | undefined) =>
@@ -325,8 +326,8 @@ export function ProjectsScreen() {
                   t('projects.filter.tag'),
                   <Select
                     allowClear
-                    placeholder="Tất cả"
-                    aria-label="Lọc theo tag"
+                    placeholder={t('projects.screen.all')}
+                    aria-label={t('projects.screen.filterTag')}
                     value={view.tag}
                     options={tags.map((value) => ({ value, label: value }))}
                     onChange={(value: string | undefined) => list.setFilter('tag', value ?? null)}
@@ -335,12 +336,12 @@ export function ProjectsScreen() {
                 {field(
                   t('projects.filter.status'),
                   <Select<StatusFilter>
-                    aria-label="Lọc theo trạng thái"
+                    aria-label={t('projects.screen.filterStatus')}
                     value={view.status}
                     options={[
-                      { value: 'all', label: 'Tất cả' },
-                      { value: 'favorite', label: 'Yêu thích' },
-                      { value: 'pinned', label: 'Đã ghim' },
+                      { value: 'all', label: t('projects.screen.all') },
+                      { value: 'favorite', label: t('projects.screen.statusFavorite') },
+                      { value: 'pinned', label: t('projects.screen.statusPinned') },
                     ]}
                     onChange={(value) => list.setFilter('status', value)}
                   />,
@@ -349,9 +350,9 @@ export function ProjectsScreen() {
                   t('projects.filter.sort'),
                   <div className="dwp-lv-filter-row">
                     <Select<SortKey>
-                      aria-label="Sắp xếp theo"
+                      aria-label={t('projects.screen.sortBy')}
                       value={view.sortKey}
-                      options={sortOptions}
+                      options={sortOptions(t)}
                       onChange={(value) =>
                         list.setFilters({
                           sortKey: value,
@@ -360,11 +361,11 @@ export function ProjectsScreen() {
                       }
                     />
                     <Select<'asc' | 'desc'>
-                      aria-label="Thứ tự sắp xếp"
+                      aria-label={t('projects.screen.sortOrder')}
                       value={view.sortDirection}
                       options={[
-                        { value: 'asc', label: 'Tăng dần' },
-                        { value: 'desc', label: 'Giảm dần' },
+                        { value: 'asc', label: t('projects.screen.asc') },
+                        { value: 'desc', label: t('projects.screen.desc') },
                       ]}
                       onChange={(value) => list.setFilter('sortDirection', value)}
                     />
@@ -374,11 +375,11 @@ export function ProjectsScreen() {
                   t('projects.filter.group'),
                   <div className="dwp-lv-filter-row">
                     <Select<GroupBy>
-                      aria-label="Nhóm theo"
+                      aria-label={t('projects.screen.groupBy')}
                       value={view.groupBy}
                       options={[
-                        { value: 'none', label: 'Không nhóm' },
-                        { value: 'language', label: 'Nhóm theo ngôn ngữ' },
+                        { value: 'none', label: t('projects.screen.groupNone') },
+                        { value: 'language', label: t('projects.screen.groupLanguage') },
                       ]}
                       onChange={(value) => list.setFilter('groupBy', value)}
                     />
@@ -398,7 +399,7 @@ export function ProjectsScreen() {
                     list.setFilter('archived', event.target.checked ? '1' : null)
                   }
                 >
-                  Hiện đã lưu trữ
+                  {t('projects.screen.showArchived')}
                 </Checkbox>
               </>
             }
@@ -409,7 +410,7 @@ export function ProjectsScreen() {
         footer={
           showTools && filtered.length > 0 ? (
             <ListPagination
-              label="project"
+              label={t('projects.screen.noun')}
               total={filtered.length}
               page={paged.page}
               pageSize={list.state.pageSize}

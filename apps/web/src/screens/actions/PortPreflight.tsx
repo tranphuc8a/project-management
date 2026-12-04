@@ -6,6 +6,7 @@ import { executionKeys, updateAction } from '../../api/executions';
 import { preflightPort } from '../../api/ports';
 import { projectKeys } from '../../api/projects';
 import { InlineError } from '../../design-system';
+import { describeError, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import {
   describeOwner,
@@ -73,7 +74,13 @@ export function usePortPreflight(projectId: string, start: Start) {
         if (outcome.kind === 'clear') start(target.id, request);
         else setDialog({ kind: 'conflict', target, request, conflict: outcome });
       },
-      onError: (error) => setDialog({ kind: 'error', target, request, message: error.message }),
+      onError: (error) =>
+        setDialog({
+          kind: 'error',
+          target,
+          request,
+          message: describeError(error).description,
+        }),
     });
   };
 
@@ -92,7 +99,7 @@ export function usePortPreflight(projectId: string, start: Start) {
     <PortConflictDialog
       state={dialog}
       changing={changePort.isPending}
-      changeError={changePort.isError ? changePort.error.message : null}
+      changeError={changePort.isError ? describeError(changePort.error).description : null}
       onChangePort={(port) =>
         changePort.mutate({ target: dialog.target, port, request: dialog.request })
       }
@@ -125,27 +132,28 @@ function PortConflictDialog({
   onRunAnyway: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useT();
   const { target } = state;
   if (state.kind === 'error') {
     return (
       <Modal
         open
-        title={`Không kiểm tra được cổng của ${target.name}`}
+        title={t('actions.preflight.checkFailed', { name: target.name })}
         onCancel={onCancel}
         mask={{ closable: false }}
         footer={
           <div className="dwp-pp-suggestions">
             <Button onClick={onCancel} autoFocus>
-              Hủy
+              {t('actions.preflight.cancel')}
             </Button>
-            <Button onClick={onRunAnyway}>Chạy vẫn</Button>
+            <Button onClick={onRunAnyway}>{t('actions.preflight.runAnyway')}</Button>
           </div>
         }
       >
         <Alert
           type="warning"
           showIcon
-          title="Portal không biết cổng có còn trống hay không"
+          title={t('actions.preflight.unknownTitle')}
           description={state.message}
           role="alert"
         />
@@ -158,7 +166,7 @@ function PortConflictDialog({
   return (
     <Modal
       open
-      title={`Cổng ${conflict.port} đang được sử dụng`}
+      title={t('actions.preflight.title', { port: conflict.port })}
       onCancel={onCancel}
       mask={{ closable: false }}
       footer={
@@ -171,30 +179,33 @@ function PortConflictDialog({
               autoFocus={index === 0}
               onClick={() => onChangePort(port)}
             >
-              Đổi cổng của action sang {port}
+              {t('actions.preflight.change', { port })}
             </Button>
           ))}
           <Button onClick={onRunAnyway} disabled={changing}>
-            Chạy vẫn
+            {t('actions.preflight.runAnyway')}
           </Button>
           <Button
             onClick={onCancel}
             disabled={changing}
             autoFocus={conflict.suggestions.length === 0}
           >
-            Hủy
+            {t('actions.preflight.cancel')}
           </Button>
         </div>
       }
     >
       <Typography.Paragraph>
-        Action <strong>{target.name}</strong> dùng cổng <strong>{conflict.port}</strong> nhưng cổng
-        này đang bị chiếm. Chạy ngay có thể làm action thất bại vì không bind được cổng.
+        {t('actions.preflight.body1')}
+        <strong>{target.name}</strong>
+        {t('actions.preflight.body2')}
+        <strong>{conflict.port}</strong>
+        {t('actions.preflight.body3')}
       </Typography.Paragraph>
       <Alert
         type="warning"
         showIcon
-        title="Chủ của cổng"
+        title={t('actions.preflight.owner')}
         description={
           <div className="dwp-pp-cell">
             <span className="dwp-pp-badges">
@@ -206,20 +217,20 @@ function PortConflictDialog({
                 size="small"
                 onClick={() => navigateTo(`/processes?pid=${conflict.owner?.pid}`)}
               >
-                Xem process {conflict.owner.pid} trong Processes
+                {t('actions.preflight.viewProcess', { pid: conflict.owner.pid })}
               </Button>
             ) : null}
           </div>
         }
       />
       <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
-        Portal không tự dừng chủ của cổng.{' '}
+        {t('actions.preflight.noStop')}{' '}
         {conflict.suggestions.length > 0
-          ? 'Chọn một cổng thay thế còn trống để đổi cổng của action rồi chạy ngay.'
-          : 'Không tìm thấy cổng thay thế gần đó; bạn có thể chạy vẫn hoặc hủy.'}
+          ? t('actions.preflight.pick')
+          : t('actions.preflight.noneNearby')}
       </Typography.Paragraph>
       {changeError ? (
-        <InlineError title="Không đổi được cổng của action" description={changeError} />
+        <InlineError title={t('actions.preflight.changeFailed')} description={changeError} />
       ) : null}
     </Modal>
   );

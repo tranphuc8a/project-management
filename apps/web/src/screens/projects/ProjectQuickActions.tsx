@@ -1,6 +1,7 @@
 import { CaretRightOutlined, ToolOutlined, BorderOutlined } from '@ant-design/icons';
 import { Button, Space, Typography } from 'antd';
 import type { ProjectActionSummaryDto } from '@dwp/contracts';
+import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { usePortPreflight } from '../actions/PortPreflight';
 import { describeRunError } from '../environments/env-model';
@@ -20,6 +21,7 @@ type Props = {
 
 /** One-click Build/Run/Stop for the listing; Stop replaces the start buttons while running. */
 export function ProjectQuickActions({ projectId, projectName, actions, iconOnly = false }: Props) {
+  const { t } = useT();
   const controls = useProjectExecution(projectId);
   const preflight = usePortPreflight(projectId, controls.start);
   const build = actions.find((action) => action.category === 'build');
@@ -35,7 +37,7 @@ export function ProjectQuickActions({ projectId, projectName, actions, iconOnly 
           icon={<BorderOutlined aria-hidden="true" />}
           loading={controls.stopping}
           onClick={controls.stop}
-          aria-label={`Dừng ${projectName}`}
+          aria-label={t('projects.quick.stopAria', { name: projectName })}
           {...(iconOnly ? { title: 'Stop' } : {})}
         >
           {iconOnly ? null : 'Stop'}
@@ -55,9 +57,9 @@ export function ProjectQuickActions({ projectId, projectName, actions, iconOnly 
         type="link"
         size="small"
         onClick={() => navigateTo(`/projects/${encodeURIComponent(projectId)}`)}
-        aria-label={`Chưa có action cho ${projectName}, mở chi tiết`}
+        aria-label={t('projects.quick.noActionsAria', { name: projectName })}
       >
-        Chưa có action
+        {t('projects.quick.noActions')}
       </Button>
     );
   }

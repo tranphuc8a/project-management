@@ -27,10 +27,14 @@ type Placeholders<Text extends string> = Text extends `${string}{${infer Name}}$
   ? Name | Placeholders<Rest>
   : never;
 
-type TextsOf<K extends string> = ViDictionary[Extract<
-  keyof ViDictionary,
-  K | `${K}_${PluralCategory}`
->];
+// Direct indexing (not `Extract<keyof ViDictionary, …>`): that scan made `PlainKey` quadratic in the
+// number of keys and hit "Type instantiation is excessively deep" past ~1,500 keys. Plural
+// variants share their placeholders (dictionary test), so `_other` stands for the whole family.
+type TextsOf<K extends string> = K extends keyof ViDictionary
+  ? ViDictionary[K]
+  : `${K}_other` extends keyof ViDictionary
+    ? ViDictionary[`${K}_other`]
+    : never;
 
 /** The `{name}` placeholders of a key's Vietnamese text. */
 export type PlaceholdersOf<K extends MessageKey> = Placeholders<TextsOf<K> & string>;

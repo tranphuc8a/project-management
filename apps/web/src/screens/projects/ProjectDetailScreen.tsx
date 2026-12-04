@@ -13,6 +13,7 @@ import { deleteProjectRecord, getProject, listActions, projectKeys } from '../..
 import { ApiClientError } from '../../api/client';
 import { executionKeys, executionLogUrl, type ActionDto } from '../../api/executions';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import { describeError, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { ActionsPanel } from '../actions/ActionsPanel';
 import { isActiveState, isTerminalState, stateLabel } from '../executions/execution-state';
@@ -42,6 +43,7 @@ function ExecutionPanel({
   actions: ActionDto[];
   active: readonly ExecutionDto[];
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const [picked, setPicked] = useState<ExecutionChoice | undefined>();
   const trackedId = controls.tracked?.executionId;
@@ -80,7 +82,7 @@ function ExecutionPanel({
     <section className="dwp-project-panel" aria-labelledby="execution-heading">
       <div className="dwp-project-form-row">
         <Typography.Title level={3} id="execution-heading" className="dwp-project-section-title">
-          Thực thi
+          {t('projects.detail.exec')}
         </Typography.Title>
         {execution ? <ExecutionStatus state={execution.state} /> : null}
         {execution ? (
@@ -92,7 +94,7 @@ function ExecutionPanel({
             loading={stop.isPending}
             onStop={() => stop.mutate(execution.id)}
           >
-            Stop
+            {t('projects.btn.stop')}
           </StopExecutionButton>
         ) : null}
         <span className="dwp-projects-toolbar-spacer" />
@@ -101,13 +103,15 @@ function ExecutionPanel({
             type="link"
             onClick={() => navigateTo(`/executions/${encodeURIComponent(execution.id)}`)}
           >
-            Chi tiết &amp; lịch sử
+            {t('projects.detail.history')}
           </Button>
         ) : null}
       </div>
       {choices.length > 1 ? (
         <div className="dwp-project-form-row">
-          <Typography.Text id="execution-choice-label">Execution đang xem:</Typography.Text>
+          <Typography.Text id="execution-choice-label">
+            {t('projects.detail.viewing')}
+          </Typography.Text>
           <div role="group" aria-labelledby="execution-choice-label">
             <Radio.Group
               size="small"
@@ -125,28 +129,33 @@ function ExecutionPanel({
         </div>
       ) : null}
       {stop.isError ? (
-        <InlineError title="Không dừng được execution" description={stop.error.message} />
+        <InlineError
+          title={t('projects.detail.stopFailed')}
+          description={describeError(stop.error).description}
+        />
       ) : null}
       {lost ? (
         <InlineError
-          title="Không đọc được execution"
-          description="Execution không còn tồn tại hoặc backend không trả lời; xem lịch sử trong màn hình Executions."
+          title={t('projects.detail.lostTitle')}
+          description={t('projects.detail.lostDesc')}
         />
       ) : null}
       {execution ? (
         <>
           {isTerminalState(execution.state) ? (
             <Typography.Text type="secondary" role="status">
-              Kết thúc: {stateLabel(execution.state)}
-              {execution.exitCode !== null ? ` · exit code ${execution.exitCode}` : ''}
-              {execution.signal ? ` · tín hiệu ${execution.signal}` : ''}. Log được lưu và xem lại
-              được trong màn hình Executions.
+              {t('projects.detail.finished', { state: stateLabel(execution.state) })}
+              {execution.exitCode !== null
+                ? t('projects.detail.exitCode', { code: execution.exitCode })
+                : ''}
+              {execution.signal ? t('projects.detail.signal', { signal: execution.signal }) : ''}
+              {t('projects.detail.finishedTail')}
             </Typography.Text>
           ) : (
             <Typography.Text type="secondary" role="status">
               {execution.state === 'queued'
-                ? 'Đang chờ tới lượt chạy.'
-                : 'Đang chạy; output cập nhật trực tiếp.'}
+                ? t('projects.detail.queued')
+                : t('projects.detail.runningLive')}
             </Typography.Text>
           )}
           <OutputViewer
@@ -159,9 +168,7 @@ function ExecutionPanel({
           />
         </>
       ) : lost ? null : (
-        <Typography.Text type="secondary">
-          Chưa có lần chạy nào. Chọn Run ở một action bên trên.
-        </Typography.Text>
+        <Typography.Text type="secondary">{t('projects.detail.noRun')}</Typography.Text>
       )}
     </section>
   );
@@ -202,6 +209,7 @@ export function ProjectDetailScreen({
   /** Opens the edit panel on arrival (`/projects/:id?edit=1`, from the list menu). */
   startEditing?: boolean;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -228,7 +236,7 @@ export function ProjectDetailScreen({
     onSuccess: async () => {
       setConfirmOpen(false);
       await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
-      void message.success('Đã xóa record project. File trong thư mục project vẫn còn nguyên.');
+      void message.success(t('projects.detail.deleted'));
       navigateTo('/projects');
     },
   });
@@ -239,11 +247,11 @@ export function ProjectDetailScreen({
       icon={<ArrowLeftOutlined aria-hidden="true" />}
       onClick={() => navigateTo('/projects')}
     >
-      Quay lại danh sách
+      {t('projects.btn.back')}
     </Button>
   );
 
-  if (project.isPending) return <LoadingState label="Đang tải project" />;
+  if (project.isPending) return <LoadingState label={t('projects.detail.loading')} />;
   if (project.isError) {
     const missing = project.error instanceof ApiClientError && project.error.status === 404;
     return (
@@ -251,13 +259,13 @@ export function ProjectDetailScreen({
         {back}
         {missing ? (
           <EmptyState
-            title="Không tìm thấy project"
-            description="Project có thể đã bị xóa record."
+            title={t('projects.detail.notFound')}
+            description={t('projects.detail.notFoundHint')}
           />
         ) : (
           <ErrorState
-            title="Không tải được project"
-            description={project.error.message}
+            title={t('projects.detail.loadError')}
+            description={describeError(project.error).description}
             onRetry={() => void project.refetch()}
           />
         )}
@@ -275,20 +283,20 @@ export function ProjectDetailScreen({
           icon={<BranchesOutlined aria-hidden="true" />}
           onClick={() => navigateTo(`/repositories?project=${encodeURIComponent(data.id)}`)}
         >
-          Mở repository
+          {t('projects.detail.openRepo')}
         </Button>
         <Button icon={<EditOutlined aria-hidden="true" />} onClick={() => setEditOpen(true)}>
-          Chỉnh sửa
+          {t('projects.menu.edit')}
         </Button>
         <Button icon={<CopyOutlined aria-hidden="true" />} onClick={() => setDuplicateOpen(true)}>
-          Nhân bản record
+          {t('projects.detail.duplicate')}
         </Button>
         <Button
           danger
           icon={<DeleteOutlined aria-hidden="true" />}
           onClick={() => setConfirmOpen(true)}
         >
-          Xóa record project
+          {t('projects.detail.delete')}
         </Button>
       </div>
 
@@ -300,20 +308,32 @@ export function ProjectDetailScreen({
           size="small"
           column={{ xs: 1, md: 2 }}
           items={[
-            { key: 'description', label: 'Mô tả', children: data.description || '—' },
-            { key: 'type', label: 'Loại project', children: data.projectType ?? '—' },
-            { key: 'path', label: 'Đường dẫn', children: <code>{data.path}</code> },
+            {
+              key: 'description',
+              label: t('projects.label.description'),
+              children: data.description || '—',
+            },
+            { key: 'type', label: t('projects.label.type'), children: data.projectType ?? '—' },
+            { key: 'path', label: t('projects.label.path'), children: <code>{data.path}</code> },
             {
               key: 'cwd',
-              label: 'Thư mục làm việc',
+              label: t('projects.label.cwd'),
               children: <code>{data.workingDirectory}</code>,
             },
-            { key: 'language', label: 'Ngôn ngữ', children: data.language ?? '—' },
-            { key: 'framework', label: 'Framework', children: data.framework ?? '—' },
-            { key: 'port', label: 'Cổng mặc định', children: data.defaultPort ?? '—' },
+            {
+              key: 'language',
+              label: t('projects.label.language'),
+              children: data.language ?? '—',
+            },
+            {
+              key: 'framework',
+              label: t('projects.label.framework'),
+              children: data.framework ?? '—',
+            },
+            { key: 'port', label: t('projects.label.port'), children: data.defaultPort ?? '—' },
             {
               key: 'tags',
-              label: 'Tags',
+              label: t('projects.label.tags'),
               children: data.tags.length ? data.tags.map((tag) => <Tag key={tag}>{tag}</Tag>) : '—',
             },
           ]}
@@ -323,11 +343,11 @@ export function ProjectDetailScreen({
       <ProjectModulesPanel project={data} />
 
       {actions.isPending ? (
-        <LoadingState label="Đang tải actions" />
+        <LoadingState label={t('projects.detail.actionsLoading')} />
       ) : actions.isError ? (
         <InlineError
-          title="Không tải được actions"
-          description={actions.error.message}
+          title={t('projects.detail.actionsError')}
+          description={describeError(actions.error).description}
           onRetry={() => void actions.refetch()}
         />
       ) : (
@@ -347,9 +367,9 @@ export function ProjectDetailScreen({
 
       <Modal
         open={confirmOpen}
-        title="Xóa record project?"
-        okText="Xóa record"
-        cancelText="Hủy"
+        title={t('projects.detail.delTitle')}
+        okText={t('projects.detail.delOk')}
+        cancelText={t('projects.btn.cancel')}
         okButtonProps={{ danger: true, loading: remove.isPending, disabled: anyRunning }}
         onOk={() => remove.mutate()}
         onCancel={() => {
@@ -358,21 +378,28 @@ export function ProjectDetailScreen({
         }}
       >
         <Typography.Paragraph>
-          Record <strong>{data.name}</strong> cùng module và action đã lưu sẽ bị xóa khỏi portal.
+          {t('projects.detail.delBody1')}
+          <strong>{data.name}</strong>
+          {t('projects.detail.delBody2')}
         </Typography.Paragraph>
         <Typography.Paragraph>
-          Thư mục và file tại <code>{data.path}</code> <strong>không bị xóa</strong>.
+          {t('projects.detail.delFiles1')}
+          <code>{data.path}</code> <strong>{t('projects.detail.delFiles2')}</strong>
+          {t('projects.detail.delFiles3')}
         </Typography.Paragraph>
         {anyRunning ? (
           <Alert
             type="warning"
             showIcon
-            title="Đang có action chạy"
-            description="Hãy Stop mọi action đang chạy hoặc chờ trước khi xóa record; nếu không tiến trình vẫn chạy mà không còn project nào để dừng nó."
+            title={t('projects.detail.runningTitle')}
+            description={t('projects.detail.runningDesc')}
           />
         ) : null}
         {remove.isError ? (
-          <InlineError title="Không xóa được record" description={remove.error.message} />
+          <InlineError
+            title={t('projects.detail.delFailed')}
+            description={describeError(remove.error).description}
+          />
         ) : null}
       </Modal>
     </div>

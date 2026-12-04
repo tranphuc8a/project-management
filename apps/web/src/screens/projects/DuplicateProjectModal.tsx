@@ -5,6 +5,7 @@ import type { ProjectDto, ProjectDuplicateDto } from '@dwp/contracts';
 import { duplicateProject, projectKeys } from '../../api/projects';
 import { useFeature } from '../../api/features';
 import { InlineError } from '../../design-system';
+import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { describeDuplicateError, duplicateKindLabels, duplicateName } from './project-edit';
 
@@ -16,6 +17,7 @@ type Props = { project: Pick<ProjectDto, 'id' | 'name' | 'path'>; onClose: () =>
  * No file is copied. Whatever the server could not copy is listed before opening the new project.
  */
 export function DuplicateProjectModal({ project, onClose }: Props) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const feature = useFeature('projects.duplicate');
@@ -28,12 +30,12 @@ export function DuplicateProjectModal({ project, onClose }: Props) {
   const [touched, setTouched] = useState(false);
   const [result, setResult] = useState<ProjectDuplicateDto | null>(null);
 
-  const nameError = name.trim() === '' ? 'Nhập tên cho bản sao.' : undefined;
+  const nameError = name.trim() === '' ? t('projects.dupm.nameRequired') : undefined;
   const pathError =
     path.trim() === ''
-      ? 'Nhập đường dẫn tuyệt đối tới thư mục của bản sao.'
+      ? t('projects.dupm.pathRequired')
       : path.trim() === project.path
-        ? 'Mỗi thư mục chỉ có một record project; chọn thư mục khác thư mục nguồn.'
+        ? t('projects.dupm.pathSame')
         : undefined;
 
   const openCopy = (created: ProjectDuplicateDto) => {
@@ -53,7 +55,7 @@ export function DuplicateProjectModal({ project, onClose }: Props) {
       }),
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
-      void message.success(`Đã nhân bản record thành ${created.project.name}.`);
+      void message.success(t('projects.dupm.done', { name: created.project.name }));
       if (created.skipped.length === 0) openCopy(created);
       else setResult(created);
     },
@@ -68,23 +70,27 @@ export function DuplicateProjectModal({ project, onClose }: Props) {
     return (
       <Modal
         open
-        title="Đã nhân bản record"
-        okText="Mở project mới"
-        cancelText="Ở lại"
+        title={t('projects.dupm.doneTitle')}
+        okText={t('projects.dupm.openNew')}
+        cancelText={t('projects.dupm.stay')}
         onOk={() => openCopy(result)}
         onCancel={onClose}
         mask={{ closable: false }}
       >
         <p>
-          Đã tạo <strong>{result.project.name}</strong> với {result.modules.length} module và{' '}
-          {result.actions.length} action.
+          {t('projects.dupm.created1')}
+          <strong>{result.project.name}</strong>
+          {t('projects.dupm.created2', {
+            m: result.modules.length,
+            a: result.actions.length,
+          })}
         </p>
         <Alert
           type="warning"
           showIcon
-          title={`${result.skipped.length} mục không được sao chép`}
+          title={t('projects.dupm.skipped', { n: result.skipped.length })}
           description={
-            <ul aria-label="Mục bị bỏ qua" className="dwp-import-warnings">
+            <ul aria-label={t('projects.dupm.skippedAria')} className="dwp-import-warnings">
               {result.skipped.map((item, index) => (
                 <li key={`${item.kind}-${item.name}-${index}`}>
                   <strong>
@@ -103,9 +109,9 @@ export function DuplicateProjectModal({ project, onClose }: Props) {
   return (
     <Modal
       open
-      title={`Nhân bản record ${project.name}`}
-      okText="Nhân bản record"
-      cancelText="Hủy"
+      title={t('projects.dupm.title', { name: project.name })}
+      okText={t('projects.dupm.ok')}
+      cancelText={t('projects.btn.cancel')}
       okButtonProps={{ loading: copy.isPending, disabled: !feature.supported }}
       onOk={submit}
       onCancel={onClose}
@@ -115,14 +121,14 @@ export function DuplicateProjectModal({ project, onClose }: Props) {
         <Alert
           type="info"
           showIcon
-          title="Máy chủ chưa hỗ trợ nhân bản record"
-          description="Biểu mẫu đã sẵn sàng; nút xác nhận sẽ bật khi API nhân bản cấu hình được bổ sung."
+          title={t('projects.dupm.unsupportedTitle')}
+          description={t('projects.dupm.unsupportedDesc')}
           style={{ marginBottom: 'var(--dwp-space-3)' }}
         />
       ) : null}
       <Form layout="vertical" onFinish={submit} requiredMark="optional">
         <Form.Item
-          label="Tên bản sao"
+          label={t('projects.dupm.nameLabel')}
           htmlFor="duplicate-name"
           required
           validateStatus={touched && nameError ? 'error' : ''}
@@ -135,10 +141,10 @@ export function DuplicateProjectModal({ project, onClose }: Props) {
           />
         </Form.Item>
         <Form.Item
-          label="Thư mục của bản sao"
+          label={t('projects.dupm.pathLabel')}
           htmlFor="duplicate-path"
           required
-          extra="Thư mục có thật trên máy, khác thư mục nguồn; portal chỉ tạo record, không sao chép file."
+          extra={t('projects.dupm.pathExtra')}
           validateStatus={touched && pathError ? 'error' : ''}
           help={touched ? pathError : undefined}
         >
@@ -153,33 +159,36 @@ export function DuplicateProjectModal({ project, onClose }: Props) {
             checked={includeModules}
             onChange={(event) => setIncludeModules(event.target.checked)}
           >
-            Sao chép cả module
+            {t('projects.dupm.modules')}
           </Checkbox>
           <br />
           <Checkbox
             checked={includeActions}
             onChange={(event) => setIncludeActions(event.target.checked)}
           >
-            Sao chép cả action
+            {t('projects.dupm.actions')}
           </Checkbox>
           <br />
           <Checkbox
             checked={includeTags}
             onChange={(event) => setIncludeTags(event.target.checked)}
           >
-            Sao chép tag
+            {t('projects.dupm.tags')}
           </Checkbox>
           <br />
           <Checkbox
             checked={includeEnvProfileLink}
             onChange={(event) => setIncludeEnvProfileLink(event.target.checked)}
           >
-            Giữ liên kết profile môi trường của action
+            {t('projects.dupm.envLink')}
           </Checkbox>
         </Form.Item>
       </Form>
       {copy.isError ? (
-        <InlineError title="Không nhân bản được" description={describeDuplicateError(copy.error)} />
+        <InlineError
+          title={t('projects.dupm.failed')}
+          description={describeDuplicateError(copy.error)}
+        />
       ) : null}
     </Modal>
   );

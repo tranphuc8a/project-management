@@ -177,8 +177,31 @@ describe('duplicate helpers', () => {
     expect(describeDuplicateError(failure(409, 'CONFLICT'))).toMatch(/chọn thư mục khác/);
     expect(describeDuplicateError(failure(403, 'PATH_NOT_ALLOWED'))).toMatch(/không được phép/);
     expect(describeDuplicateError(failure(404, 'NOT_FOUND'))).toMatch(/không còn tồn tại/);
-    expect(describeDuplicateError(failure(500, 'INTERNAL_ERROR'))).toBe('raw');
+    expect(describeDuplicateError(failure(500, 'INTERNAL_ERROR'))).toBe('Nội dung từ máy chủ: raw');
     expect(describeDuplicateError(new Error('mạng lỗi'))).toBe('mạng lỗi');
+  });
+});
+
+describe('project error codes', () => {
+  const coded = (
+    status: number,
+    code: ConstructorParameters<typeof ApiClientError>[1],
+    errorCode: string,
+  ) => new ApiClientError(status, code, 'raw', { errorCode });
+
+  it('prefers details.errorCode over the generic API code', () => {
+    expect(
+      describeProjectError(coded(400, 'VALIDATION_FAILED', 'REQUEST_VALIDATION_FAILED')).message,
+    ).toBe('Máy chủ từ chối dữ liệu: raw');
+    expect(describeProjectError(coded(409, 'CONFLICT', 'PROJECT_PATH_CONFLICT')).message).toMatch(
+      /đường dẫn/,
+    );
+    expect(describeDuplicateError(coded(422, 'VALIDATION_FAILED', 'PROJECT_SAME_PATH'))).toMatch(
+      /trùng thư mục của project nguồn/,
+    );
+    expect(
+      describeDuplicateError(coded(400, 'VALIDATION_FAILED', 'REQUEST_VALIDATION_FAILED')),
+    ).toBe('Máy chủ từ chối dữ liệu: raw');
   });
 });
 
@@ -195,7 +218,9 @@ describe('server errors', () => {
   it('explains conflicts, missing projects and unknown failures', () => {
     expect(describeProjectError(failure('CONFLICT')).message).toMatch(/đường dẫn/);
     expect(describeProjectError(failure('NOT_FOUND')).message).toMatch(/không còn tồn tại/);
-    expect(describeProjectError(failure('INTERNAL_ERROR', 'Hỏng rồi')).message).toBe('Hỏng rồi');
+    expect(describeProjectError(failure('INTERNAL_ERROR', 'Hỏng rồi')).message).toBe(
+      'Nội dung từ máy chủ: Hỏng rồi',
+    );
     expect(describeProjectError(new Error('mạng lỗi')).message).toBe('mạng lỗi');
   });
 });

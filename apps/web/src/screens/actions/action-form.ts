@@ -1,5 +1,6 @@
 import type { CreateActionRequest, UpdateActionRequest } from '@dwp/contracts';
 import type { ActionDto } from '../../api/executions';
+import { translate } from '../../i18n';
 
 export type ActionFormValues = {
   name: string;
@@ -33,9 +34,8 @@ export const emptyActionForm: ActionFormValues = {
   maxAttempts: 1,
 };
 
-export const SHELL_WARNING_TITLE = 'Chạy qua shell có thể thực thi thêm lệnh ngoài ý muốn';
-export const SHELL_WARNING_TEXT =
-  'Khi bật, toàn bộ dòng lệnh được shell diễn giải: các ký tự như ; | & $ ` > có thể nối thêm lệnh, mở rộng biến hoặc ghi đè file. Chỉ bật khi thật sự cần pipe/redirect và chỉ với lệnh bạn tin cậy. Khi tắt, executable và từng dòng tham số được truyền thẳng, không qua shell.';
+export const shellWarningTitle = (): string => translate('actions.shell.title');
+export const shellWarningText = (): string => translate('actions.shell.text');
 
 const LIMITS = { name: 200, category: 50, executable: 4096, arg: 8192, args: 200, cwd: 4096 };
 
@@ -65,34 +65,36 @@ export function parseArgs(text: string): string[] {
 export function validateActionForm(values: ActionFormValues): ActionFormErrors {
   const errors: ActionFormErrors = {};
   const name = values.name.trim();
-  if (!name) errors.name = 'Nhập tên action.';
-  else if (name.length > LIMITS.name) errors.name = `Tên tối đa ${LIMITS.name} ký tự.`;
+  if (!name) errors.name = translate('actions.val.nameRequired');
+  else if (name.length > LIMITS.name)
+    errors.name = translate('actions.val.nameMax', { max: LIMITS.name });
 
   const category = values.category.trim();
-  if (!category) errors.category = 'Nhập nhóm (ví dụ build, run, test).';
+  if (!category) errors.category = translate('actions.val.categoryRequired');
   else if (category.length > LIMITS.category) {
-    errors.category = `Nhóm tối đa ${LIMITS.category} ký tự.`;
+    errors.category = translate('actions.val.categoryMax', { max: LIMITS.category });
   }
 
   const executable = values.executable.trim();
-  if (!executable) errors.executable = 'Nhập lệnh thực thi (ví dụ npm).';
+  if (!executable) errors.executable = translate('actions.val.executableRequired');
   else if (executable.length > LIMITS.executable) {
-    errors.executable = `Tối đa ${LIMITS.executable} ký tự.`;
+    errors.executable = translate('actions.val.max', { max: LIMITS.executable });
   }
 
   const args = parseArgs(values.argsText);
-  if (args.length > LIMITS.args) errors.argsText = `Tối đa ${LIMITS.args} tham số.`;
+  if (args.length > LIMITS.args)
+    errors.argsText = translate('actions.val.argsMax', { max: LIMITS.args });
   else if (args.some((arg) => arg.length > LIMITS.arg)) {
-    errors.argsText = `Mỗi tham số tối đa ${LIMITS.arg} ký tự.`;
+    errors.argsText = translate('actions.val.argMax', { max: LIMITS.arg });
   }
 
   if (values.workingDirectory.trim().length > LIMITS.cwd) {
-    errors.workingDirectory = `Tối đa ${LIMITS.cwd} ký tự.`;
+    errors.workingDirectory = translate('actions.val.max', { max: LIMITS.cwd });
   }
 
   if (values.port !== null && values.port !== undefined) {
     if (!Number.isInteger(values.port) || values.port < 1 || values.port > 65_535) {
-      errors.port = 'Cổng là số nguyên từ 1 đến 65535, hoặc để trống.';
+      errors.port = translate('actions.val.port');
     }
   }
 
@@ -102,11 +104,11 @@ export function validateActionForm(values: ActionFormValues): ActionFormErrors {
       values.timeoutMs < 1 ||
       values.timeoutMs > 86_400_000
     ) {
-      errors.timeoutMs = 'Timeout là số nguyên từ 1 đến 86.400.000 ms (24 giờ), hoặc để trống.';
+      errors.timeoutMs = translate('actions.val.timeout');
     }
   }
   if (!Number.isInteger(values.maxAttempts) || values.maxAttempts < 1 || values.maxAttempts > 10) {
-    errors.maxAttempts = 'Số lần thử là số nguyên từ 1 đến 10.';
+    errors.maxAttempts = translate('actions.val.attempts');
   }
   return errors;
 }

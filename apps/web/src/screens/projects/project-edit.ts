@@ -1,5 +1,6 @@
 import type { ProjectDto } from '@dwp/contracts';
 import { ApiClientError } from '../../api/client';
+import { describeError, errorCodeOf, translate } from '../../i18n';
 import type { ModuleInput, ProjectPatch } from '../../api/projects';
 
 // Pure model of the project edit, module and duplicate forms (no React, unit-tested).
@@ -94,31 +95,31 @@ export function validateProjectForm(
   project: Pick<ProjectDto, 'path'>,
 ): FormErrors<ProjectField> {
   const errors: FormErrors<ProjectField> = {};
-  if (trim(values.name) === '') errors.name = 'Nhập tên project.';
+  if (trim(values.name) === '') errors.name = translate('projects.val.nameRequired');
   else if (trim(values.name).length > projectNameMax) {
-    errors.name = `Tên tối đa ${projectNameMax} ký tự.`;
+    errors.name = translate('projects.val.nameMax', { max: projectNameMax });
   }
   if (values.description.length > descriptionMax) {
-    errors.description = `Mô tả tối đa ${descriptionMax} ký tự.`;
+    errors.description = translate('projects.val.descMax', { max: descriptionMax });
   }
   for (const field of ['projectType', 'language', 'framework'] as const) {
     if (trim(values[field]).length > shortFieldMax) {
-      errors[field] = `Tối đa ${shortFieldMax} ký tự.`;
+      errors[field] = translate('projects.val.fieldMax', { max: shortFieldMax });
     }
   }
   const directory = trim(values.workingDirectory);
-  if (directory === '')
-    errors.workingDirectory = 'Nhập thư mục làm việc (ví dụ . hoặc packages/api).';
-  else if (directory.length > pathMax) errors.workingDirectory = `Tối đa ${pathMax} ký tự.`;
+  if (directory === '') errors.workingDirectory = translate('projects.val.dirRequired');
+  else if (directory.length > pathMax)
+    errors.workingDirectory = translate('projects.val.fieldMax', { max: pathMax });
   else if (!isInsideProject(project.path, directory)) {
-    errors.workingDirectory = 'Thư mục làm việc phải nằm trong thư mục project.';
+    errors.workingDirectory = translate('projects.val.dirInside');
   }
   if (!parsePort(values.defaultPort).valid) {
-    errors.defaultPort = 'Cổng phải là số nguyên từ 1 đến 65535, hoặc để trống.';
+    errors.defaultPort = translate('projects.val.port');
   }
   const tooLong = values.tags.find((tag) => trim(tag).length > tagMax);
-  if (tooLong !== undefined) errors.tags = `Mỗi tag tối đa ${tagMax} ký tự.`;
-  else if (values.tags.length > 100) errors.tags = 'Tối đa 100 tag.';
+  if (tooLong !== undefined) errors.tags = translate('projects.val.tagMax', { max: tagMax });
+  else if (values.tags.length > 100) errors.tags = translate('projects.val.tagsMax');
   return errors;
 }
 
@@ -177,18 +178,18 @@ export function validateModuleForm(
   project: Pick<ProjectDto, 'path'>,
 ): FormErrors<ModuleField> {
   const errors: FormErrors<ModuleField> = {};
-  if (trim(values.name) === '') errors.name = 'Nhập tên module.';
+  if (trim(values.name) === '') errors.name = translate('projects.val.moduleNameRequired');
   else if (trim(values.name).length > projectNameMax)
-    errors.name = `Tối đa ${projectNameMax} ký tự.`;
-  if (trim(values.kind) === '') errors.kind = 'Nhập loại module (ví dụ service, library).';
-  else if (trim(values.kind).length > shortFieldMax) errors.kind = `Tối đa ${shortFieldMax} ký tự.`;
+    errors.name = translate('projects.val.fieldMax', { max: projectNameMax });
+  if (trim(values.kind) === '') errors.kind = translate('projects.val.moduleKindRequired');
+  else if (trim(values.kind).length > shortFieldMax)
+    errors.kind = translate('projects.val.fieldMax', { max: shortFieldMax });
   const path = trim(values.path);
-  if (path === '')
-    errors.path = 'Nhập thư mục của module, tính từ thư mục project (ví dụ apps/web).';
+  if (path === '') errors.path = translate('projects.val.modulePathRequired');
   else if (!isInsideProject(project.path, path))
-    errors.path = 'Thư mục module phải nằm trong project.';
+    errors.path = translate('projects.val.modulePathInside');
   if (!parsePort(values.defaultPort).valid) {
-    errors.defaultPort = 'Cổng phải là số nguyên từ 1 đến 65535, hoặc để trống.';
+    errors.defaultPort = translate('projects.val.port');
   }
   return errors;
 }
@@ -205,7 +206,7 @@ export function toModuleInput(values: ModuleFormValues): ModuleInput {
 // --- Duplicate and clone ---------------------------------------------------------------------
 
 export function duplicateName(name: string): string {
-  return `${name} (bản sao)`;
+  return translate('projects.dup.name', { name });
 }
 
 export const duplicateKindLabels = {
@@ -214,23 +215,50 @@ export const duplicateKindLabels = {
   action: 'Action',
 } as const;
 
+// Project-domain error codes (details.errorCode). A server that predates them only sends the generic
+// API code, which is mapped onto the same wording.
+const LEGACY_PROJECT_CODE: Record<string, string> = {
+  PATH_NOT_ALLOWED: 'PROJECT_PATH_NOT_ALLOWED',
+  CONFLICT: 'PROJECT_PATH_CONFLICT',
+  NOT_FOUND: 'PROJECT_NOT_FOUND',
+  VALIDATION_FAILED: 'REQUEST_VALIDATION_FAILED',
+};
+const LEGACY_DUPLICATE_CODE: Record<string, string> = {
+  ...LEGACY_PROJECT_CODE,
+  VALIDATION_FAILED: 'PROJECT_SAME_PATH',
+};
+
+function projectCodeOf(error: ApiClientError, legacy: Record<string, string>): string | undefined {
+  return errorCodeOf(error) ?? legacy[error.code];
+}
+
+/** Wording of a project failure; `code` is the project-domain code that was recognised. */
+function describeProjectFailure(
+  error: ApiClientError,
+  scope: 'project' | 'projectDup',
+  legacy: Record<string, string>,
+): { code: string | undefined; text: string } {
+  const code = projectCodeOf(error, legacy);
+  // Rebuild the error with the resolved code so describeError finds the dictionary entry.
+  const resolved =
+    code !== undefined && errorCodeOf(error) !== code
+      ? new ApiClientError(
+          error.status,
+          error.code,
+          error.message,
+          { ...error.details, errorCode: code },
+          error.requestId,
+        )
+      : error;
+  return { code, text: describeError(resolved, { scope }).description };
+}
+
 /** User-facing text for a failed `POST /projects/:id/duplicate`. */
 export function describeDuplicateError(error: unknown): string {
   if (!(error instanceof ApiClientError)) {
-    return error instanceof Error ? error.message : 'Không nhân bản được record.';
+    return error instanceof Error ? error.message : translate('projects.dup.unknownError');
   }
-  switch (error.code) {
-    case 'VALIDATION_FAILED':
-      return 'Thư mục này trùng thư mục của project nguồn. Mỗi thư mục chỉ có một record project, hãy chọn thư mục khác.';
-    case 'CONFLICT':
-      return 'Đã có project khác dùng thư mục này. Mỗi thư mục chỉ có một record project, hãy chọn thư mục khác.';
-    case 'PATH_NOT_ALLOWED':
-      return 'Thư mục không được phép: phải là thư mục có thật, không phải thư mục hệ thống hay nhạy cảm.';
-    case 'NOT_FOUND':
-      return 'Project nguồn không còn tồn tại.';
-    default:
-      return error.message;
-  }
+  return describeProjectFailure(error, 'projectDup', LEGACY_DUPLICATE_CODE).text;
 }
 
 // --- Server errors ----------------------------------------------------------------------------
@@ -238,22 +266,12 @@ export function describeDuplicateError(error: unknown): string {
 /** User-facing text for a failed save; `field` is set when the problem belongs to one input. */
 export function describeProjectError(error: unknown): { message: string; field?: ProjectField } {
   if (!(error instanceof ApiClientError)) {
-    return { message: error instanceof Error ? error.message : 'Không lưu được thay đổi.' };
+    return {
+      message: error instanceof Error ? error.message : translate('projects.edit.unknownError'),
+    };
   }
-  switch (error.code) {
-    case 'PATH_NOT_ALLOWED':
-      return {
-        message:
-          'Thư mục không được phép: phải là thư mục có thật và nằm trong project (không thoát ra ngoài, kể cả qua symlink).',
-        field: 'workingDirectory',
-      };
-    case 'CONFLICT':
-      return { message: 'Đã có project hoặc bản ghi khác dùng đường dẫn này.' };
-    case 'NOT_FOUND':
-      return { message: 'Project không còn tồn tại; có thể record đã bị xóa.' };
-    case 'VALIDATION_FAILED':
-      return { message: `Máy chủ từ chối dữ liệu: ${error.message}` };
-    default:
-      return { message: error.message };
-  }
+  const { code, text } = describeProjectFailure(error, 'project', LEGACY_PROJECT_CODE);
+  return code === 'PROJECT_PATH_NOT_ALLOWED'
+    ? { message: text, field: 'workingDirectory' }
+    : { message: text };
 }

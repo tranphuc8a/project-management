@@ -1,1 +1,118 @@
-export const actions = {} as const;
+// Actions of a project: form, list/run panel, port preflight dialog.
+export const actions = {
+  // Validation and shell warning (action-form)
+  'actions.val.nameRequired': 'Nhập tên action.',
+  'actions.val.nameMax': 'Tên tối đa {max} ký tự.',
+  'actions.val.categoryRequired': 'Nhập nhóm (ví dụ build, run, test).',
+  'actions.val.categoryMax': 'Nhóm tối đa {max} ký tự.',
+  'actions.val.executableRequired': 'Nhập lệnh thực thi (ví dụ npm).',
+  'actions.val.max': 'Tối đa {max} ký tự.',
+  'actions.val.argsMax': 'Tối đa {max} tham số.',
+  'actions.val.argMax': 'Mỗi tham số tối đa {max} ký tự.',
+  'actions.val.port': 'Cổng là số nguyên từ 1 đến 65535, hoặc để trống.',
+  'actions.val.timeout': 'Timeout là số nguyên từ 1 đến 86.400.000 ms (24 giờ), hoặc để trống.',
+  'actions.val.attempts': 'Số lần thử là số nguyên từ 1 đến 10.',
+  'actions.shell.title': 'Chạy qua shell có thể thực thi thêm lệnh ngoài ý muốn',
+  'actions.shell.text':
+    'Khi bật, toàn bộ dòng lệnh được shell diễn giải: các ký tự như ; | & $ ` > có thể nối thêm lệnh, mở rộng biến hoặc ghi đè file. Chỉ bật khi thật sự cần pipe/redirect và chỉ với lệnh bạn tin cậy. Khi tắt, executable và từng dòng tham số được truyền thẳng, không qua shell.',
+  // ActionFormModal
+  'actions.form.savedEdit': 'Đã lưu action.',
+  'actions.form.savedNew': 'Đã thêm action.',
+  'actions.form.cwdInside':
+    'Thư mục làm việc phải nằm trong thư mục project (kể cả khi đi qua symlink).',
+  'actions.form.envFailed':
+    '{title}: {description} Action đã được lưu; chưa áp dụng được env profile.',
+  'actions.form.editTitle': 'Sửa action {name}',
+  'actions.form.addTitle': 'Thêm action',
+  'actions.form.saveOk': 'Lưu action',
+  'actions.form.addOk': 'Thêm action',
+  'actions.form.cancel': 'Hủy',
+  'actions.form.name': 'Tên',
+  'actions.form.category': 'Nhóm',
+  'actions.form.categoryExtra':
+    'Ví dụ build, run, test. Nút Build/Run trong danh sách project dùng nhóm build và run.',
+  'actions.form.executable': 'Lệnh thực thi',
+  'actions.form.args': 'Tham số',
+  'actions.form.argsExtra': 'Mỗi dòng là một tham số; dòng trống bị bỏ qua.',
+  'actions.form.useShell': 'Chạy qua shell',
+  'actions.form.cwd': 'Thư mục làm việc',
+  'actions.form.cwdExtra': 'Để trống để dùng thư mục của project: {dir}',
+  'actions.form.port': 'Cổng (TCP)',
+  'actions.form.portExtra':
+    'Để trống nếu action không mở cổng. Khi có cổng, portal kiểm tra cổng còn trống trước khi chạy và gợi ý cổng thay thế nếu bị chiếm.',
+  'actions.form.portPlaceholder': 'Ví dụ 3000',
+  'actions.form.timeout': 'Timeout (ms)',
+  'actions.form.timeoutExtra':
+    'Để trống nếu không giới hạn; quá hạn thì execution chuyển sang “Quá thời gian”.',
+  'actions.form.attempts': 'Số lần thử tối đa',
+  'actions.form.attemptsExtra':
+    'Thất bại sẽ được thử lại tới giới hạn này; hủy thủ công không thử lại.',
+  'actions.form.env': 'Env profile',
+  'actions.form.envLoadError': 'Không tải được danh sách profile.',
+  'actions.form.envExtra':
+    'Biến của profile được trộn vào môi trường khi chạy action. Dùng nút “Xem biến môi trường” trên action để xem kết quả giải biến.',
+  'actions.form.envPlaceholder': 'Không dùng profile',
+  'actions.form.description': 'Mô tả',
+  'actions.form.preview1': 'Lệnh sẽ chạy',
+  'actions.form.previewShell': ' (qua shell)',
+  'actions.form.previewAt': ' tại ',
+  'actions.form.previewEmpty': '(chưa nhập lệnh)',
+  'actions.form.saveFailed': 'Không lưu được action',
+  // ActionsPanel
+  'actions.panel.envTitle': 'Biến môi trường của {name}',
+  'actions.panel.close': 'Đóng',
+  'actions.panel.deleted': 'Đã xóa action {name}.',
+  'actions.panel.delTitle': 'Xóa action {name}?',
+  'actions.panel.delOk': 'Xóa action',
+  'actions.panel.delBody1': 'Action ',
+  'actions.panel.delBody2': ' (',
+  'actions.panel.delBody3':
+    ') sẽ bị xóa khỏi project. Các nút Build/Run dùng action này sẽ biến mất.',
+  'actions.panel.delHistory1': 'Lịch sử các lần chạy đã có ',
+  'actions.panel.delHistory2': 'vẫn được giữ',
+  'actions.panel.delHistory3': ' trong màn hình Executions.',
+  'actions.panel.activeTitle': 'Action đang có lượt chạy',
+  'actions.panel.activeDesc':
+    'Lượt chạy {state} sẽ không bị dừng khi xóa action. Hãy Stop nó trước nếu muốn kết thúc tiến trình.',
+  'actions.panel.delFailed': 'Không xóa được action',
+  'actions.panel.heading': 'Actions ({n})',
+  'actions.panel.add': 'Thêm action',
+  'actions.panel.empty': 'Chưa có action',
+  'actions.panel.emptyHint':
+    'Project này chưa lưu action nào. Thêm một action để chạy build, run hoặc test.',
+  'actions.panel.modeLabel': 'Chế độ chạy:',
+  'actions.panel.concurrent': 'Đồng thời',
+  'actions.panel.sequential': 'Tuần tự',
+  'actions.panel.sequentialHint':
+    'Xếp hàng sau các lượt chạy tuần tự khác, mỗi lượt chạy lần lượt.',
+  'actions.panel.concurrentHint': 'Chạy ngay khi còn chỗ trống (tối đa 4 execution cùng lúc).',
+  'actions.panel.failed': 'Thao tác thất bại',
+  'actions.panel.shellTip': 'Chạy qua shell: ký tự đặc biệt trong lệnh được shell diễn giải.',
+  'actions.panel.tagShell': 'shell',
+  'actions.panel.tagTimeout': 'timeout {value}',
+  'actions.panel.tagPort': 'cổng {port}',
+  'actions.panel.tagAttempts': 'tối đa {n} lần',
+  'actions.panel.run': 'Chạy {name}',
+  'actions.panel.envAria': 'Xem biến môi trường của {name}',
+  'actions.panel.editAria': 'Sửa {name}',
+  'actions.panel.deleteAria': 'Xóa {name}',
+  // PortPreflight
+  'actions.preflight.checkFailed': 'Không kiểm tra được cổng của {name}',
+  'actions.preflight.cancel': 'Hủy',
+  'actions.preflight.runAnyway': 'Chạy vẫn',
+  'actions.preflight.unknownTitle': 'Portal không biết cổng có còn trống hay không',
+  'actions.preflight.title': 'Cổng {port} đang được sử dụng',
+  'actions.preflight.change': 'Đổi cổng của action sang {port}',
+  'actions.preflight.body1': 'Action ',
+  'actions.preflight.body2': ' dùng cổng ',
+  'actions.preflight.body3':
+    ' nhưng cổng này đang bị chiếm. Chạy ngay có thể làm action thất bại vì không bind được cổng.',
+  'actions.preflight.owner': 'Chủ của cổng',
+  'actions.preflight.viewProcess': 'Xem process {pid} trong Processes',
+  'actions.preflight.noStop': 'Portal không tự dừng chủ của cổng.',
+  'actions.preflight.pick':
+    'Chọn một cổng thay thế còn trống để đổi cổng của action rồi chạy ngay.',
+  'actions.preflight.noneNearby':
+    'Không tìm thấy cổng thay thế gần đó; bạn có thể chạy vẫn hoặc hủy.',
+  'actions.preflight.changeFailed': 'Không đổi được cổng của action',
+} as const;

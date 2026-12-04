@@ -13,6 +13,7 @@ import type { ExecutionDto, RunActionRequest } from '@dwp/contracts';
 import { deleteAction, executionKeys, type ActionDto } from '../../api/executions';
 import { projectKeys } from '../../api/projects';
 import { EmptyState, InlineError } from '../../design-system';
+import { describeError, useT } from '../../i18n';
 import type { ProjectExecutionControls } from '../projects/executions';
 import { runBlockReason } from '../projects/project-executions';
 import { ExecutionStatus } from '../projects/ExecutionStatus';
@@ -46,12 +47,13 @@ type Props = {
 
 /** Resolved, masked environment of one action: what it would receive and what is missing. */
 function ActionEnvPreviewModal({ action, onClose }: { action: ActionDto; onClose: () => void }) {
+  const { t } = useT();
   return (
     <Modal
       open
-      title={`Biến môi trường của ${action.name}`}
+      title={t('actions.panel.envTitle', { name: action.name })}
       width={760}
-      footer={<Button onClick={onClose}>Đóng</Button>}
+      footer={<Button onClick={onClose}>{t('actions.panel.close')}</Button>}
       onCancel={onClose}
       styles={{ body: { maxHeight: '65vh', overflowY: 'auto' } }}
     >
@@ -71,6 +73,7 @@ function DeleteActionModal({
   activeExecution: ExecutionDto | undefined;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const remove = useMutation({
@@ -79,37 +82,45 @@ function DeleteActionModal({
       await queryClient.invalidateQueries({ queryKey: projectKeys.actions(projectId) });
       await queryClient.invalidateQueries({ queryKey: projectKeys.lists });
       await queryClient.invalidateQueries({ queryKey: executionKeys.lists });
-      void message.success(`Đã xóa action ${action.name}.`);
+      void message.success(t('actions.panel.deleted', { name: action.name }));
       onClose();
     },
   });
   return (
     <Modal
       open
-      title={`Xóa action ${action.name}?`}
-      okText="Xóa action"
-      cancelText="Hủy"
+      title={t('actions.panel.delTitle', { name: action.name })}
+      okText={t('actions.panel.delOk')}
+      cancelText={t('projects.btn.cancel')}
       okButtonProps={{ danger: true, loading: remove.isPending }}
       onOk={() => remove.mutate()}
       onCancel={onClose}
     >
       <Typography.Paragraph>
-        Action <strong>{action.name}</strong> (<code>{describeCommand(action)}</code>) sẽ bị xóa
-        khỏi project. Các nút Build/Run dùng action này sẽ biến mất.
+        {t('actions.panel.delBody1')}
+        <strong>{action.name}</strong>
+        {t('actions.panel.delBody2')}
+        <code>{describeCommand(action)}</code>
+        {t('actions.panel.delBody3')}
       </Typography.Paragraph>
       <Typography.Paragraph>
-        Lịch sử các lần chạy đã có <strong>vẫn được giữ</strong> trong màn hình Executions.
+        {t('actions.panel.delHistory1')}
+        <strong>{t('actions.panel.delHistory2')}</strong>
+        {t('actions.panel.delHistory3')}
       </Typography.Paragraph>
       {activeExecution ? (
         <Alert
           type="warning"
           showIcon
-          title="Action đang có lượt chạy"
-          description={`Lượt chạy ${stateLabel(activeExecution.state)} sẽ không bị dừng khi xóa action. Hãy Stop nó trước nếu muốn kết thúc tiến trình.`}
+          title={t('actions.panel.activeTitle')}
+          description={t('actions.panel.activeDesc', { state: stateLabel(activeExecution.state) })}
         />
       ) : null}
       {remove.isError ? (
-        <InlineError title="Không xóa được action" description={remove.error.message} />
+        <InlineError
+          title={t('actions.panel.delFailed')}
+          description={describeError(remove.error).description}
+        />
       ) : null}
     </Modal>
   );
@@ -123,6 +134,7 @@ export function ActionsPanel({
   controls,
   activeByAction,
 }: Props) {
+  const { t } = useT();
   const [mode, setMode] = useState<RunMode>('concurrent');
   const [editing, setEditing] = useState<ActionDto | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ActionDto | null>(null);
@@ -133,24 +145,24 @@ export function ActionsPanel({
     <section className="dwp-project-panel" aria-labelledby="actions-heading">
       <div className="dwp-project-form-row">
         <Typography.Title level={3} id="actions-heading" className="dwp-project-section-title">
-          Actions ({actions.length})
+          {t('actions.panel.heading', { n: actions.length })}
         </Typography.Title>
         <span className="dwp-projects-toolbar-spacer" />
         <Button icon={<PlusOutlined aria-hidden="true" />} onClick={() => setEditing('new')}>
-          Thêm action
+          {t('actions.panel.add')}
         </Button>
       </div>
 
       {actions.length === 0 ? (
         <EmptyState
           compact
-          title="Chưa có action"
-          description="Project này chưa lưu action nào. Thêm một action để chạy build, run hoặc test."
+          title={t('actions.panel.empty')}
+          description={t('actions.panel.emptyHint')}
         />
       ) : (
         <>
           <div className="dwp-project-form-row">
-            <Typography.Text id="run-mode-label">Chế độ chạy:</Typography.Text>
+            <Typography.Text id="run-mode-label">{t('actions.panel.modeLabel')}</Typography.Text>
             <div role="group" aria-labelledby="run-mode-label">
               <Radio.Group
                 size="small"
@@ -158,19 +170,22 @@ export function ActionsPanel({
                 value={mode}
                 onChange={(event) => setMode(event.target.value as RunMode)}
                 options={[
-                  { value: 'concurrent', label: 'Đồng thời' },
-                  { value: 'sequential', label: 'Tuần tự' },
+                  { value: 'concurrent', label: t('actions.panel.concurrent') },
+                  { value: 'sequential', label: t('actions.panel.sequential') },
                 ]}
               />
             </div>
             <Typography.Text type="secondary">
               {mode === 'sequential'
-                ? 'Xếp hàng sau các lượt chạy tuần tự khác, mỗi lượt chạy lần lượt.'
-                : 'Chạy ngay khi còn chỗ trống (tối đa 4 execution cùng lúc).'}
+                ? t('actions.panel.sequentialHint')
+                : t('actions.panel.concurrentHint')}
             </Typography.Text>
           </div>
           {controls.error ? (
-            <InlineError title="Thao tác thất bại" description={describeRunError(controls.error)} />
+            <InlineError
+              title={t('actions.panel.failed')}
+              description={describeRunError(controls.error)}
+            />
           ) : null}
           <ul className="dwp-project-action-list">
             {actions.map((action) => {
@@ -183,21 +198,27 @@ export function ActionsPanel({
                     <span>
                       <strong>{action.name}</strong> <Tag>{action.category}</Tag>
                       {action.useShell ? (
-                        <Tooltip title="Chạy qua shell: ký tự đặc biệt trong lệnh được shell diễn giải.">
+                        <Tooltip title={t('actions.panel.shellTip')}>
                           <Tag
                             icon={<WarningFilled aria-hidden="true" />}
                             className="dwp-tag-caution"
                           >
-                            shell
+                            {t('actions.panel.tagShell')}
                           </Tag>
                         </Tooltip>
                       ) : null}
                       {action.timeoutMs ? (
-                        <Tag>timeout {formatDuration(action.timeoutMs)}</Tag>
+                        <Tag>
+                          {t('actions.panel.tagTimeout', {
+                            value: formatDuration(action.timeoutMs),
+                          })}
+                        </Tag>
                       ) : null}
-                      {action.port ? <Tag>cổng {action.port}</Tag> : null}
+                      {action.port ? (
+                        <Tag>{t('actions.panel.tagPort', { port: action.port })}</Tag>
+                      ) : null}
                       {(action.maxAttempts ?? 1) > 1 ? (
-                        <Tag>tối đa {action.maxAttempts} lần</Tag>
+                        <Tag>{t('actions.panel.tagAttempts', { n: action.maxAttempts ?? 1 })}</Tag>
                       ) : null}
                     </span>
                     <Typography.Text
@@ -233,22 +254,22 @@ export function ActionsPanel({
                       {...(blockReason ? { 'aria-describedby': reasonId } : {})}
                       onClick={() => preflight.requestRun(action, runRequestFor(mode))}
                     >
-                      Chạy {action.name}
+                      {t('actions.panel.run', { name: action.name })}
                     </Button>
                     <Button
                       icon={<EnvironmentOutlined aria-hidden="true" />}
-                      aria-label={`Xem biến môi trường của ${action.name}`}
+                      aria-label={t('actions.panel.envAria', { name: action.name })}
                       onClick={() => setPreviewing(action)}
                     />
                     <Button
                       icon={<EditOutlined aria-hidden="true" />}
-                      aria-label={`Sửa ${action.name}`}
+                      aria-label={t('actions.panel.editAria', { name: action.name })}
                       onClick={() => setEditing(action)}
                     />
                     <Button
                       danger
                       icon={<DeleteOutlined aria-hidden="true" />}
-                      aria-label={`Xóa ${action.name}`}
+                      aria-label={t('actions.panel.deleteAria', { name: action.name })}
                       onClick={() => setDeleting(action)}
                     />
                   </div>

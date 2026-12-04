@@ -1,4 +1,5 @@
 import type { ExecutionDto, ExecutionQueueDto, ExecutionStateDto } from '@dwp/contracts';
+import { translate } from '../../i18n';
 import { isActiveState, stateLabel } from '../executions/execution-state';
 
 /** Every queued/starting/running execution that belongs to one project (running ones first). */
@@ -42,8 +43,8 @@ export function upsertInQueue(
 export function runBlockReason(execution: ExecutionDto | undefined): string | null {
   if (!execution || !isActiveState(execution.state)) return null;
   return execution.state === 'queued'
-    ? 'Action này đang trong hàng đợi; chờ tới lượt chạy hoặc hủy trước khi chạy lại.'
-    : `Action này ${stateLabel(execution.state)}; chờ kết thúc hoặc Stop trước khi chạy lại.`;
+    ? translate('projects.exec.blockQueued')
+    : translate('projects.exec.blockActive', { state: stateLabel(execution.state) });
 }
 
 export type ExecutionChoice = { id: string; actionName: string; state: ExecutionStateDto };

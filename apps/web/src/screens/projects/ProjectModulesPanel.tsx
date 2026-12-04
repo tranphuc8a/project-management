@@ -11,6 +11,7 @@ import {
   updateModule,
 } from '../../api/projects';
 import { EmptyState, InlineError, LoadingState } from '../../design-system';
+import { describeError, useT } from '../../i18n';
 import {
   describeProjectError,
   emptyModuleForm,
@@ -29,6 +30,7 @@ function ModuleFormModal({
   module?: ProjectModuleDto;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const [values, setValues] = useState<ModuleFormValues>(
@@ -57,7 +59,7 @@ function ModuleFormModal({
         : createModule(project.id, toModuleInput(values)),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: projectKeys.modules(project.id) });
-      void message.success(module ? 'Đã lưu module.' : 'Đã thêm module.');
+      void message.success(t(module ? 'projects.modules.saved' : 'projects.modules.added'));
       onClose();
     },
     onError: (failure) => setServerError(describeProjectError(failure).message),
@@ -70,9 +72,13 @@ function ModuleFormModal({
   return (
     <Modal
       open
-      title={module ? `Sửa module ${module.name}` : 'Thêm module'}
-      okText={module ? 'Lưu module' : 'Thêm module'}
-      cancelText="Hủy"
+      title={
+        module
+          ? t('projects.modules.editTitle', { name: module.name })
+          : t('projects.modules.addTitle')
+      }
+      okText={module ? t('projects.modules.saveOk') : t('projects.modules.addOk')}
+      cancelText={t('projects.btn.cancel')}
       okButtonProps={{ loading: save.isPending }}
       onOk={submit}
       onCancel={onClose}
@@ -80,7 +86,7 @@ function ModuleFormModal({
     >
       <Form layout="vertical" onFinish={submit} requiredMark="optional">
         <Form.Item
-          label="Tên module"
+          label={t('projects.modules.nameLabel')}
           htmlFor="module-name"
           required
           validateStatus={error('name') ? 'error' : ''}
@@ -93,10 +99,10 @@ function ModuleFormModal({
           />
         </Form.Item>
         <Form.Item
-          label="Thư mục module"
+          label={t('projects.modules.pathLabel')}
           htmlFor="module-path"
           required
-          extra="Thư mục có thật, tính từ thư mục project (ví dụ apps/web)."
+          extra={t('projects.modules.pathExtra')}
           validateStatus={error('path') ? 'error' : ''}
           help={error('path')}
         >
@@ -107,7 +113,7 @@ function ModuleFormModal({
           />
         </Form.Item>
         <Form.Item
-          label="Loại"
+          label={t('projects.modules.kindLabel')}
           htmlFor="module-kind"
           required
           validateStatus={error('kind') ? 'error' : ''}
@@ -116,12 +122,12 @@ function ModuleFormModal({
           <Input
             id="module-kind"
             value={values.kind}
-            placeholder="service, library, app…"
+            placeholder={t('projects.modules.kindPlaceholder')}
             onChange={(event) => set('kind', event.target.value)}
           />
         </Form.Item>
         <Form.Item
-          label="Cổng mặc định"
+          label={t('projects.label.port')}
           htmlFor="module-port"
           validateStatus={error('defaultPort') ? 'error' : ''}
           help={error('defaultPort')}
@@ -134,7 +140,7 @@ function ModuleFormModal({
           />
         </Form.Item>
         {serverError ? (
-          <InlineError title="Không lưu được module" description={serverError} />
+          <InlineError title={t('projects.modules.saveFailed')} description={serverError} />
         ) : null}
       </Form>
     </Modal>
@@ -150,6 +156,7 @@ function DeleteModuleModal({
   module: ProjectModuleDto;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const { message } = AntdApp.useApp();
   const remove = useMutation({
@@ -157,26 +164,31 @@ function DeleteModuleModal({
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: projectKeys.modules(projectId) });
       void queryClient.invalidateQueries({ queryKey: projectKeys.actions(projectId) });
-      void message.success(`Đã xóa module ${module.name}.`);
+      void message.success(t('projects.modules.deleted', { name: module.name }));
       onClose();
     },
   });
   return (
     <Modal
       open
-      title={`Xóa module ${module.name}?`}
-      okText="Xóa module"
-      cancelText="Hủy"
+      title={t('projects.modules.delTitle', { name: module.name })}
+      okText={t('projects.modules.delOk')}
+      cancelText={t('projects.btn.cancel')}
       okButtonProps={{ danger: true, loading: remove.isPending }}
       onOk={() => remove.mutate()}
       onCancel={onClose}
     >
       <Typography.Paragraph>
-        Record module <strong>{module.name}</strong> ({module.path}) bị xóa khỏi portal. Thư mục và
-        file của module <strong>không bị xóa</strong>; action gắn với module vẫn thuộc project.
+        {t('projects.modules.delBody1')}
+        <strong>{module.name}</strong> ({module.path}){t('projects.modules.delBody2')}
+        <strong>{t('projects.modules.delBody3')}</strong>
+        {t('projects.modules.delBody4')}
       </Typography.Paragraph>
       {remove.isError ? (
-        <InlineError title="Không xóa được module" description={remove.error.message} />
+        <InlineError
+          title={t('projects.modules.delFailed')}
+          description={describeError(remove.error).description}
+        />
       ) : null}
     </Modal>
   );
@@ -184,6 +196,7 @@ function DeleteModuleModal({
 
 /** Modules of a project: list plus add, edit and (confirmed) delete. */
 export function ProjectModulesPanel({ project }: { project: ProjectDto }) {
+  const { t } = useT();
   const [editing, setEditing] = useState<ProjectModuleDto | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ProjectModuleDto | null>(null);
   const modules = useQuery({
@@ -195,52 +208,54 @@ export function ProjectModulesPanel({ project }: { project: ProjectDto }) {
     <section className="dwp-project-panel" aria-labelledby="modules-heading">
       <div className="dwp-project-form-row">
         <Typography.Title level={3} id="modules-heading" className="dwp-project-section-title">
-          Modules ({modules.data?.length ?? 0})
+          {t('projects.modules.heading', { n: modules.data?.length ?? 0 })}
         </Typography.Title>
         <span className="dwp-projects-toolbar-spacer" />
         <Button icon={<PlusOutlined aria-hidden="true" />} onClick={() => setEditing('new')}>
-          Thêm module
+          {t('projects.modules.add')}
         </Button>
       </div>
       {modules.isPending ? (
-        <LoadingState label="Đang tải modules" />
+        <LoadingState label={t('projects.modules.loading')} />
       ) : modules.isError ? (
         <InlineError
-          title="Không tải được modules"
-          description={modules.error.message}
+          title={t('projects.modules.loadError')}
+          description={describeError(modules.error).description}
           onRetry={() => void modules.refetch()}
         />
       ) : modules.data.length === 0 ? (
         <EmptyState
           compact
-          title="Project này chưa có module"
-          description="Module là một thư mục con có thể có cổng và action riêng."
+          title={t('projects.modules.empty')}
+          description={t('projects.modules.emptyHint')}
         />
       ) : (
-        <ul className="dwp-project-action-list" aria-label="Danh sách module">
+        <ul className="dwp-project-action-list" aria-label={t('projects.modules.listAria')}>
           {modules.data.map((module) => (
             <li key={module.id} className="dwp-project-action-item">
               <span>
                 <strong>{module.name}</strong> <Tag>{module.kind}</Tag> <code>{module.path}</code>
-                {module.defaultPort !== null ? <span> · cổng {module.defaultPort}</span> : null}
+                {module.defaultPort !== null ? (
+                  <span>{t('projects.modules.port', { port: module.defaultPort })}</span>
+                ) : null}
               </span>
               <span className="dwp-project-module-actions">
                 <Button
                   size="small"
                   icon={<EditOutlined aria-hidden="true" />}
-                  aria-label={`Sửa module ${module.name}`}
+                  aria-label={t('projects.modules.editAria', { name: module.name })}
                   onClick={() => setEditing(module)}
                 >
-                  Sửa
+                  {t('projects.btn.edit')}
                 </Button>
                 <Button
                   size="small"
                   danger
                   icon={<DeleteOutlined aria-hidden="true" />}
-                  aria-label={`Xóa module ${module.name}`}
+                  aria-label={t('projects.modules.deleteAria', { name: module.name })}
                   onClick={() => setDeleting(module)}
                 >
-                  Xóa
+                  {t('projects.btn.delete')}
                 </Button>
               </span>
             </li>
