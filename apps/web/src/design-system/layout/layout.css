@@ -158,11 +158,12 @@
 
 /*
  * Narrow page: the bar keeps its title. Text buttons in the actions (tools, primary actions) show
- * their icon only; the text stays for screen readers, so names and tests do not change.
+ * their icon only, and a labelled switch shows only the switch; the text stays for screen
+ * readers, so names and tests do not change.
  */
-@container dwp-page (max-width: 639px) {
+@container dwp-page (max-width: 799px) {
   .dwp-page-bar-actions
-    .ant-btn:has(> .anticon, > .ant-btn-icon)
+    :is(.ant-btn:has(> .anticon, > .ant-btn-icon), label:has(> .ant-switch))
     > span:not(.anticon, .ant-btn-icon) {
     position: absolute;
     width: var(--dwp-visually-hidden-size);
@@ -172,7 +173,9 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
   }
+}
 
+@container dwp-page (max-width: 639px) {
   .dwp-page-bar,
   .dwp-page-content {
     --dwp-gutter: var(--dwp-space-2);
