@@ -816,7 +816,7 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
     await chooseOption(page, '#sync-remote', 'origin');
 
     api.networkFailure = 'AUTH_FAILED';
-    await page.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await page.getByRole('button', { name: /^(loading )?Fetch$/ }).click();
     const auth = page.getByRole('alert').filter({ hasText: 'Remote từ chối xác thực' });
     await expect(auth).toContainText('ssh key');
     await expect(auth).toContainText('credential helper');
@@ -824,7 +824,7 @@ test.describe('fetch, pull and push never guess (mocked API)', () => {
     await expect(auth).toContainText('Permission denied (publickey)');
 
     api.networkFailure = 'REMOTE_UNREACHABLE';
-    await page.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await page.getByRole('button', { name: /^(loading )?Fetch$/ }).click();
     await expect(
       page.getByRole('alert').filter({ hasText: 'Không kết nối được remote' }),
     ).toBeVisible();
