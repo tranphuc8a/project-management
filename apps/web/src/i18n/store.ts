@@ -1,3 +1,4 @@
+import { isLocaleLoaded, loadLocale } from './dictionaries';
 import type { LanguagePreference, Locale } from './types';
 
 /** `localStorage` key of the language choice (read before the first paint). */
@@ -47,13 +48,31 @@ function applyDocumentLanguage(locale: Locale): void {
   if (typeof document !== 'undefined') document.documentElement.lang = locale;
 }
 
-function update(preference: LanguagePreference): void {
-  const locale = resolveLocale(preference);
+/** Latest requested preference; a slower, older dictionary fetch must not overwrite it. */
+let requested: LanguagePreference | null = null;
+
+function commit(preference: LanguagePreference, locale: Locale): void {
   const previous = current();
   if (previous.preference === preference && previous.locale === locale) return;
   snapshot = { preference, locale };
   applyDocumentLanguage(locale);
   for (const listener of listeners) listener();
+}
+
+function update(preference: LanguagePreference): Promise<void> {
+  requested = preference;
+  const locale = resolveLocale(preference);
+  if (isLocaleLoaded(locale)) {
+    commit(preference, locale);
+    return Promise.resolve();
+  }
+  // The language switches once its dictionary is here (a failed fetch keeps the current one).
+  return loadLocale(locale).then(
+    () => {
+      if (requested === preference) commit(preference, locale);
+    },
+    () => undefined,
+  );
 }
 
 export function getLocale(): Locale {
@@ -65,13 +84,13 @@ export function getLanguagePreference(): LanguagePreference {
 }
 
 /** Applies and remembers the choice; other tabs follow through the `storage` event. */
-export function setLanguagePreference(preference: LanguagePreference): void {
+export function setLanguagePreference(preference: LanguagePreference): Promise<void> {
   try {
     window.localStorage.setItem(LANGUAGE_STORAGE_KEY, preference);
   } catch {
     // The choice still applies to this page when storage is unavailable.
   }
-  update(preference);
+  return update(preference);
 }
 
 export function subscribeLocale(listener: () => void): () => void {
@@ -85,22 +104,25 @@ export function subscribeLocale(listener: () => void): () => void {
  * Reads the stored choice, sets `<html lang>` and starts following other tabs (`storage`) and the
  * system language (`languagechange`). Call once before the first paint; safe to call again.
  */
-export function initI18n(): void {
-  if (typeof window === 'undefined') return;
+export function initI18n(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve();
   snapshot = null;
-  applyDocumentLanguage(current().locale);
-  if (initialized) return;
+  const start = current();
+  applyDocumentLanguage(start.locale);
+  const ready = isLocaleLoaded(start.locale)
+    ? Promise.resolve()
+    : loadLocale(start.locale).catch(() => undefined);
+  if (initialized) return ready;
   initialized = true;
   window.addEventListener('storage', (event) => {
     if (event.key !== LANGUAGE_STORAGE_KEY && event.key !== null) return;
-    update(readStored());
+    void update(readStored());
   });
   window.addEventListener('languagechange', () => {
     const { preference, locale } = current();
     if (preference === 'system' && resolveLocale('system') !== locale) {
-      snapshot = null;
-      applyDocumentLanguage(current().locale);
-      for (const listener of listeners) listener();
+      void update('system');
     }
   });
+  return ready;
 }

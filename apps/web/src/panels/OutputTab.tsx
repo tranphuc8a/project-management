@@ -4,7 +4,7 @@ import { Select, Switch, Tooltip } from 'antd';
 import type { ExecutionDto } from '@dwp/contracts';
 import { executionLogUrl } from '../api/executions';
 import { EmptyState, InlineError, LoadingState } from '../design-system';
-import { useT } from '../i18n';
+import { errorText, useT } from '../i18n';
 import { isActiveState, stateLabel } from '../screens/executions/execution-state';
 import { executionPath } from '../screens/executions/ExecutionRow';
 import { OutputViewer } from '../screens/executions/OutputViewer';
@@ -72,7 +72,7 @@ export function OutputTab({
     return (
       <InlineError
         title={t('panel.output.listError')}
-        description={error.message}
+        description={errorText(error)}
         onRetry={retry}
       />
     );
@@ -143,12 +143,12 @@ export function OutputTab({
   return (
     <div className="dwp-panel-output">
       {stop.isError ? (
-        <InlineError title={t('panel.output.stopError')} description={stop.error.message} />
+        <InlineError title={t('panel.output.stopError')} description={errorText(stop.error)} />
       ) : null}
       {historyError ? (
         <InlineError
           title={t('panel.exec.historyError')}
-          description={historyError.message}
+          description={errorText(historyError)}
           onRetry={retry}
         />
       ) : null}

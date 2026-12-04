@@ -1,7 +1,7 @@
 import { Button, Typography } from 'antd';
 import type { ExecutionDto } from '@dwp/contracts';
 import { EmptyState, InlineError, LoadingState } from '../design-system';
-import { useT } from '../i18n';
+import { errorText, useT } from '../i18n';
 import { displayDuration, formatTimestamp } from '../screens/executions/execution-state';
 import { executionPath } from '../screens/executions/ExecutionRow';
 import { StopExecutionButton } from '../screens/executions/StopExecutionButton';
@@ -105,7 +105,11 @@ export function ExecutionsTab({ executions, onShowOutput }: Props) {
 
   if (error) {
     return (
-      <InlineError title={t('panel.exec.queueError')} description={error.message} onRetry={retry} />
+      <InlineError
+        title={t('panel.exec.queueError')}
+        description={errorText(error)}
+        onRetry={retry}
+      />
     );
   }
   if (loading || !data) return <LoadingState label={t('panel.exec.loading')} />;
@@ -135,12 +139,12 @@ export function ExecutionsTab({ executions, onShowOutput }: Props) {
         </LinkButton>
       </div>
       {stop.isError ? (
-        <InlineError title={t('panel.exec.cancelError')} description={stop.error.message} />
+        <InlineError title={t('panel.exec.cancelError')} description={errorText(stop.error)} />
       ) : null}
       {historyError ? (
         <InlineError
           title={t('panel.exec.historyError')}
-          description={historyError.message}
+          description={errorText(historyError)}
           onRetry={retry}
         />
       ) : null}

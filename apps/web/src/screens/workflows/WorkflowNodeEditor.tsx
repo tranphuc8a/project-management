@@ -155,7 +155,7 @@ export function WorkflowNodeEditor({
                 value={draft.executable}
                 status={bad('executable') ? 'error' : ''}
                 spellCheck={false}
-                placeholder="node"
+                placeholder={'node'}
                 onChange={(event) => onChange({ executable: event.target.value })}
               />
             </div>
@@ -165,7 +165,7 @@ export function WorkflowNodeEditor({
                 id={fid('cwd')}
                 value={draft.workingDirectory}
                 spellCheck={false}
-                placeholder="scripts"
+                placeholder={'scripts'}
                 onChange={(event) => onChange({ workingDirectory: event.target.value })}
               />
             </div>
@@ -181,7 +181,7 @@ export function WorkflowNodeEditor({
               />
               <Typography.Text type="secondary" className="dwp-exec-note">
                 {t('wf.node.argsHint.use')} <code>{'${nodes.<id>.output}'}</code>,{' '}
-                <code>.exitCode</code> {t('wf.node.argsHint.or')} <code>.status</code>
+                <code>{'.exitCode'}</code> {t('wf.node.argsHint.or')} <code>{'.status'}</code>
                 {t('wf.node.argsHint.tail')}
               </Typography.Text>
             </div>
@@ -238,11 +238,11 @@ export function WorkflowNodeEditor({
               value={draft.expression}
               status={bad('expression') ? 'error' : ''}
               spellCheck={false}
-              placeholder="nodes.build.exitCode == 0"
+              placeholder={'nodes.build.exitCode == 0'}
               onChange={(event) => onChange({ expression: event.target.value })}
             />
             <Typography.Text type="secondary" className="dwp-exec-note">
-              {t('wf.node.exprHint.pre')} <code>nodes.&lt;id&gt;.output|exitCode|status</code>{' '}
+              {t('wf.node.exprHint.pre')} <code>{'nodes.<id>.output|exitCode|status'}</code>{' '}
               {t('wf.node.exprHint.post')}
             </Typography.Text>
           </div>

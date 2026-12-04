@@ -173,7 +173,7 @@ function ProfileFormModal({
         <Input
           id="profile-shell"
           value={values.shell}
-          placeholder="/bin/bash"
+          placeholder={'/bin/bash'}
           onChange={(event) => set('shell', event.target.value)}
         />
         <Typography.Text type="secondary" className="dwp-set-hint">

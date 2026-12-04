@@ -57,7 +57,7 @@ export function BackupList({
         </Button>
       </div>
       <Typography.Text type="secondary" className="dwp-set-line">
-        <code>backup-*</code> {t('settings.backups.noteManual')} <code>pre-restore-*</code>{' '}
+        <code>{'backup-*'}</code> {t('settings.backups.noteManual')} <code>{'pre-restore-*'}</code>{' '}
         {t('settings.backups.notePre')}
       </Typography.Text>
       {failure ? (

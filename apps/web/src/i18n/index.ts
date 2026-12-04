@@ -1,4 +1,5 @@
 export { antdLocales } from './antd';
+export { isLocaleLoaded, loadLocale } from './dictionaries';
 export {
   compareText,
   formatBytes,
@@ -19,6 +20,7 @@ export {
   describeError,
   detailParams,
   errorCodeOf,
+  errorText,
   errorDetailsOf,
   serverContentText,
   type DescribeErrorOptions,
@@ -38,7 +40,13 @@ export {
   setLanguagePreference,
   subscribeLocale,
 } from './store';
-export { hasMessageKey, translate, translateDynamic, translateIn, translatorFor } from './translate';
+export {
+  hasMessageKey,
+  translate,
+  translateDynamic,
+  translateIn,
+  translatorFor,
+} from './translate';
 export {
   LANGUAGE_PREFERENCES,
   LOCALES,

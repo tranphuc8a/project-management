@@ -13,7 +13,7 @@ import {
   updateEditorConfig,
 } from '../../api/profiles';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
-import { useT } from '../../i18n';
+import { errorText, useT } from '../../i18n';
 import { formatTimestamp } from '../environments/env-model';
 import { describeEditorReason } from '../files/files-model';
 import {
@@ -97,7 +97,7 @@ function EditorFormModal({
         <Input
           id="editor-executable"
           value={values.executable}
-          placeholder="code"
+          placeholder={'code'}
           status={touched && errors.executable ? 'error' : ''}
           aria-invalid={touched && errors.executable ? true : undefined}
           aria-describedby={touched && errors.executable ? 'editor-exe-error' : undefined}
@@ -209,7 +209,7 @@ export function EditorsTab() {
       ) : editors.isError ? (
         <ErrorState
           title={t('settings.editors.loadFailed')}
-          description={editors.error.message}
+          description={errorText(editors.error)}
           onRetry={() => void editors.refetch()}
         />
       ) : items.length === 0 ? (

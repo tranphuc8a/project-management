@@ -1,9 +1,7 @@
-import { en } from './locales/en';
+import { dictionaryOf } from './dictionaries';
 import { vi } from './locales/vi';
 import { getLocale } from './store';
 import type { Locale, MessageKey, MessageParams, PlaceholdersOf, TFunction } from './types';
-
-const dictionaries: Record<Locale, Record<string, string>> = { vi, en };
 
 const pluralRules = new Map<Locale, Intl.PluralRules>();
 
@@ -25,7 +23,8 @@ function interpolate(text: string, params: MessageParams | undefined): string {
 }
 
 function lookup(locale: Locale, key: string, count: number | null): string | undefined {
-  const dictionary = dictionaries[locale];
+  const dictionary = dictionaryOf(locale);
+  if (dictionary === undefined) return undefined;
   if (count !== null) {
     const exact = dictionary[`${key}_${pluralCategory(locale, count)}`];
     if (exact !== undefined) return exact;
@@ -77,6 +76,8 @@ export function translateDynamic(key: string, params?: MessageParams): string {
 export function hasMessageKey(key: string): boolean {
   return (
     key in vi ||
-    Object.keys(vi).some((name) => name.startsWith(`${key}_`) && /_(zero|one|two|few|many|other)$/.test(name))
+    Object.keys(vi).some(
+      (name) => name.startsWith(`${key}_`) && /_(zero|one|two|few|many|other)$/.test(name),
+    )
   );
 }

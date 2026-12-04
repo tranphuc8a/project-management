@@ -179,7 +179,7 @@ export function ActionFormModal({ projectId, projectWorkingDirectory, action, on
           <Input maxLength={50} />
         </Form.Item>
         <Form.Item name="executable" label={t('actions.form.executable')} required>
-          <Input maxLength={4096} spellCheck={false} placeholder="npm" />
+          <Input maxLength={4096} spellCheck={false} placeholder={'npm'} />
         </Form.Item>
         <Form.Item
           name="argsText"

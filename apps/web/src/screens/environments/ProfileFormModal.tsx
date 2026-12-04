@@ -146,7 +146,7 @@ export function ProfileFormModal({ profiles, profile, onClose, onSaved }: Props)
           label={t('env.form.envFiles')}
           extra={t('env.form.envFilesHint')}
         >
-          <Input.TextArea rows={2} spellCheck={false} placeholder=".env.local" />
+          <Input.TextArea rows={2} spellCheck={false} placeholder={'.env.local'} />
         </Form.Item>
       </Form>
       {failure ? (

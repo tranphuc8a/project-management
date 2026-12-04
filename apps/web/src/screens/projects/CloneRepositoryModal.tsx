@@ -167,7 +167,7 @@ export function CloneRepositoryModal({ onClose }: { onClose: () => void }) {
             <Input
               id="clone-url"
               value={form.url}
-              placeholder="https://host/org/repo.git"
+              placeholder={'https://host/org/repo.git'}
               onChange={(event) => set({ url: event.target.value })}
             />
           </Form.Item>

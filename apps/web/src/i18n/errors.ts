@@ -65,7 +65,9 @@ export function detailParams(details: Record<string, unknown>): MessageParams {
     if (single !== undefined) {
       params[name] = single;
     } else if (Array.isArray(value)) {
-      const items = value.map(primitive).filter((item): item is string | number => item !== undefined);
+      const items = value
+        .map(primitive)
+        .filter((item): item is string | number => item !== undefined);
       if (items.length === value.length) params[name] = items.join(', ');
     }
   }
@@ -115,7 +117,8 @@ export function describeError(error: unknown, options: DescribeErrorOptions = {}
       return {
         ...base,
         title: translateDynamic(titleKey, params),
-        description: descKey !== null ? translateDynamic(descKey, params) : serverContentText(message),
+        description:
+          descKey !== null ? translateDynamic(descKey, params) : serverContentText(message),
         known: true,
       };
     }
@@ -137,4 +140,9 @@ export function describeError(error: unknown, options: DescribeErrorOptions = {}
     description: serverContentText(message),
     known: false,
   };
+}
+
+/** One line for an InlineError/Alert: the translated description, or the labelled server text. */
+export function errorText(error: unknown, options?: DescribeErrorOptions): string {
+  return describeError(error, options).description;
 }

@@ -25,7 +25,7 @@ import {
   updateTerminalProfile,
 } from '../../api/terminals';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
-import { useT } from '../../i18n';
+import { errorText, useT } from '../../i18n';
 import {
   argsFromText,
   argsToText,
@@ -147,7 +147,7 @@ function ProfileForm({
           showIcon
           role="alert"
           title={t('terminals.form.saveFailed')}
-          description={error.message}
+          description={errorText(error)}
           style={{ marginBottom: 'var(--dwp-space-3)' }}
         />
       ) : null}
@@ -169,7 +169,7 @@ function ProfileForm({
         ]}
         extra={t('terminals.form.executableExtra')}
       >
-        <Input placeholder="/bin/bash" />
+        <Input placeholder={'/bin/bash'} />
       </Form.Item>
       <Form.Item
         name="argsText"
@@ -192,7 +192,7 @@ function ProfileForm({
             showIcon
             role="alert"
             title={t('terminals.form.envSecretTitle')}
-            description={error.message}
+            description={errorText(error)}
             style={{ marginBottom: 'var(--dwp-space-2)' }}
           />
         ) : null}

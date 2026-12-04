@@ -36,7 +36,7 @@ function prepareThemeBeforeFirstPaint(): void {
 }
 
 // Language first (it also sets <html lang>), then colours: both before React renders.
-initI18n();
+const i18nReady = initI18n();
 prepareThemeBeforeFirstPaint();
 
 // Retries stay off so API failures remain visible to the user instead of being masked.
@@ -49,12 +49,18 @@ if (!mountNode) {
   throw new Error('Missing #root mount element');
 }
 
-createRoot(mountNode).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <App />
-      </ThemeProvider>
-    </QueryClientProvider>
-  </React.StrictMode>,
-);
+// English is a separate chunk: wait for it when that is the stored language so the first paint is
+// already in it (Vietnamese ships in the main bundle and does not wait).
+void i18nReady.then(() => render(mountNode));
+
+function render(root: HTMLElement): void {
+  createRoot(root).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
+      </QueryClientProvider>
+    </React.StrictMode>,
+  );
+}

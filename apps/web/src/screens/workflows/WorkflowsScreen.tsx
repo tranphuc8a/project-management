@@ -31,7 +31,7 @@ import {
   usePagedItems,
   type FilterChip,
 } from '../../design-system';
-import { useT } from '../../i18n';
+import { errorText, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { useRunFields, useWorkflowFields } from './workflow-fields';
 import { matchesWorkflowQuery } from './workflow-list-model';
@@ -263,7 +263,7 @@ export function WorkflowsScreen() {
     body = (
       <ErrorState
         title={t('workflows.list.error')}
-        description={query.error.message}
+        description={errorText(query.error)}
         onRetry={() => void query.refetch()}
       />
     );
@@ -307,7 +307,7 @@ export function WorkflowsScreen() {
     runBody = (
       <ErrorState
         title={t('workflows.runs.error')}
-        description={runs.error.message}
+        description={errorText(runs.error)}
         onRetry={() => void runs.refetch()}
       />
     );

@@ -94,6 +94,8 @@ test.describe('language', () => {
       [STORAGE_KEY],
     );
     await page.goto('/');
+    // English is a lazy chunk: the app mounts a moment after the load event.
+    await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
 
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog');
@@ -124,6 +126,103 @@ test.describe('language', () => {
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Đóng' })).toBeVisible();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Close' })).toHaveCount(0);
+  });
+
+  test('English leaves no Vietnamese on the migrated screens (data excluded)', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(
+      ([key]) => window.localStorage.setItem(key as string, 'en'),
+      [STORAGE_KEY],
+    );
+    const routes = [
+      '/',
+      '/projects',
+      '/projects/import',
+      '/executions',
+      '/processes',
+      '/ports',
+      '/workspaces',
+      '/notifications',
+      '/workflows',
+      '/workflows/new',
+      '/environments',
+      '/files',
+      '/terminals',
+      '/settings/appearance',
+      '/settings/profiles',
+      '/settings/editors',
+      '/settings/backup',
+    ];
+    for (const path of routes) {
+      await page.goto(path);
+      await page.locator('#main-content').first().waitFor();
+      await page.waitForLoadState('networkidle').catch(() => undefined);
+      await page.waitForTimeout(400);
+      // User data (rows, paths, command output, code) is never translated: leave it out.
+      const text = await page.evaluate(() => {
+        const root = document.querySelector('#main-content') ?? document.body;
+        const clone = root.cloneNode(true) as HTMLElement;
+        for (const node of clone.querySelectorAll(
+          'tbody, [role="row"], [role="gridcell"], pre, code, .xterm, textarea, input, [data-user-content], .ant-select-selection-item, .ant-tag',
+        )) {
+          node.remove();
+        }
+        return clone.innerText ?? clone.textContent ?? '';
+      });
+      // The language's own name stays in its language.
+      expect(text.replaceAll('Tiếng Việt', ''), path).not.toMatch(VIETNAMESE);
+    }
+  });
+
+  test('English leaves no Vietnamese in the create dialogs and drawers', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(
+      ([key]) => window.localStorage.setItem(key as string, 'en'),
+      [STORAGE_KEY],
+    );
+    let opened = 0;
+    for (const path of [
+      '/workspaces',
+      '/environments',
+      '/ports',
+      '/notifications',
+      '/settings/profiles',
+      '/settings/editors',
+    ]) {
+      await page.goto(path);
+      await page.locator('#main-content').first().waitFor();
+      await page.waitForLoadState('networkidle').catch(() => undefined);
+      const opener = page
+        .getByRole('button', {
+          name: /^(Create (workspace|profile|workflow)|Add editor|Check port|View)$/,
+        })
+        .first();
+      await opener.waitFor({ timeout: 8_000 }).catch(() => undefined);
+      if ((await opener.count()) === 0) continue;
+      await opener.click();
+      const layer = page.locator('.ant-modal, .ant-drawer, .ant-popover').last();
+      const shown = await layer
+        .waitFor({ timeout: 6_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (!shown) continue;
+      opened += 1;
+      await page.waitForTimeout(300);
+      const text = await layer.evaluate((node) => {
+        const clone = node.cloneNode(true) as HTMLElement;
+        for (const el of clone.querySelectorAll(
+          'code, pre, input, textarea, .ant-select-selection-item',
+        )) {
+          el.remove();
+        }
+        return clone.innerText;
+      });
+      expect(text, path).not.toMatch(VIETNAMESE);
+      await page.keyboard.press('Escape');
+    }
+    expect(opened).toBeGreaterThanOrEqual(3);
   });
 
   test('another tab follows the choice through the storage event', async ({ context, page }) => {

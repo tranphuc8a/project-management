@@ -12,6 +12,7 @@ import {
   getLanguagePreference,
   getLocale,
   initI18n,
+  isLocaleLoaded,
   labelTable,
   setLanguagePreference,
   translate,
@@ -120,5 +121,16 @@ describe('format', () => {
   it('compares text with the collator of the language', () => {
     expect(compareText('a', 'b')).toBeLessThan(0);
     expect(['b', 'á', 'a'].sort((l, r) => compareText(l, r, 'vi'))).toEqual(['a', 'á', 'b']);
+  });
+});
+
+describe('lazy English dictionary', () => {
+  it('applies the language once its dictionary is loaded and keeps the latest choice', async () => {
+    expect(isLocaleLoaded('en')).toBe(true);
+    await setLanguagePreference('en');
+    expect(getLocale()).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
+    await setLanguagePreference('vi');
+    expect(getLocale()).toBe('vi');
   });
 });

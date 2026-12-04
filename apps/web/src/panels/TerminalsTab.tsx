@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Typography } from 'antd';
 import { useRealtimeStatus, useRealtimeTopic } from '../api/useRealtime';
 import { EmptyState, InlineError, LoadingState, StatusTag } from '../design-system';
-import { useT } from '../i18n';
+import { errorText, useT } from '../i18n';
 import { LinkButton } from './LinkButton';
 import {
   isTerminalsUnavailable,
@@ -54,7 +54,7 @@ export function TerminalsTab() {
     return (
       <InlineError
         title={t('panel.terminals.listError')}
-        description={query.error.message}
+        description={errorText(query.error)}
         onRetry={() => void query.refetch()}
       />
     );

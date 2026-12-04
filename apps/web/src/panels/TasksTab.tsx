@@ -20,7 +20,7 @@ import {
 import { listWorkspaceRuns, listWorkspaces, stopWorkspace, workspaceKeys } from '../api/workspaces';
 import { useRealtimeStatus, useRealtimeTopic } from '../api/useRealtime';
 import { EmptyState, InlineError, LoadingState, StatusTag } from '../design-system';
-import { useT } from '../i18n';
+import { errorText, useT } from '../i18n';
 import { formatDuration } from '../screens/executions/execution-state';
 import {
   runDurationMs,
@@ -143,14 +143,14 @@ function useTasks() {
   if (workspaces.isError && !workspaces.data) {
     failures.push({
       title: t('panel.tasks.workspaceError'),
-      message: workspaces.error.message,
+      message: errorText(workspaces.error),
       retry: () => void workspaces.refetch(),
     });
   }
   if (workflowRuns.isError && !workflowRuns.data) {
     failures.push({
       title: t('panel.tasks.runsError'),
-      message: workflowRuns.error.message,
+      message: errorText(workflowRuns.error),
       retry: () => void workflowRuns.refetch(),
     });
   }
@@ -159,7 +159,7 @@ function useTasks() {
     if (query.isError && !query.data && workspace) {
       failures.push({
         title: t('panel.tasks.workspaceRunsError', { name: workspace.name }),
-        message: query.error.message,
+        message: errorText(query.error),
         retry: () => void query.refetch(),
       });
     }
@@ -379,13 +379,13 @@ export function TasksTab() {
         </LinkButton>
       </div>
       {cancel.isError ? (
-        <InlineError title={t('panel.tasks.cancelError')} description={cancel.error.message} />
+        <InlineError title={t('panel.tasks.cancelError')} description={errorText(cancel.error)} />
       ) : null}
       {failures.map((failure) => (
         <InlineError
           key={failure.title}
           title={failure.title}
-          description={failure.message}
+          description={errorText(failure)}
           onRetry={failure.retry}
         />
       ))}
