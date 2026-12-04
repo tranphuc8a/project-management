@@ -24,6 +24,7 @@ import {
 } from '../../../api/git-advanced';
 import type { GitTarget } from '../../../api/git-target';
 import { ErrorState, LoadingState } from '../../../design-system';
+import { useT, type PlainKey } from '../../../i18n';
 import { describeGitError } from '../git-model';
 import { GitFailureAlert } from '../GitFailureAlert';
 import { LockNotice, ResultNotice, useLockReason } from './AdvancedShared';
@@ -72,6 +73,7 @@ function useRefOptions(target: GitTarget) {
  * way forward is the banner (continue / skip / abort) and the Conflicts tab.
  */
 export function OperationsTab({ target, onOpenTab }: AdvancedTabProps) {
+  const { t } = useT();
   const [section, setSection] = useState<Section>('merge');
   const actions = useAdvancedAction(target);
   const { reason } = useLockReason(target);
@@ -85,7 +87,7 @@ export function OperationsTab({ target, onOpenTab }: AdvancedTabProps) {
         optionType="button"
         buttonStyle="solid"
         value={section}
-        aria-label="Chọn thao tác"
+        aria-label={t('adv.ops.choose')}
         options={sections}
         onChange={(event) => setSection(event.target.value as Section)}
       />
@@ -93,7 +95,7 @@ export function OperationsTab({ target, onOpenTab }: AdvancedTabProps) {
         <GitFailureAlert failure={actions.failure} onClose={actions.clear} />
       ) : null}
       {actions.failure?.kind === 'conflicts' && onOpenTab ? (
-        <Button onClick={() => onOpenTab('conflicts')}>Mở tab Xung đột</Button>
+        <Button onClick={() => onOpenTab('conflicts')}>{t('adv.ops.openConflicts')}</Button>
       ) : null}
       <ResultNotice result={actions.result} onClose={actions.clear} />
       <div className="dwp-adv-card">
@@ -165,6 +167,7 @@ function RefInput({
   target: GitTarget;
   placeholder?: string;
 }) {
+  const { t } = useT();
   const options = useRefOptions(target);
   return (
     <AutoComplete
@@ -173,7 +176,7 @@ function RefInput({
       value={value}
       options={options}
       onChange={onChange}
-      placeholder={placeholder ?? 'nhánh, tag hoặc sha'}
+      placeholder={placeholder ?? t('adv.ops.refPlaceholder')}
       filterOption={(input, option) =>
         (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
       }
@@ -207,6 +210,7 @@ function useNotify(actions: AdvancedActions) {
 // --- Merge -----------------------------------------------------------------------------------
 
 function MergeForm({ target, actions, locked }: FormProps) {
+  const { t } = useT();
   const id = useId();
   const [ref, setRef] = useState('');
   const [strategy, setStrategy] = useState<GitMergeStrategy>('default');
@@ -235,35 +239,31 @@ function MergeForm({ target, actions, locked }: FormProps) {
       }}
     >
       <Typography.Title level={3} className="dwp-adv-card-title">
-        Merge vào nhánh hiện tại{state.data?.branch ? ` (${state.data.branch})` : ''}
+        {t('adv.ops.mergeTitle', { branch: state.data?.branch ? ` (${state.data.branch})` : '' })}
       </Typography.Title>
-      <Field
-        id={`${id}-ref`}
-        label="Nhánh nguồn"
-        hint="Nhánh, tag hoặc commit sẽ được merge vào nhánh hiện tại."
-      >
+      <Field id={`${id}-ref`} label={t('adv.ops.mergeSource')} hint={t('adv.ops.mergeSourceHint')}>
         <RefInput id={`${id}-ref`} value={ref} onChange={setRef} target={target} />
       </Field>
       <fieldset className="dwp-adv-fieldset">
-        <legend>Chiến lược</legend>
+        <legend>{t('adv.ops.strategy')}</legend>
         <Radio.Group
           value={strategy}
           onChange={(event) => setStrategy(event.target.value as GitMergeStrategy)}
         >
-          <Radio value="default">Mặc định (fast-forward nếu được)</Radio>
-          <Radio value="no-ff">Luôn tạo commit merge (no-ff)</Radio>
-          <Radio value="ff-only">Chỉ fast-forward (ff-only)</Radio>
+          <Radio value="default">{t('adv.ops.strategyDefault')}</Radio>
+          <Radio value="no-ff">{t('adv.ops.strategyNoFf')}</Radio>
+          <Radio value="ff-only">{t('adv.ops.strategyFfOnly')}</Radio>
         </Radio.Group>
       </fieldset>
       <Checkbox checked={squash} onChange={(event) => setSquash(event.target.checked)}>
-        Squash: gom thay đổi vào index, không tự commit
+        {t('adv.ops.squash')}
       </Checkbox>
       {squash ? (
         <Typography.Text type="secondary" className="dwp-adv-hint">
-          Sau squash bạn cần commit thủ công ở tab Thay đổi.
+          {t('adv.ops.squashHint')}
         </Typography.Text>
       ) : null}
-      <Field id={`${id}-msg`} label="Message của commit merge (không bắt buộc)">
+      <Field id={`${id}-msg`} label={t('adv.ops.mergeMessage')}>
         <Input.TextArea
           id={`${id}-msg`}
           autoSize={{ minRows: 2, maxRows: 6 }}
@@ -278,7 +278,7 @@ function MergeForm({ target, actions, locked }: FormProps) {
           disabled={locked !== null || !ref.trim() || actions.busy}
           loading={actions.pending === 'merge'}
         >
-          Merge
+          {'Merge'}
         </Button>
       </SubmitRow>
     </form>
@@ -288,6 +288,7 @@ function MergeForm({ target, actions, locked }: FormProps) {
 // --- Rebase ----------------------------------------------------------------------------------
 
 function RebaseForm({ target, actions, locked }: FormProps) {
+  const { t } = useT();
   const id = useId();
   const [onto, setOnto] = useState('');
   const destructive = useAdvancedDestructive(target, actions);
@@ -302,15 +303,15 @@ function RebaseForm({ target, actions, locked }: FormProps) {
       }}
     >
       <Typography.Title level={3} className="dwp-adv-card-title">
-        Rebase nhánh hiện tại
+        {t('adv.ops.rebaseTitle')}
       </Typography.Title>
       <Alert
         type="warning"
         showIcon
-        title="Rebase viết lại lịch sử"
-        description="Các commit của nhánh hiện tại được áp dụng lại và có mã mới. Bạn sẽ xem hậu quả và xác nhận trước khi chạy. Nếu có xung đột, rebase dừng lại để bạn giải quyết; portal không tự hủy."
+        title={t('adv.ops.rebaseWarnTitle')}
+        description={t('adv.ops.rebaseWarn')}
       />
-      <Field id={`${id}-onto`} label="Rebase lên (onto)">
+      <Field id={`${id}-onto`} label={t('adv.ops.onto')}>
         <RefInput id={`${id}-onto`} value={onto} onChange={setOnto} target={target} />
       </Field>
       <SubmitRow locked={locked}>
@@ -319,7 +320,7 @@ function RebaseForm({ target, actions, locked }: FormProps) {
           htmlType="submit"
           disabled={locked !== null || !onto.trim() || actions.busy}
         >
-          Xem hậu quả và xác nhận…
+          {t('adv.ops.review')}
         </Button>
       </SubmitRow>
       {destructive.dialog}
@@ -328,6 +329,7 @@ function RebaseForm({ target, actions, locked }: FormProps) {
 }
 
 function InteractiveRebase({ target, actions, locked }: FormProps) {
+  const { t } = useT();
   const id = useId();
   const [draft, setDraft] = useState('');
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -339,7 +341,7 @@ function InteractiveRebase({ target, actions, locked }: FormProps) {
   return (
     <div className="dwp-adv-form">
       <Typography.Title level={3} className="dwp-adv-card-title">
-        Rebase tương tác (rebase -i)
+        {t('adv.ops.rebaseITitle')}
       </Typography.Title>
       <form
         className="dwp-adv-inline"
@@ -348,22 +350,18 @@ function InteractiveRebase({ target, actions, locked }: FormProps) {
           if (draft.trim()) setLoaded(draft.trim());
         }}
       >
-        <Field
-          id={`${id}-onto`}
-          label="Rebase lên (onto)"
-          hint="Các commit từ onto đến HEAD sẽ được liệt kê để bạn sắp xếp."
-        >
+        <Field id={`${id}-onto`} label={t('adv.ops.onto')} hint={t('adv.ops.ontoHint')}>
           <RefInput id={`${id}-onto`} value={draft} onChange={setDraft} target={target} />
         </Field>
         <Button htmlType="submit" disabled={!draft.trim()} loading={compare.isFetching}>
-          Tải danh sách commit
+          {t('adv.ops.loadCommits')}
         </Button>
       </form>
       {loaded === null ? null : compare.isPending ? (
-        <LoadingState label="Đang tải danh sách commit" />
+        <LoadingState label={t('adv.ops.loadingCommits')} />
       ) : compare.isError ? (
         <ErrorState
-          title="Không tải được danh sách commit"
+          title={t('adv.ops.commitsError')}
           description={describeGitError(compare.error).description}
           onRetry={() => void compare.refetch()}
         />
@@ -372,8 +370,12 @@ function InteractiveRebase({ target, actions, locked }: FormProps) {
           type="error"
           showIcon
           role="alert"
-          title="Quá nhiều commit để chỉnh trong giao diện"
-          description={`Có ${compare.data.ahead} commit trong khoảng ${loaded}..HEAD nhưng chỉ nhận được ${compare.data.commits.length}. Rebase tương tác cần liệt kê đủ từng commit; chọn onto gần hơn.`}
+          title={t('adv.ops.tooMany')}
+          description={t('adv.ops.tooManyHint', {
+            ahead: compare.data.ahead,
+            range: `${loaded}..HEAD`,
+            got: compare.data.commits.length,
+          })}
         />
       ) : (
         <RebaseTodoEditor
@@ -392,6 +394,7 @@ function InteractiveRebase({ target, actions, locked }: FormProps) {
 // --- Cherry-pick, revert ---------------------------------------------------------------------
 
 function CherryPickForm({ target, actions, locked }: FormProps) {
+  const { t } = useT();
   const id = useId();
   const [text, setText] = useState('');
   const [noCommit, setNoCommit] = useState(false);
@@ -411,13 +414,9 @@ function CherryPickForm({ target, actions, locked }: FormProps) {
       }}
     >
       <Typography.Title level={3} className="dwp-adv-card-title">
-        Cherry-pick vào nhánh hiện tại
+        {t('adv.ops.cherryTitle')}
       </Typography.Title>
-      <Field
-        id={`${id}-shas`}
-        label="Commit (mỗi dòng một sha)"
-        hint="Áp dụng theo thứ tự bạn nhập. Có thể chọn một commit ở tab Lịch sử rồi dùng menu Hành động."
-      >
+      <Field id={`${id}-shas`} label={t('adv.ops.cherryShas')} hint={t('adv.ops.cherryHint')}>
         <Input.TextArea
           id={`${id}-shas`}
           autoSize={{ minRows: 2, maxRows: 8 }}
@@ -427,13 +426,13 @@ function CherryPickForm({ target, actions, locked }: FormProps) {
       </Field>
       {tooMany ? (
         <Typography.Text type="danger" role="alert">
-          Tối đa 50 commit mỗi lần (đang nhập {shas.length}).
+          {t('adv.ops.cherryTooMany', { n: shas.length })}
         </Typography.Text>
       ) : null}
       <Checkbox checked={noCommit} onChange={(event) => setNoCommit(event.target.checked)}>
-        Chỉ áp dụng thay đổi, chưa commit
+        {t('adv.ops.noCommit')}
       </Checkbox>
-      <Field id={`${id}-mainline`} label="Cha chính (chỉ cho commit merge)">
+      <Field id={`${id}-mainline`} label={t('adv.ops.mainline')}>
         <InputNumber
           id={`${id}-mainline`}
           min={1}
@@ -449,7 +448,7 @@ function CherryPickForm({ target, actions, locked }: FormProps) {
           disabled={locked !== null || shas.length === 0 || tooMany || actions.busy}
           loading={actions.pending === 'cherry-pick'}
         >
-          Cherry-pick {shas.length > 1 ? `${shas.length} commit` : ''}
+          {shas.length > 1 ? t('adv.ops.cherryRunN', { n: shas.length }) : t('adv.ops.cherryRun')}
         </Button>
       </SubmitRow>
     </form>
@@ -457,6 +456,7 @@ function CherryPickForm({ target, actions, locked }: FormProps) {
 }
 
 function RevertForm({ target, actions, locked }: FormProps) {
+  const { t } = useT();
   const id = useId();
   const [sha, setSha] = useState('');
   const [noCommit, setNoCommit] = useState(false);
@@ -474,19 +474,15 @@ function RevertForm({ target, actions, locked }: FormProps) {
       }}
     >
       <Typography.Title level={3} className="dwp-adv-card-title">
-        Revert một commit
+        {t('adv.ops.revertTitle')}
       </Typography.Title>
-      <Field
-        id={`${id}-sha`}
-        label="Commit cần revert"
-        hint="Tạo commit mới đảo ngược thay đổi của commit này; lịch sử cũ không bị viết lại."
-      >
+      <Field id={`${id}-sha`} label={t('adv.ops.revertSha')} hint={t('adv.ops.revertHint')}>
         <Input id={`${id}-sha`} value={sha} onChange={(event) => setSha(event.target.value)} />
       </Field>
       <Checkbox checked={noCommit} onChange={(event) => setNoCommit(event.target.checked)}>
-        Chỉ áp dụng thay đổi, chưa commit
+        {t('adv.ops.noCommit')}
       </Checkbox>
-      <Field id={`${id}-mainline`} label="Cha chính (chỉ cho commit merge)">
+      <Field id={`${id}-mainline`} label={t('adv.ops.mainline')}>
         <InputNumber
           id={`${id}-mainline`}
           min={1}
@@ -502,7 +498,7 @@ function RevertForm({ target, actions, locked }: FormProps) {
           disabled={locked !== null || !sha.trim() || actions.busy}
           loading={actions.pending === 'revert'}
         >
-          Revert
+          {'Revert'}
         </Button>
       </SubmitRow>
     </form>
@@ -512,6 +508,7 @@ function RevertForm({ target, actions, locked }: FormProps) {
 // --- Commit, amend, reset ----------------------------------------------------------------------
 
 function CommitForm({ target, actions, locked }: FormProps) {
+  const { t } = useT();
   const id = useId();
   const [message, setMessage] = useState('');
   const [allowEmpty, setAllowEmpty] = useState(false);
@@ -535,9 +532,9 @@ function CommitForm({ target, actions, locked }: FormProps) {
       }}
     >
       <Typography.Title level={3} className="dwp-adv-card-title">
-        Commit những gì đã stage
+        {t('adv.ops.commitTitle')}
       </Typography.Title>
-      <Field id={`${id}-msg`} label="Message">
+      <Field id={`${id}-msg`} label={t('adv.ops.message')}>
         <Input.TextArea
           id={`${id}-msg`}
           autoSize={{ minRows: 2, maxRows: 8 }}
@@ -546,10 +543,10 @@ function CommitForm({ target, actions, locked }: FormProps) {
         />
       </Field>
       <Checkbox checked={allowEmpty} onChange={(event) => setAllowEmpty(event.target.checked)}>
-        Cho phép commit rỗng (không có thay đổi)
+        {t('adv.ops.allowEmpty')}
       </Checkbox>
       <Checkbox checked={signoff} onChange={(event) => setSignoff(event.target.checked)}>
-        Thêm dòng Signed-off-by
+        {t('adv.ops.signoff')}
       </Checkbox>
       <SubmitRow locked={locked}>
         <Button
@@ -558,7 +555,7 @@ function CommitForm({ target, actions, locked }: FormProps) {
           disabled={locked !== null || !message.trim() || actions.busy}
           loading={actions.pending === 'commit'}
         >
-          Commit
+          {'Commit'}
         </Button>
       </SubmitRow>
     </form>
@@ -566,6 +563,7 @@ function CommitForm({ target, actions, locked }: FormProps) {
 }
 
 function AmendForm({ target, actions, locked }: FormProps) {
+  const { t } = useT();
   const id = useId();
   const [message, setMessage] = useState('');
   const destructive = useAdvancedDestructive(target, actions);
@@ -582,15 +580,15 @@ function AmendForm({ target, actions, locked }: FormProps) {
       }}
     >
       <Typography.Title level={3} className="dwp-adv-card-title">
-        Sửa commit cuối (amend)
+        {t('adv.ops.amendTitle')}
       </Typography.Title>
       <Alert
         type="warning"
         showIcon
-        title="Amend viết lại commit cuối"
-        description="Commit cuối được thay bằng commit mới có mã khác (gồm cả thay đổi đã stage). Nếu đã push, bạn sẽ cần force push."
+        title={t('adv.ops.amendWarnTitle')}
+        description={t('adv.ops.amendWarn')}
       />
-      <Field id={`${id}-msg`} label="Message mới (để trống = giữ nguyên)">
+      <Field id={`${id}-msg`} label={t('adv.ops.amendMessage')}>
         <Input.TextArea
           id={`${id}-msg`}
           autoSize={{ minRows: 2, maxRows: 8 }}
@@ -600,7 +598,7 @@ function AmendForm({ target, actions, locked }: FormProps) {
       </Field>
       <SubmitRow locked={locked}>
         <Button type="primary" htmlType="submit" disabled={locked !== null || actions.busy}>
-          Xem hậu quả và xác nhận…
+          {t('adv.ops.review')}
         </Button>
       </SubmitRow>
       {destructive.dialog}
@@ -608,21 +606,14 @@ function AmendForm({ target, actions, locked }: FormProps) {
   );
 }
 
-const resetModes: Array<{ value: GitResetMode; label: string; hint: string }> = [
-  {
-    value: 'soft',
-    label: 'Soft',
-    hint: 'Di chuyển nhánh; giữ index và thay đổi (commit bị bỏ thành thay đổi đã stage).',
-  },
-  {
-    value: 'mixed',
-    label: 'Mixed',
-    hint: 'Di chuyển nhánh; giữ thay đổi trong cây làm việc nhưng bỏ stage.',
-  },
-  { value: 'hard', label: 'Hard', hint: 'Di chuyển nhánh và BỎ cả thay đổi chưa commit.' },
+const resetModes: Array<{ value: GitResetMode; label: string; hint: PlainKey }> = [
+  { value: 'soft', label: 'Soft', hint: 'adv.ops.resetSoft' },
+  { value: 'mixed', label: 'Mixed', hint: 'adv.ops.resetMixed' },
+  { value: 'hard', label: 'Hard', hint: 'adv.ops.resetHard' },
 ];
 
 function ResetForm({ target, actions, locked }: FormProps) {
+  const { t } = useT();
   const id = useId();
   const [ref, setRef] = useState('');
   const [mode, setMode] = useState<GitResetMode>('mixed');
@@ -639,23 +630,23 @@ function ResetForm({ target, actions, locked }: FormProps) {
       }}
     >
       <Typography.Title level={3} className="dwp-adv-card-title">
-        Reset nhánh hiện tại
+        {t('adv.ops.resetTitle')}
       </Typography.Title>
       <Alert
         type="warning"
         showIcon
-        title="Reset làm commit rời khỏi nhánh"
-        description="Mọi chế độ đều làm các commit sau điểm đích rời khỏi nhánh. Muốn cứu lại, tìm sha cũ ở tab Reflog."
+        title={t('adv.ops.resetWarnTitle')}
+        description={t('adv.ops.resetWarn')}
       />
-      <Field id={`${id}-ref`} label="Reset về (nhánh, tag hoặc sha)">
+      <Field id={`${id}-ref`} label={t('adv.ops.resetTo')}>
         <RefInput id={`${id}-ref`} value={ref} onChange={setRef} target={target} />
       </Field>
       <fieldset className="dwp-adv-fieldset">
-        <legend>Chế độ</legend>
+        <legend>{t('adv.ops.mode')}</legend>
         <Radio.Group value={mode} onChange={(event) => setMode(event.target.value as GitResetMode)}>
           {resetModes.map((item) => (
             <Radio key={item.value} value={item.value}>
-              {item.label} — {item.hint}
+              {item.label} — {t(item.hint)}
             </Radio>
           ))}
         </Radio.Group>
@@ -667,7 +658,7 @@ function ResetForm({ target, actions, locked }: FormProps) {
           htmlType="submit"
           disabled={locked !== null || !ref.trim() || actions.busy}
         >
-          Xem hậu quả và xác nhận…
+          {t('adv.ops.review')}
         </Button>
       </SubmitRow>
       {destructive.dialog}

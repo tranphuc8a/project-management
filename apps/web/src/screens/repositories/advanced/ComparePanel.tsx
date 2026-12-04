@@ -5,6 +5,7 @@ import type { GitCompare } from '@dwp/contracts';
 import { getCompare, gitAdvancedKeys } from '../../../api/git-advanced';
 import type { GitTarget } from '../../../api/git-target';
 import { EmptyState, ErrorState, LoadingState, useContainerSize } from '../../../design-system';
+import { useT } from '../../../i18n';
 import { describeGitError, formatCommitTime, pluralFiles } from '../git-model';
 import { SplitPanes } from '../panes/SplitPanes';
 import { CommitFilesList, PatchDiffPane, pickFile } from './CommitPanes';
@@ -30,6 +31,7 @@ export function ComparePanel({
   initialHead: string;
   onSelectSha?: (sha: string) => void;
 }) {
+  const { t } = useT();
   const id = useId();
   const rootRef = useRef<HTMLElement>(null);
   const { width } = useContainerSize(rootRef);
@@ -50,11 +52,11 @@ export function ComparePanel({
     <section
       ref={rootRef}
       className="dwp-adv-detail dwp-compare"
-      aria-label="So sánh hai commit hoặc ref"
+      aria-label={t('adv.compare.aria')}
     >
       <form
         className="dwp-compare-form"
-        aria-label="Chọn hai ref để so sánh"
+        aria-label={t('adv.compare.formAria')}
         onSubmit={(event) => {
           event.preventDefault();
           if (!canApply) return;
@@ -62,34 +64,34 @@ export function ComparePanel({
           setApplied({ base: baseDraft.trim(), head: headDraft.trim(), threeDot });
         }}
       >
-        <label htmlFor={`${id}-base`}>Gốc (base)</label>
+        <label htmlFor={`${id}-base`}>{t('adv.compare.base')}</label>
         <Input
           id={`${id}-base`}
           size="small"
           value={baseDraft}
           onChange={(event) => setBaseDraft(event.target.value)}
-          placeholder="nhánh, tag hoặc sha"
+          placeholder={t('adv.compare.refPlaceholder')}
         />
-        <label htmlFor={`${id}-head`}>Đích (head)</label>
+        <label htmlFor={`${id}-head`}>{t('adv.compare.head')}</label>
         <Input
           id={`${id}-head`}
           size="small"
           value={headDraft}
           onChange={(event) => setHeadDraft(event.target.value)}
-          placeholder="nhánh, tag hoặc sha"
+          placeholder={t('adv.compare.refPlaceholder')}
         />
         <Checkbox checked={threeDot} onChange={(event) => setThreeDot(event.target.checked)}>
-          So với điểm chung (base...head)
+          {t('adv.compare.threeDot')}
         </Checkbox>
         <Button size="small" htmlType="submit" type="primary" disabled={!canApply}>
-          So sánh
+          {t('adv.compare.submit')}
         </Button>
       </form>
       {compare.isPending && compare.fetchStatus !== 'idle' ? (
-        <LoadingState label="Đang so sánh" />
+        <LoadingState label={t('adv.compare.loading')} />
       ) : compare.isError ? (
         <ErrorState
-          title="Không so sánh được"
+          title={t('adv.compare.error')}
           description={describeGitError(compare.error).description}
           onRetry={() => void compare.refetch()}
         />
@@ -102,7 +104,7 @@ export function ComparePanel({
           sideBySide={width >= COMPARE_SIDE_BY_SIDE}
         />
       ) : (
-        <EmptyState compact title="Nhập hai ref để so sánh" />
+        <EmptyState compact title={t('adv.compare.empty')} />
       )}
     </section>
   );
@@ -121,6 +123,7 @@ function CompareResult({
   onSelectSha?: ((sha: string) => void) | undefined;
   sideBySide: boolean;
 }) {
+  const { t } = useT();
   const selected = pickFile(data.files, path);
   const step = (direction: 1 | -1) => {
     if (data.files.length === 0) return;
@@ -132,26 +135,30 @@ function CompareResult({
     <div className="dwp-compare-files">
       <div className="dwp-compare-summary">
         <Typography.Text role="status">
-          <code>{data.head}</code> hơn <code>{data.base}</code> {data.ahead} commit và kém{' '}
-          {data.behind} commit.
-          {data.mergeBase ? (
-            <>
-              {' '}
-              Điểm chung: <code>{shortSha(data.mergeBase)}</code>.
-            </>
-          ) : (
-            ' Hai bên không có điểm chung.'
-          )}
+          {t('adv.compare.summary', {
+            head: data.head,
+            base: data.base,
+            ahead: t('adv.compare.commitCount', { n: data.ahead }),
+            behind: t('adv.compare.commitCount', { n: data.behind }),
+          })}
+          {data.mergeBase
+            ? t('adv.compare.mergeBase', { sha: shortSha(data.mergeBase) })
+            : t('adv.compare.noMergeBase')}
         </Typography.Text>
         <Typography.Text type="secondary">
-          {pluralFiles(data.stats.files)} · {data.stats.additions} dòng thêm (+),{' '}
-          {data.stats.deletions} dòng xóa (−)
-          {data.threeDot ? ' · so với điểm chung' : ''}
+          {t('adv.compare.stats', {
+            files: pluralFiles(data.stats.files),
+            additions: data.stats.additions,
+            deletions: data.stats.deletions,
+            threeDot: data.threeDot ? t('adv.compare.statsThreeDot') : '',
+          })}
         </Typography.Text>
         {data.commits.length > 0 ? (
           <>
-            <Typography.Text strong>Commit chỉ có ở {data.head}:</Typography.Text>
-            <ul className="dwp-adv-compare-commits" aria-label="Commit chỉ có ở head">
+            <Typography.Text strong>
+              {t('adv.compare.onlyHead', { head: data.head })}
+            </Typography.Text>
+            <ul className="dwp-adv-compare-commits" aria-label={t('adv.compare.onlyHeadAria')}>
               {data.commits.map((commit) => (
                 <li key={commit.sha}>
                   <Button type="link" size="small" onClick={() => onSelectSha?.(commit.sha)}>
@@ -171,20 +178,20 @@ function CompareResult({
         files={data.files}
         selectedPath={selected}
         onSelect={onPath}
-        label="File khác biệt giữa hai bên"
+        label={t('adv.compare.filesAria')}
       />
     </div>
   );
   const diff = (
     <PatchDiffPane
-      title="Diff của so sánh"
+      title={t('adv.compare.diffTitle')}
       patch={data.patch}
       files={data.files}
       truncated={data.truncated}
       loading={false}
       path={selected}
       onStep={step}
-      emptyTitle="Hai bên không khác nhau về nội dung"
+      emptyTitle={t('adv.compare.identical')}
     />
   );
   return (
@@ -196,7 +203,7 @@ function CompareResult({
         panes={[
           {
             id: 'files',
-            label: 'Danh sách file',
+            label: t('adv.compare.paneFiles'),
             node: files,
             min: sideBySide ? 240 : 140,
             initial: sideBySide ? 0.38 : 0.4,

@@ -3,6 +3,7 @@ import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
 import { Alert, Button, Input, Select, Typography } from 'antd';
 import type { GitCommitSummary, GitRebaseTodoAction } from '@dwp/contracts';
 import type { GitTarget } from '../../../api/git-target';
+import { useT } from '../../../i18n';
 import { useAdvancedDestructive } from './useDestructive';
 import type { AdvancedActions } from './useAdvancedAction';
 import {
@@ -25,17 +26,17 @@ import './advanced.css';
 
 /** What the todo will do to history; shown above the server's own description in the dialog. */
 export function TodoSummaryView({ summary, onto }: { summary: TodoSummary; onto: string }) {
+  const { t } = useT();
   return (
-    <div className="dwp-adv-todo-summary" aria-label="Tóm tắt thay đổi lịch sử">
+    <div className="dwp-adv-todo-summary" aria-label={t('adv.todoEd.summaryAria')}>
       <Typography.Text strong>
-        Rebase {summary.total} commit lên <code>{onto}</code>. Mọi commit được áp dụng lại sẽ có mã
-        (sha) mới.
+        {t('adv.todoEd.summary', { n: summary.total, onto })}
       </Typography.Text>
       <ul>
         {summary.dropped.length > 0 ? (
           <li>
-            <strong>Bị bỏ (biến mất khỏi nhánh):</strong>
-            <ul aria-label="Commit bị bỏ">
+            <strong>{t('adv.todoEd.dropped')}</strong>
+            <ul aria-label={t('adv.todoEd.droppedAria')}>
               {summary.dropped.map((row) => (
                 <li key={row.key}>
                   <code>{row.shortSha}</code> {row.subject}
@@ -46,8 +47,9 @@ export function TodoSummaryView({ summary, onto }: { summary: TodoSummary; onto:
         ) : null}
         {summary.groups.map((group) => (
           <li key={group.target.key}>
-            <strong>Gộp vào</strong> <code>{group.target.shortSha}</code> {group.target.subject}:
-            <ul aria-label={`Commit gộp vào ${group.target.shortSha}`}>
+            <strong>{t('adv.todoEd.squashInto')}</strong> <code>{group.target.shortSha}</code>{' '}
+            {group.target.subject}:
+            <ul aria-label={t('adv.todoEd.squashAria', { sha: group.target.shortSha })}>
               {group.members.map((row) => (
                 <li key={row.key}>
                   <code>{row.shortSha}</code> {row.subject} ({todoActionShort[row.action]})
@@ -58,8 +60,8 @@ export function TodoSummaryView({ summary, onto }: { summary: TodoSummary; onto:
         ))}
         {summary.reworded.length > 0 ? (
           <li>
-            <strong>Đổi message:</strong>
-            <ul aria-label="Commit đổi message">
+            <strong>{t('adv.todoEd.reworded')}</strong>
+            <ul aria-label={t('adv.todoEd.rewordedAria')}>
               {summary.reworded.map(({ row, oldSubject, newSubject }) => (
                 <li key={row.key}>
                   <code>{row.shortSha}</code> “{oldSubject}” → “{newSubject}”
@@ -70,13 +72,13 @@ export function TodoSummaryView({ summary, onto }: { summary: TodoSummary; onto:
         ) : null}
         {summary.edits.length > 0 ? (
           <li>
-            <strong>Dừng lại để sửa sau commit:</strong>{' '}
+            <strong>{t('adv.todoEd.stopsAt')}</strong>{' '}
             {summary.edits.map((row) => row.shortSha).join(', ')}
           </li>
         ) : null}
         {summary.reordered ? (
           <li>
-            <strong>Đổi thứ tự.</strong> Thứ tự mới (cũ nhất trước):{' '}
+            <strong>{t('adv.todoEd.reordered')}</strong> {t('adv.todoEd.newOrder')}{' '}
             <code>{summary.newOrder.join(' → ')}</code>
           </li>
         ) : null}
@@ -104,6 +106,7 @@ export function RebaseTodoEditor({
   commitsNewestFirst: readonly GitCommitSummary[];
   disabledReason: string | null;
 }) {
+  const { t } = useT();
   const original = useMemo(() => buildTodo(commitsNewestFirst), [commitsNewestFirst]);
   const [rows, setRows] = useState<TodoRow[]>(original);
   const destructive = useAdvancedDestructive(target, actions);
@@ -122,7 +125,9 @@ export function RebaseTodoEditor({
     if (!row || next.every((item, index) => item.key === rows[index]?.key)) return;
     refocus.current = { key, direction: delta === -1 ? 'up' : 'down' };
     setRows(next);
-    setAnnouncement(`Đã chuyển ${row.shortSha} lên vị trí ${position + 1}/${next.length}`);
+    setAnnouncement(
+      t('adv.todoEd.moved', { sha: row.shortSha, position: position + 1, total: next.length }),
+    );
   };
 
   // After a move React re-orders the rows (the focused button may be re-inserted): put focus back
@@ -159,26 +164,19 @@ export function RebaseTodoEditor({
         type="info"
         showIcon
         role="status"
-        title="Không có commit nào để rebase"
-        description={`Nhánh hiện tại không có commit nào ngoài ${onto}.`}
+        title={t('adv.todoEd.noCommits')}
+        description={t('adv.todoEd.noCommitsHint', { onto })}
       />
     );
   }
 
   return (
     <div className="dwp-adv-todo">
-      <Typography.Text type="secondary">
-        Cũ nhất ở trên, chạy trước. Đổi hành động ở từng dòng; dùng nút lên/xuống (hoặc Alt + mũi
-        tên khi đang ở một nút đó) để đổi thứ tự.
-      </Typography.Text>
+      <Typography.Text type="secondary">{t('adv.todoEd.intro')}</Typography.Text>
       <div role="status" className="dwp-visually-hidden">
         {announcement}
       </div>
-      <ol
-        className="dwp-adv-todo-list"
-        aria-label="Danh sách commit của rebase tương tác"
-        ref={list}
-      >
+      <ol className="dwp-adv-todo-list" aria-label={t('adv.todoEd.listAria')} ref={list}>
         {rows.map((row, index) => {
           return (
             <li key={row.key} className={`dwp-adv-todo-row is-${row.action}`} data-sha={row.sha}>
@@ -189,7 +187,7 @@ export function RebaseTodoEditor({
                 <Button
                   size="small"
                   icon={<ArrowUpOutlined />}
-                  aria-label={`Đưa commit ${row.shortSha} lên (chạy sớm hơn)`}
+                  aria-label={t('adv.todoEd.moveUp', { sha: row.shortSha })}
                   disabled={index === 0}
                   data-move="up"
                   onClick={() => move(row.key, -1)}
@@ -197,7 +195,7 @@ export function RebaseTodoEditor({
                 <Button
                   size="small"
                   icon={<ArrowDownOutlined />}
-                  aria-label={`Đưa commit ${row.shortSha} xuống (chạy muộn hơn)`}
+                  aria-label={t('adv.todoEd.moveDown', { sha: row.shortSha })}
                   disabled={index === rows.length - 1}
                   data-move="down"
                   onClick={() => move(row.key, 1)}
@@ -206,11 +204,11 @@ export function RebaseTodoEditor({
               <div className="dwp-adv-todo-main">
                 <span className="dwp-adv-todo-title">
                   <code>{row.shortSha}</code> <span className="dwp-adv-subject">{row.subject}</span>
-                  {row.isMerge ? <strong> (commit merge)</strong> : null}
+                  {row.isMerge ? <strong>{t('adv.todoEd.mergeCommit')}</strong> : null}
                 </span>
                 <Select<GitRebaseTodoAction>
                   className="dwp-adv-todo-action"
-                  aria-label={`Hành động của commit ${row.shortSha}`}
+                  aria-label={t('adv.todoEd.actionOf', { sha: row.shortSha })}
                   value={row.action}
                   options={TODO_ACTIONS.map((action) => ({
                     value: action,
@@ -223,13 +221,13 @@ export function RebaseTodoEditor({
                   <Input.TextArea
                     aria-label={
                       row.action === 'reword'
-                        ? `Message mới của ${row.shortSha}`
-                        : `Message sau khi gộp vào ${row.shortSha} (không bắt buộc)`
+                        ? t('adv.todoEd.rewordAria', { sha: row.shortSha })
+                        : t('adv.todoEd.squashMessageAria', { sha: row.shortSha })
                     }
                     placeholder={
                       row.action === 'reword'
-                        ? 'Message mới'
-                        : 'Message của commit gộp (để trống = giữ message máy chủ tạo)'
+                        ? t('adv.todoEd.rewordPlaceholder')
+                        : t('adv.todoEd.squashPlaceholder')
                     }
                     autoSize={{ minRows: 1, maxRows: 5 }}
                     value={row.message}
@@ -248,9 +246,9 @@ export function RebaseTodoEditor({
           type="error"
           showIcon
           role="alert"
-          title="Danh sách chưa hợp lệ"
+          title={t('adv.todoEd.invalid')}
           description={
-            <ul className="dwp-adv-problems" aria-label="Điểm chưa hợp lệ">
+            <ul className="dwp-adv-problems" aria-label={t('adv.todoEd.problemsAria')}>
               {check.errors.map((error) => (
                 <li key={error}>{error}</li>
               ))}
@@ -282,14 +280,14 @@ export function RebaseTodoEditor({
             )
           }
         >
-          Xem hậu quả và xác nhận…
+          {t('adv.todoEd.review')}
         </Button>
         <Button onClick={() => setRows(original)} disabled={rows === original}>
-          Đặt lại danh sách
+          {t('adv.todoEd.reset')}
         </Button>
         {check.unchanged ? (
           <Typography.Text type="secondary" className="dwp-adv-hint">
-            Chưa có thay đổi nào so với rebase thường (tất cả pick, giữ thứ tự).
+            {t('adv.todoEd.unchanged')}
           </Typography.Text>
         ) : null}
         {disabledReason ? (

@@ -20,6 +20,7 @@ import {
   revertGit,
 } from '../../../api/git-advanced';
 import type { GitTarget } from '../../../api/git-target';
+import { useT } from '../../../i18n';
 import type { AdvancedActions } from './useAdvancedAction';
 import { useAdvancedDestructive } from './useDestructive';
 import { translateGitText } from '../git-consequences';
@@ -82,6 +83,7 @@ export function useCommitActions({
   trigger: (commit: ActionCommit) => ReactNode;
   dialogs: ReactNode;
 } {
+  const { t } = useT();
   const { message } = AntdApp.useApp();
   const destructive = useAdvancedDestructive(target, actions);
   const [nameDialog, setNameDialog] = useState<NameDialog>(null);
@@ -150,7 +152,7 @@ export function useCommitActions({
           break;
         case 'copy':
           void copyText(commit.sha).then((ok) =>
-            ok ? message.success('Đã sao chép sha') : message.warning('Không sao chép được sha'),
+            ok ? message.success(t('adv.act.copied')) : message.warning(t('adv.act.copyFailed')),
           );
           break;
         default:
@@ -158,39 +160,39 @@ export function useCommitActions({
       }
     },
     items: filterProfile(profile, [
-      { key: 'checkout', label: 'Checkout commit này (detached HEAD)', disabled: locked },
-      { key: 'branch', label: 'Tạo nhánh tại đây…' },
-      { key: 'tag', label: 'Tạo tag tại đây…' },
+      { key: 'checkout', label: t('adv.act.checkout'), disabled: locked },
+      { key: 'branch', label: t('adv.act.branchHere') },
+      { key: 'tag', label: t('adv.act.tagHere') },
       { type: 'divider' },
-      { key: 'cherry-pick', label: 'Cherry-pick vào nhánh hiện tại', disabled: locked },
-      { key: 'revert', label: 'Revert commit này', disabled: locked },
-      { key: 'rebase-onto', label: 'Rebase nhánh hiện tại lên đây…', disabled: locked },
+      { key: 'cherry-pick', label: t('adv.act.cherryPick'), disabled: locked },
+      { key: 'revert', label: t('adv.act.revert'), disabled: locked },
+      { key: 'rebase-onto', label: t('adv.act.rebaseOnto'), disabled: locked },
       { type: 'divider' },
       {
         key: 'reset',
-        label: 'Reset nhánh hiện tại về đây',
+        label: t('adv.act.reset'),
         disabled: locked,
         children: [
-          { key: 'reset-soft', label: 'Soft: giữ index và thay đổi…' },
-          { key: 'reset-mixed', label: 'Mixed: giữ thay đổi, bỏ index…' },
-          { key: 'reset-hard', label: 'Hard: bỏ cả thay đổi chưa commit…', danger: true },
+          { key: 'reset-soft', label: t('adv.act.resetSoft') },
+          { key: 'reset-mixed', label: t('adv.act.resetMixed') },
+          { key: 'reset-hard', label: t('adv.act.resetHard'), danger: true },
         ],
       },
       { type: 'divider' },
-      { key: 'compare-from', label: 'Đặt làm điểm so sánh' },
+      { key: 'compare-from', label: t('adv.act.compareFrom') },
       {
         key: 'compare-with',
-        label: 'So sánh với điểm đã đặt',
+        label: t('adv.act.compareWith'),
         disabled: compareSha === null || compareSha === commit.sha,
       },
-      { key: 'copy', label: 'Sao chép sha' },
+      { key: 'copy', label: t('adv.act.copy') },
     ]),
   });
 
   const trigger = (commit: ActionCommit) => (
     <Dropdown menu={menu(commit)} trigger={['click']}>
-      <Button size="small" aria-label={`Hành động với commit ${commit.shortSha}`}>
-        Hành động <DownOutlined aria-hidden="true" />
+      <Button size="small" aria-label={t('adv.act.aria', { sha: commit.shortSha })}>
+        {t('adv.act.actions')} <DownOutlined aria-hidden="true" />
       </Button>
     </Dropdown>
   );
@@ -258,6 +260,7 @@ function NameModal({
   onClose: () => void;
   onSubmit: (values: { name: string; checkout: boolean; message: string }) => void | Promise<void>;
 }) {
+  const { t } = useT();
   const [name, setName] = useState('');
   const [checkout, setCheckout] = useState(false);
   const [message, setMessage] = useState('');
@@ -268,24 +271,28 @@ function NameModal({
     <Modal
       open
       destroyOnHidden
-      title={`${isBranch ? 'Tạo nhánh' : 'Tạo tag'} tại ${dialog.commit.shortSha}`}
+      title={t(isBranch ? 'adv.act.nameBranchTitle' : 'adv.act.nameTagTitle', {
+        sha: dialog.commit.shortSha,
+      })}
       onCancel={onClose}
       mask={{ closable: false }}
       footer={
         <>
-          <Button onClick={onClose}>Hủy</Button>
+          <Button onClick={onClose}>{t('adv.act.cancel')}</Button>
           <Button
             type="primary"
             disabled={!valid || busy}
             onClick={() => void onSubmit({ name: name.trim(), checkout, message: message.trim() })}
           >
-            {isBranch ? 'Tạo nhánh' : 'Tạo tag'}
+            {isBranch ? t('adv.act.createBranch') : t('adv.act.createTag')}
           </Button>
         </>
       }
     >
       <div className="dwp-adv-form">
-        <label htmlFor={`${idPrefix}-name`}>{isBranch ? 'Tên nhánh' : 'Tên tag'}</label>
+        <label htmlFor={`${idPrefix}-name`}>
+          {isBranch ? t('adv.act.branchName') : t('adv.act.tagName')}
+        </label>
         <Input
           id={`${idPrefix}-name`}
           autoFocus
@@ -297,18 +304,16 @@ function NameModal({
         />
         {!valid && name !== '' ? (
           <Typography.Text type="danger" role="alert">
-            Tên không được chứa khoảng trắng.
+            {t('adv.act.noSpaces')}
           </Typography.Text>
         ) : null}
         {isBranch ? (
           <Checkbox checked={checkout} onChange={(event) => setCheckout(event.target.checked)}>
-            Checkout sang nhánh mới sau khi tạo
+            {t('adv.act.checkoutAfter')}
           </Checkbox>
         ) : (
           <>
-            <label htmlFor={`${idPrefix}-message`}>
-              Ghi chú (tag có chú thích, không bắt buộc)
-            </label>
+            <label htmlFor={`${idPrefix}-message`}>{t('adv.act.tagNote')}</label>
             <Input
               id={`${idPrefix}-message`}
               value={message}
@@ -330,19 +335,20 @@ function MainlineModal({
   onClose: () => void;
   onSubmit: (mainline: number) => void;
 }) {
+  const { t } = useT();
   const [mainline, setMainline] = useState<number | null>(1);
   const verb = dialog.kind === 'revert' ? 'Revert' : 'Cherry-pick';
   return (
     <Modal
       open
       destroyOnHidden
-      title={`${verb} commit merge ${dialog.commit.shortSha}`}
+      title={t('adv.act.mainlineTitle', { verb, sha: dialog.commit.shortSha })}
       onCancel={onClose}
       mask={{ closable: false }}
       footer={
         <>
           <Button autoFocus onClick={onClose}>
-            Hủy
+            {t('adv.act.cancel')}
           </Button>
           <Button
             type="primary"
@@ -354,11 +360,10 @@ function MainlineModal({
         </>
       }
     >
-      <p>
-        Đây là commit merge ({dialog.commit.parents.length} cha). Chọn cha nào là dòng chính
-        (mainline) để so sánh; thường là 1, nhánh đã nhận merge.
-      </p>
-      <label htmlFor="adv-mainline">Cha chính (1–{dialog.commit.parents.length})</label>{' '}
+      <p>{t('adv.act.mainlineHint', { n: dialog.commit.parents.length })}</p>
+      <label htmlFor="adv-mainline">
+        {t('adv.act.mainlineLabel', { n: dialog.commit.parents.length })}
+      </label>{' '}
       <InputNumber
         id="adv-mainline"
         min={1}

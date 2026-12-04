@@ -6,6 +6,7 @@ import type { GitConflictFile, GitConflicts } from '@dwp/contracts';
 import { getConflicts, gitAdvancedKeys, resolveConflictGit } from '../../../api/git-advanced';
 import type { GitTarget } from '../../../api/git-target';
 import { EmptyState, ErrorState, LoadingState } from '../../../design-system';
+import { labelTable, useT } from '../../../i18n';
 import { registerNavigationGuard } from '../../../shell/navigation';
 import { describeGitError } from '../git-model';
 import { GitFailureAlert } from '../GitFailureAlert';
@@ -25,11 +26,11 @@ import { RepoStateBanner } from './RepoStateBanner';
 import { useAdvancedAction } from './useAdvancedAction';
 import './advanced.css';
 
-const SIDE_TITLES: Record<SideKey, string> = {
-  base: 'Base (tổ tiên chung)',
-  ours: 'Ours',
-  theirs: 'Theirs',
-};
+const SIDE_TITLES = labelTable<SideKey>({
+  base: 'adv.side.base',
+  ours: 'adv.side.ours',
+  theirs: 'adv.side.theirs',
+});
 
 /**
  * Text-level three-way conflict resolver: the conflicted files, and for the selected one the base,
@@ -38,6 +39,7 @@ const SIDE_TITLES: Record<SideKey, string> = {
  * aborts: Skip and Abort live in the state banner with their consequences stated.
  */
 export function ConflictsTab({ target }: AdvancedTabProps) {
+  const { t } = useT();
   const conflicts = useQuery({
     queryKey: gitAdvancedKeys.conflicts(target),
     queryFn: () => getConflicts(target),
@@ -93,28 +95,28 @@ export function ConflictsTab({ target }: AdvancedTabProps) {
       {/* Already on the Conflicts tab: the banner needs no link to it. */}
       <RepoStateBanner target={target} />
       {conflicts.isPending ? (
-        <LoadingState label="Đang tải danh sách xung đột" />
+        <LoadingState label={t('adv.conflicts.loading')} />
       ) : conflicts.isError ? (
         <ErrorState
-          title="Không tải được danh sách xung đột"
+          title={t('adv.conflicts.error')}
           description={describeGitError(conflicts.error).description}
           onRetry={() => void conflicts.refetch()}
         />
       ) : data && data.count === 0 ? (
         <EmptyState
           compact
-          title="Không có xung đột"
+          title={t('adv.conflicts.none')}
           description={
             data.repoState.state === 'idle'
-              ? 'Repository đang ở trạng thái bình thường.'
-              : 'Đã giải quyết hết xung đột. Dùng nút Tiếp tục ở khung trạng thái phía trên để hoàn tất.'
+              ? t('adv.conflicts.noneIdle')
+              : t('adv.conflicts.noneResolved')
           }
         />
       ) : data ? (
         <>
           <ProgressLine data={data} unresolved={files.length} />
           <div className="dwp-adv-split is-conflicts">
-            <nav className="dwp-adv-left" aria-label="File xung đột">
+            <nav className="dwp-adv-left" aria-label={t('adv.conflicts.filesAria')}>
               <ul className="dwp-adv-conflict-list">
                 {files.map((file) => (
                   <li key={file.path}>
@@ -130,7 +132,7 @@ export function ConflictsTab({ target }: AdvancedTabProps) {
                       <span className="dwp-adv-file-path">{file.path}</span>
                       <span className="dwp-adv-kind-label">
                         {conflictKindText[file.kind]} ({file.code})
-                        {dirtyPaths.includes(file.path) ? ' · có bản nháp chưa lưu' : ''}
+                        {dirtyPaths.includes(file.path) ? t('adv.conflicts.unsavedDraft') : ''}
                       </span>
                     </button>
                   </li>
@@ -138,8 +140,7 @@ export function ConflictsTab({ target }: AdvancedTabProps) {
               </ul>
               {data.count > files.length ? (
                 <Typography.Text type="secondary">
-                  Hiển thị {files.length} / {data.count} file. Giải quyết các file này rồi tải lại
-                  để xem tiếp.
+                  {t('adv.conflicts.shown', { shown: files.length, count: data.count })}
                 </Typography.Text>
               ) : null}
             </nav>
@@ -167,7 +168,7 @@ export function ConflictsTab({ target }: AdvancedTabProps) {
       ) : null}
       <Modal
         open={leaving !== null}
-        title="Rời khỏi và bỏ bản nháp?"
+        title={t('adv.conflicts.leaveTitle')}
         onCancel={() => {
           leaving?.stay();
           setLeaving(null);
@@ -182,7 +183,7 @@ export function ConflictsTab({ target }: AdvancedTabProps) {
                 setLeaving(null);
               }}
             >
-              Ở lại
+              {t('adv.conflicts.stay')}
             </Button>
             <Button
               danger
@@ -192,13 +193,13 @@ export function ConflictsTab({ target }: AdvancedTabProps) {
                 setLeaving(null);
               }}
             >
-              Rời đi và bỏ bản nháp
+              {t('adv.conflicts.leave')}
             </Button>
           </>
         }
       >
-        <p>Các file sau có chỉnh sửa chưa lưu và sẽ mất nếu bạn rời đi:</p>
-        <ul className="dwp-git-file-list" aria-label="File có bản nháp chưa lưu">
+        <p>{t('adv.conflicts.leaveHint')}</p>
+        <ul className="dwp-git-file-list" aria-label={t('adv.conflicts.draftFilesAria')}>
           {dirtyPaths.map((path) => (
             <li key={path}>
               <code>{path}</code>
@@ -211,19 +212,28 @@ export function ConflictsTab({ target }: AdvancedTabProps) {
 }
 
 function ProgressLine({ data, unresolved }: { data: GitConflicts; unresolved: number }) {
+  const { t } = useT();
   const step = stepText(data.repoState);
   return (
     <Typography.Text role="status">
-      Còn {data.count} file xung đột
-      {unresolved !== data.count ? ` (hiển thị ${unresolved})` : ''}
-      {step ? ` · ${data.repoState.state === 'rebasing' ? 'rebase' : 'thao tác'} ${step}` : ''}.
-      “ours” = {translateSideLabel(data.repoState.oursLabel)}; “theirs” ={' '}
-      {translateSideLabel(data.repoState.theirsLabel)}.
+      {t('adv.conflicts.progress', {
+        count: data.count,
+        shown: unresolved !== data.count ? t('adv.conflicts.progressShown', { n: unresolved }) : '',
+        step: step
+          ? t('adv.conflicts.progressStep', {
+              noun: t(data.repoState.state === 'rebasing' ? 'adv.noun.rebasing' : 'adv.noun.idle'),
+              step,
+            })
+          : '',
+        ours: translateSideLabel(data.repoState.oursLabel),
+        theirs: translateSideLabel(data.repoState.theirsLabel),
+      })}
     </Typography.Text>
   );
 }
 
 function SidePane({ file, sideKey }: { file: GitConflictFile; sideKey: SideKey }) {
+  const { t } = useT();
   const data = file[sideKey];
   const unavailable = sideUnavailable(data);
   return (
@@ -235,13 +245,16 @@ function SidePane({ file, sideKey }: { file: GitConflictFile; sideKey: SideKey }
         <pre
           className="dwp-adv-pre"
           tabIndex={0}
-          aria-label={`Nội dung ${SIDE_TITLES[sideKey]} của ${file.path}`}
+          aria-label={t('adv.conflicts.sideContent', {
+            side: SIDE_TITLES[sideKey],
+            path: file.path,
+          })}
         >
           {data.content}
         </pre>
       )}
       {data.truncated ? (
-        <Typography.Text type="warning">Nội dung bị cắt (quá 256 KB).</Typography.Text>
+        <Typography.Text type="warning">{t('adv.conflicts.sideTruncated')}</Typography.Text>
       ) : null}
     </div>
   );
@@ -260,6 +273,7 @@ function ConflictResolver({
   draft: string | undefined;
   onDraft: (value: string | undefined) => void;
 }) {
+  const { t } = useT();
   const id = useId();
   const { message } = AntdApp.useApp();
   const actions = useAdvancedAction(target);
@@ -280,7 +294,7 @@ function ConflictResolver({
     const result = await actions.run(label, () => resolveConflictGit(target, request));
     if (result) {
       done?.();
-      void message.success(`Đã giải quyết ${file.path}`);
+      void message.success(t('adv.conflicts.resolved', { path: file.path }));
     }
   };
 
@@ -296,14 +310,20 @@ function ConflictResolver({
   };
 
   return (
-    <section className="dwp-adv-detail" aria-label={`Giải quyết xung đột ${file.path}`}>
+    <section
+      className="dwp-adv-detail"
+      aria-label={t('adv.conflicts.resolveAria', { path: file.path })}
+    >
       <Typography.Title level={3} className="dwp-adv-panel-title">
         {file.path}
       </Typography.Title>
       <Typography.Text type="secondary">
-        {conflictKindText[file.kind]} ({file.code}). “ours” ={' '}
-        {translateSideLabel(data.repoState.oursLabel)}; “theirs” ={' '}
-        {translateSideLabel(data.repoState.theirsLabel)}.
+        {t('adv.conflicts.kindSides', {
+          kind: conflictKindText[file.kind],
+          code: file.code,
+          ours: translateSideLabel(data.repoState.oursLabel),
+          theirs: translateSideLabel(data.repoState.theirsLabel),
+        })}
       </Typography.Text>
       <div className="dwp-adv-sides">
         <SidePane file={file} sideKey="base" />
@@ -334,19 +354,19 @@ function ConflictResolver({
               onDraft(file.merged.content ?? '');
             }}
           >
-            Sửa tay
+            {t('adv.conflicts.edit')}
           </Button>
         ) : null}
         {!editable ? (
           <Typography.Text type="secondary" className="dwp-adv-hint">
-            File nhị phân hoặc quá lớn: chỉ có thể lấy ours hoặc theirs.
+            {t('adv.conflicts.notEditable')}
           </Typography.Text>
         ) : null}
       </div>
 
       {editing ? (
         <div className="dwp-adv-form">
-          <label htmlFor={`${id}-result`}>Kết quả (sửa tay)</label>
+          <label htmlFor={`${id}-result`}>{t('adv.conflicts.result')}</label>
           <Input.TextArea
             id={`${id}-result`}
             className="dwp-adv-editor"
@@ -360,21 +380,19 @@ function ConflictResolver({
               type="warning"
               showIcon
               role="alert"
-              title={`Còn ${markers.length} dòng đánh dấu xung đột`}
-              description={`Dòng ${markers.map((marker) => marker.line).join(', ')}. Xóa các dòng <<<<<<<, ======= và >>>>>>> (giữ phần bạn muốn) mới đánh dấu được là đã giải quyết. Nếu chưa xong, dùng “Chỉ lưu vào file (chưa đánh dấu)” để giữ bản nháp.`}
+              title={t('adv.conflicts.markersLeft', { n: markers.length })}
+              description={t('adv.conflicts.markersHint', {
+                lines: markers.map((marker) => marker.line).join(', '),
+              })}
             />
           ) : (
             <Typography.Text role="status" type="secondary">
-              Không còn dấu xung đột trong kết quả.
+              {t('adv.conflicts.markersClear')}
             </Typography.Text>
           )}
           <details className="dwp-adv-preview">
-            <summary>Xem trước với dấu xung đột được đánh dấu</summary>
-            <pre
-              className="dwp-adv-pre"
-              tabIndex={0}
-              aria-label="Xem trước kết quả với dấu xung đột được đánh dấu"
-            >
+            <summary>{t('adv.conflicts.preview')}</summary>
+            <pre className="dwp-adv-pre" tabIndex={0} aria-label={t('adv.conflicts.previewAria')}>
               {marked.map((line) => (
                 <span
                   key={line.no}
@@ -395,7 +413,9 @@ function ConflictResolver({
                             : ' '}
                   </span>
                   {line.marker ? (
-                    <span className="dwp-visually-hidden">{`Dấu xung đột: ${markerText[line.marker]}. `}</span>
+                    <span className="dwp-visually-hidden">
+                      {t('adv.conflicts.markerLine', { marker: markerText[line.marker] })}
+                    </span>
                   ) : null}
                   {line.text}
                   {'\n'}
@@ -416,7 +436,7 @@ function ConflictResolver({
                 )
               }
             >
-              Đánh dấu đã giải quyết
+              {t('adv.conflicts.markResolved')}
             </Button>
             <Button
               disabled={actions.busy}
@@ -428,10 +448,10 @@ function ConflictResolver({
                 )
               }
             >
-              Chỉ lưu vào file (chưa đánh dấu)
+              {t('adv.conflicts.saveOnly')}
             </Button>
             <Button disabled={actions.busy} onClick={() => onDraft(undefined)}>
-              Bỏ bản nháp
+              {t('adv.conflicts.discard')}
             </Button>
           </div>
         </div>
@@ -441,13 +461,13 @@ function ConflictResolver({
       ) : null}
       <ConsequenceDialog
         open={pick !== null}
-        title={`Bỏ bản nháp chưa đánh dấu của ${file.path} và lấy ${pick ?? ''}?`}
-        confirmLabel={`Bỏ bản nháp và lấy ${pick ?? ''}`}
+        title={t('adv.conflicts.pickTitle', { path: file.path, side: pick ?? '' })}
+        confirmLabel={t('adv.conflicts.pickConfirm', { side: pick ?? '' })}
         busy={actions.busy}
         consequences={[
-          'Bản nháp sửa tay chưa đánh dấu đã giải quyết sẽ mất.',
-          'Nội dung hiện có của file (kể cả phần đã lưu bằng “Chỉ lưu vào file”) bị thay bằng phiên bản đã chọn.',
-          'File được đánh dấu là đã giải quyết.',
+          t('adv.conflicts.pickLoses1'),
+          t('adv.conflicts.pickLoses2'),
+          t('adv.conflicts.pickLoses3'),
         ]}
         onCancel={() => setPick(null)}
         onConfirm={() => {

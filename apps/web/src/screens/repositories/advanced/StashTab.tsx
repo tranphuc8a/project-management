@@ -13,6 +13,7 @@ import {
   stashPushGit,
 } from '../../../api/git-advanced';
 import { EmptyState, ErrorState, LoadingState, useContainerSize } from '../../../design-system';
+import { useT } from '../../../i18n';
 import { describeGitError, formatCommitTime } from '../git-model';
 import { SplitPanes } from '../panes/SplitPanes';
 import { GitFailureAlert } from '../GitFailureAlert';
@@ -34,6 +35,7 @@ const STASH_SINGLE_BELOW = 900;
  * stash is one compact row on top; dropping still goes through the describe -> token dialog.
  */
 export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
+  const { t } = useT();
   const id = useId();
   const { message } = AntdApp.useApp();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -116,7 +118,11 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
   const busy = reason !== null || actions.busy;
 
   const stashList = (
-    <ul className="dwp-adv-stash-list dwp-stash-list" aria-label="Các stash" onKeyDown={onListKey}>
+    <ul
+      className="dwp-adv-stash-list dwp-stash-list"
+      aria-label={t('adv.stash.list')}
+      onKeyDown={onListKey}
+    >
       {list.map((entry) => {
         const isCurrent = current?.index === entry.index;
         return (
@@ -135,13 +141,17 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
                 if (single) setStage('list');
               }}
             >
-              <span className="dwp-visually-hidden">Xem nội dung {entry.selector}. </span>
+              <span className="dwp-visually-hidden">
+                {t('adv.stash.viewContent', { selector: entry.selector })}
+              </span>
               <span className="dwp-adv-stash-head">
                 <code>{entry.selector}</code>
-                <strong className="dwp-adv-subject">{entry.message || '(không có mô tả)'}</strong>
+                <strong className="dwp-adv-subject">
+                  {entry.message || t('adv.stash.noDescription')}
+                </strong>
               </span>
               <Typography.Text type="secondary" className="dwp-stash-meta">
-                {entry.branch ? `trên ${entry.branch} · ` : ''}
+                {entry.branch ? t('adv.stash.onBranch', { branch: entry.branch }) : ''}
                 {formatCommitTime(entry.createdAt)}
               </Typography.Text>
             </button>
@@ -158,14 +168,14 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
         disabled={busy}
         onClick={() => void notify('apply', () => stashApplyGit(target, current.index))}
       >
-        Apply
+        {t('adv.stash.apply')}
       </Button>
       <Button
         size="small"
         disabled={busy}
         onClick={() => void notify('pop', () => stashPopGit(target, current.index))}
       >
-        Pop
+        {t('adv.stash.pop')}
       </Button>
       <Button
         size="small"
@@ -175,7 +185,7 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
           setBranchName('');
         }}
       >
-        Tạo nhánh
+        {t('adv.stash.makeBranch')}
       </Button>
       <Button
         size="small"
@@ -183,27 +193,34 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
         disabled={busy}
         onClick={() => destructive.start({ operation: 'stashDrop', index: current.index })}
       >
-        Xóa
+        {t('adv.stash.drop')}
       </Button>
     </div>
   ) : null;
 
   const content = current ? (
-    <section className="dwp-stash-content" aria-label={`Nội dung ${current.selector}`}>
+    <section
+      className="dwp-stash-content"
+      aria-label={t('adv.stash.contentOf', { selector: current.selector })}
+    >
       <div className="dwp-stash-content-head">
         <Typography.Text strong>{current.selector}</Typography.Text>
         {data ? (
           <Typography.Text type="secondary">
-            {data.stats.files} file · +{data.stats.additions} −{data.stats.deletions}
+            {t('adv.stash.stats', {
+              n: data.stats.files,
+              additions: data.stats.additions,
+              deletions: data.stats.deletions,
+            })}
           </Typography.Text>
         ) : null}
         {stashActions}
       </div>
       {detail.isPending ? (
-        <LoadingState label="Đang tải nội dung stash" />
+        <LoadingState label={t('adv.stash.loadingContent')} />
       ) : detail.isError ? (
         <ErrorState
-          title="Không tải được nội dung stash"
+          title={t('adv.stash.contentError')}
           description={describeGitError(detail.error).description}
           onRetry={() => void detail.refetch()}
         />
@@ -216,12 +233,12 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
               setPath(next);
               if (single) setStage('diff');
             }}
-            label="File trong stash"
+            label={t('adv.stash.filesAria')}
           />
           {data.untracked.length > 0 ? (
             <div className="dwp-stash-untracked">
-              <Typography.Text strong>File chưa theo dõi được cất cùng:</Typography.Text>
-              <ul className="dwp-git-file-list" aria-label="File chưa theo dõi trong stash">
+              <Typography.Text strong>{t('adv.stash.untracked')}</Typography.Text>
+              <ul className="dwp-git-file-list" aria-label={t('adv.stash.untrackedAria')}>
                 {data.untracked.map((file) => (
                   <li key={file}>
                     <code>{file}</code>
@@ -244,14 +261,14 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
 
   const diff = (
     <PatchDiffPane
-      title="Diff của stash"
+      title={t('adv.stash.diffTitle')}
       patch={data?.patch ?? ''}
       files={data?.files ?? []}
       truncated={data?.truncated ?? false}
       loading={current !== null && detail.isPending}
       path={selectedPath}
       onStep={stepFile}
-      emptyTitle="Stash này không có file thay đổi"
+      emptyTitle={t('adv.stash.noChanges')}
       toolbar={
         single ? (
           <Button
@@ -259,7 +276,7 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
             icon={<ArrowLeftOutlined aria-hidden="true" />}
             onClick={() => setStage('list')}
           >
-            Về danh sách
+            {t('adv.stash.backToList')}
           </Button>
         ) : null
       }
@@ -276,13 +293,13 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
       <ResultNotice result={actions.result} onClose={actions.clear} />
       <form
         className="dwp-stash-create"
-        aria-label="Cất thay đổi vào stash"
+        aria-label={t('adv.stash.createAria')}
         onSubmit={(event) => {
           event.preventDefault();
           if (!reason) void create();
         }}
       >
-        <label htmlFor={`${id}-msg`}>Mô tả (không bắt buộc)</label>
+        <label htmlFor={`${id}-msg`}>{t('adv.stash.message')}</label>
         <Input
           id={`${id}-msg`}
           size="small"
@@ -294,10 +311,10 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
           checked={includeUntracked}
           onChange={(event) => setIncludeUntracked(event.target.checked)}
         >
-          Gồm cả file chưa theo dõi
+          {t('adv.stash.includeUntracked')}
         </Checkbox>
         <Checkbox checked={keepIndex} onChange={(event) => setKeepIndex(event.target.checked)}>
-          Giữ nguyên những gì đã stage (keep index)
+          {t('adv.stash.keepIndex')}
         </Checkbox>
         <Button
           size="small"
@@ -306,24 +323,20 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
           disabled={reason !== null || actions.busy}
           loading={actions.pending === 'push'}
         >
-          Tạo stash
+          {t('adv.stash.create')}
         </Button>
       </form>
 
       {stashes.isPending ? (
-        <LoadingState label="Đang tải stash" />
+        <LoadingState label={t('adv.stash.loading')} />
       ) : stashes.isError ? (
         <ErrorState
-          title="Không tải được stash"
+          title={t('adv.stash.error')}
           description={describeGitError(stashes.error).description}
           onRetry={() => void stashes.refetch()}
         />
       ) : list.length === 0 ? (
-        <EmptyState
-          compact
-          title="Chưa có stash nào"
-          description="Dùng stash để cất tạm thay đổi chưa commit và quay lại sau."
-        />
+        <EmptyState compact title={t('adv.stash.empty')} description={t('adv.stash.emptyHint')} />
       ) : (
         <div className="dwp-stash-body">
           {single ? (
@@ -337,7 +350,7 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
               key="stash"
               storageKey="repo.stash"
               panes={[
-                { id: 'list', label: 'Danh sách stash', node: left, min: 260, initial: 0.34 },
+                { id: 'list', label: t('adv.stash.paneList'), node: left, min: 260, initial: 0.34 },
                 { id: 'diff', label: 'Diff', node: diff, min: 320 },
               ]}
             />
@@ -348,12 +361,12 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
       <Modal
         open={branchFor !== null}
         destroyOnHidden
-        title={`Tạo nhánh từ ${branchFor?.selector ?? ''}`}
+        title={t('adv.stash.branchTitle', { selector: branchFor?.selector ?? '' })}
         onCancel={() => setBranchFor(null)}
         mask={{ closable: false }}
         footer={
           <>
-            <Button onClick={() => setBranchFor(null)}>Hủy</Button>
+            <Button onClick={() => setBranchFor(null)}>{t('adv.stash.cancel')}</Button>
             <Button
               type="primary"
               disabled={!branchName.trim() || /\s/.test(branchName.trim())}
@@ -364,16 +377,13 @@ export function StashTab({ target, onOpenTab }: AdvancedTabProps) {
                 void notify('branch', () => stashBranchGit(target, entry.index, branchName.trim()));
               }}
             >
-              Tạo nhánh
+              {t('adv.stash.makeBranch')}
             </Button>
           </>
         }
       >
-        <p>
-          Tạo nhánh từ commit gốc của stash, áp dụng stash lên đó rồi xóa stash. Cần cây làm việc
-          sạch.
-        </p>
-        <label htmlFor={`${id}-branch`}>Tên nhánh</label>
+        <p>{t('adv.stash.branchHint')}</p>
+        <label htmlFor={`${id}-branch`}>{t('adv.stash.branchName')}</label>
         <Input
           id={`${id}-branch`}
           autoFocus

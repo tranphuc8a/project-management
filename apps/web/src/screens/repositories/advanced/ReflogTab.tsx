@@ -3,6 +3,7 @@ import { Alert, Button, Input, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { getReflog, gitAdvancedKeys } from '../../../api/git-advanced';
 import { EmptyState, ErrorState, LoadingState } from '../../../design-system';
+import { useT } from '../../../i18n';
 import { describeGitError, formatCommitTime } from '../git-model';
 import { GitFailureAlert } from '../GitFailureAlert';
 import { LockNotice, ResultNotice, useLockReason } from './AdvancedShared';
@@ -21,6 +22,7 @@ const MAX = 500;
  * checkout, a new branch or tag at its sha, or a reset back to it (destructive, confirmed).
  */
 export function ReflogTab({ target, onOpenTab }: AdvancedTabProps) {
+  const { t } = useT();
   const id = useId();
   const actions = useAdvancedAction(target);
   const { reason } = useLockReason(target);
@@ -49,8 +51,8 @@ export function ReflogTab({ target, onOpenTab }: AdvancedTabProps) {
       <Alert
         type="info"
         showIcon
-        title="Reflog là lưới an toàn của Git"
-        description="Sau reset, amend hoặc rebase, commit cũ không còn trên nhánh nhưng vẫn nằm ở đây một thời gian. Để cứu: tạo nhánh tại mã đó (an toàn nhất), hoặc checkout / reset về đó."
+        title={t('adv.reflog.safetyTitle')}
+        description={t('adv.reflog.safetyHint')}
       />
       {actions.failure ? (
         <GitFailureAlert failure={actions.failure} onClose={actions.clear} />
@@ -65,59 +67,71 @@ export function ReflogTab({ target, onOpenTab }: AdvancedTabProps) {
         }}
       >
         <div className="dwp-adv-field">
-          <label htmlFor={`${id}-ref`}>Ref</label>
+          <label htmlFor={`${id}-ref`}>{t('adv.reflog.ref')}</label>
           <Input
             id={`${id}-ref`}
             value={refDraft}
             onChange={(event) => setRefDraft(event.target.value)}
           />
         </div>
-        <Button htmlType="submit">Xem reflog</Button>
+        <Button htmlType="submit">{t('adv.reflog.view')}</Button>
       </form>
 
       {reflog.isPending ? (
-        <LoadingState label="Đang tải reflog" />
+        <LoadingState label={t('adv.reflog.loading')} />
       ) : reflog.isError ? (
         <ErrorState
-          title="Không tải được reflog"
+          title={t('adv.reflog.error')}
           description={describeGitError(reflog.error).description}
           onRetry={() => void reflog.refetch()}
         />
       ) : reflog.data.entries.length === 0 ? (
         <EmptyState
           compact
-          title="Reflog trống"
-          description={`Chưa có bản ghi nào cho ${reflog.data.ref}.`}
+          title={t('adv.reflog.empty')}
+          description={t('adv.reflog.emptyHint', { ref: reflog.data.ref })}
         />
       ) : (
         <>
-          <div role="table" aria-label={`Reflog của ${reflog.data.ref}`} className="dwp-adv-reflog">
+          <div
+            role="table"
+            aria-label={t('adv.reflog.tableAria', { ref: reflog.data.ref })}
+            className="dwp-adv-reflog"
+          >
             <div role="row" className="dwp-adv-reflog-row is-head">
-              <span role="columnheader">Vị trí</span>
-              <span role="columnheader">Mã</span>
-              <span role="columnheader">Loại</span>
-              <span role="columnheader">Nội dung</span>
-              <span role="columnheader">Thời gian</span>
-              <span role="columnheader">Hành động</span>
+              <span role="columnheader">{t('adv.reflog.colPosition')}</span>
+              <span role="columnheader">{t('adv.reflog.colSha')}</span>
+              <span role="columnheader">{t('adv.reflog.colKind')}</span>
+              <span role="columnheader">{t('adv.reflog.colMessage')}</span>
+              <span role="columnheader">{t('adv.reflog.colTime')}</span>
+              <span role="columnheader">{t('adv.reflog.colActions')}</span>
             </div>
             {reflog.data.entries.map((entry) => (
               <div role="row" key={entry.selector} className="dwp-adv-reflog-row">
-                <span role="cell" className="dwp-adv-cell-index" data-label="Vị trí">
+                <span
+                  role="cell"
+                  className="dwp-adv-cell-index"
+                  data-label={t('adv.reflog.colPosition')}
+                >
                   <code>{entry.selector}</code>
                 </span>
-                <span role="cell" data-label="Mã">
+                <span role="cell" data-label={t('adv.reflog.colSha')}>
                   <code>{entry.shortSha}</code>
                 </span>
-                <span role="cell" data-label="Loại">
+                <span role="cell" data-label={t('adv.reflog.colKind')}>
                   {reflogActionText(entry.action)}
                 </span>
-                <span role="cell" className="dwp-adv-subject" data-label="Nội dung">
+                <span
+                  role="cell"
+                  className="dwp-adv-subject"
+                  data-label={t('adv.reflog.colMessage')}
+                >
                   {entry.message}
                 </span>
-                <span role="cell" data-label="Thời gian">
+                <span role="cell" data-label={t('adv.reflog.colTime')}>
                   <time dateTime={entry.at}>{formatCommitTime(entry.at)}</time>
                 </span>
-                <span role="cell" data-label="Hành động">
+                <span role="cell" data-label={t('adv.reflog.colActions')}>
                   {commitActions.trigger({ sha: entry.sha, shortSha: entry.shortSha, parents: [] })}
                 </span>
               </div>
@@ -125,14 +139,18 @@ export function ReflogTab({ target, onOpenTab }: AdvancedTabProps) {
           </div>
           <div className="dwp-git-more">
             <Typography.Text type="secondary" role="status">
-              {reflog.data.entries.length} bản ghi{reflog.data.hasMore ? ' (còn nữa)' : ''}.
+              {t('adv.reflog.count', {
+                n: reflog.data.entries.length,
+                more: reflog.data.hasMore ? t('adv.reflog.more') : '',
+              })}
+              .
             </Typography.Text>
             {reflog.data.hasMore && limit < MAX ? (
               <Button
                 loading={reflog.isFetching}
                 onClick={() => setLimit((value) => Math.min(MAX, value + PAGE))}
               >
-                Tải thêm bản ghi
+                {t('adv.reflog.loadMore')}
               </Button>
             ) : null}
           </div>
