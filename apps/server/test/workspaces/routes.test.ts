@@ -771,14 +771,20 @@ describe('workspace API routes', () => {
         expect(member.state, nameOf.get(member.memberId)).toBe('idle');
         expect(member.lastState).toBe('failed');
       }
-      // The graph and members are persisted; runs were in memory only.
+      // The graph, the members and the finished runs are persisted (docs/design/15, Q6).
       const detail = await second.api('GET', `/api/v1/workspaces/${workspace.id}`);
       expect(detail.json().data.members).toHaveLength(5);
-      expect(
-        (await second.api('GET', `/api/v1/workspaces/${workspace.id}/runs`)).json().data,
-      ).toEqual([]);
+      const runs = (await second.api('GET', `/api/v1/workspaces/${workspace.id}/runs`)).json()
+        .data as WorkspaceRunDto[];
+      expect(runs.map((entry) => [entry.id, entry.status])).toEqual([[run.id, 'completed']]);
+      const reread = (
+        await second.api('GET', `/api/v1/workspaces/${workspace.id}/runs/${run.id}`)
+      ).json().data as WorkspaceRunDto;
+      expect(reread.members.map((member) => member.state).sort()).toEqual(
+        run.members.map((member) => member.state).sort(),
+      );
       expectApiError(
-        await second.api('GET', `/api/v1/workspaces/${workspace.id}/runs/${run.id}`),
+        await second.api('GET', `/api/v1/workspaces/${workspace.id}/runs/nope`),
         404,
         'NOT_FOUND',
         'WORKSPACE_RUN_NOT_FOUND',
@@ -996,15 +1002,176 @@ describe('workspace API routes', () => {
       ).toBe(200);
     });
 
-    it('does not start scoped runs before the DAG engine exists', async () => {
+    it('starts and stops a scope: only its members are in the run, the others are left alone', async () => {
       const { workspace, memberId } = await buildStack();
-      expectApiError(
-        await api('POST', `/api/v1/workspaces/${workspace.id}/start`, {
-          scope: { memberIds: [memberId('db')] },
-        }),
-        422,
-        'VALIDATION_FAILED',
+      const base = `/api/v1/workspaces/${workspace.id}`;
+      const started = await api('POST', `${base}/start`, {
+        settleMs: 300,
+        scope: { memberIds: [memberId('api')], withDependencies: true },
+      });
+      expect(started.statusCode, started.body).toBe(202);
+      const run = started.json().data as WorkspaceRunDto;
+      expect(run.scope).toMatchObject({ memberIds: [memberId('api')], withDependencies: true });
+      expect(run.members.map((member) => member.memberId).sort()).toEqual(['m-api', 'm-db']);
+      const done = await waitForRun(workspace.id, run.id);
+      expect(done.status).toBe('completed');
+      expect(await helper.marker('cache')).toBeNull();
+      expect(await helper.marker('web')).toBeNull();
+
+      const stop = await api('POST', `${base}/stop`, { scope: { memberIds: [memberId('api')] } });
+      expect(stop.statusCode, stop.body).toBe(202);
+      const stopped = await waitForRun(workspace.id, (stop.json().data as WorkspaceRunDto).id);
+      expect(stopped.members.map((member) => member.memberId)).toEqual(['m-api']);
+      const status = (await api('GET', `${base}/status`)).json().data as WorkspaceStatusDto;
+      const live = Object.fromEntries(status.members.map((member) => [member.memberId, member]));
+      expect(live['m-api']?.state).toBe('idle');
+      expect(live['m-db']?.state).toBe('running');
+    });
+
+    it('rejects an invalid scope and unknown members', async () => {
+      const { workspace } = await buildStack();
+      const base = `/api/v1/workspaces/${workspace.id}`;
+      expect((await api('POST', `${base}/start`, { scope: { memberIds: [] } })).statusCode).toBe(
+        400,
       );
+      const unknown = await api('POST', `${base}/start`, { scope: { memberIds: ['m-nope'] } });
+      expect(unknown.statusCode, unknown.body).toBe(404);
+    });
+
+    it('cancels a run in progress without stopping what it already started', async () => {
+      const { workspace } = await buildStack();
+      const base = `/api/v1/workspaces/${workspace.id}`;
+      const run = await startRun(workspace.id, { settleMs: 1500 });
+      await waitUntil(
+        async () => (await getRun(workspace.id, run.id)).members.some((m) => m.state === 'running'),
+        10_000,
+        'a member to run',
+      );
+      const cancelled = await api('POST', `${base}/runs/${run.id}/cancel`, {});
+      expect(cancelled.statusCode, cancelled.body).toBe(200);
+      const done = await waitForRun(workspace.id, run.id);
+      expect(done.status).toBe('cancelled');
+      // Nothing is left half-way: every member is final or still running on its own.
+      expect(done.members.every((m) => m.state !== 'pending' && m.state !== 'queued')).toBe(true);
+      expectApiError(
+        await api('POST', `${base}/runs/nope/cancel`, {}),
+        404,
+        'NOT_FOUND',
+        'WORKSPACE_RUN_NOT_FOUND',
+      );
+    });
+
+    it('reads a node with its attempts and refuses actions its state does not allow', async () => {
+      const { workspace, memberId } = await buildStack();
+      const base = `/api/v1/workspaces/${workspace.id}`;
+      const run = await waitForRun(workspace.id, (await startRun(workspace.id)).id);
+      expect(run.status).toBe('completed');
+
+      const node = await api('GET', `${base}/runs/${run.id}/nodes/${memberId('db')}`);
+      expect(node.statusCode, node.body).toBe(200);
+      const detail = node.json().data as {
+        runId: string;
+        member: { memberId: string; state: string };
+        attempts: { attempt: number; executionId: string | null }[];
+        adHoc: unknown[];
+      };
+      expect(detail).toMatchObject({ runId: run.id, member: { memberId: 'm-db' } });
+      expect(detail.attempts).toHaveLength(1);
+      expect(detail.adHoc).toEqual([]);
+      expectApiError(
+        await api('GET', `${base}/runs/${run.id}/nodes/m-nope`),
+        404,
+        'NOT_FOUND',
+        'WORKSPACE_MEMBER_NOT_FOUND',
+      );
+
+      // A running member cannot be skipped or marked as succeeded (it can only be cancelled).
+      const refused = expectApiError(
+        await api('POST', `${base}/runs/${run.id}/nodes/${memberId('db')}/actions`, {
+          action: 'skip',
+          reason: 'not needed',
+        }),
+        409,
+        'CONFLICT',
+        'WORKSPACE_NODE_ACTION_INVALID',
+      );
+      expect(refused).toMatchObject({ memberId: 'm-db', action: 'skip' });
+      expect((await api('POST', `${base}/runs/${run.id}/nodes/m-db/actions`, {})).statusCode).toBe(
+        400,
+      );
+    });
+
+    it('retries the failed nodes of a finished run as a new run linked to it', async () => {
+      const { workspace, memberId } = await buildStack({ failing: ['db'] });
+      const base = `/api/v1/workspaces/${workspace.id}`;
+      const first = await waitForRun(workspace.id, (await startRun(workspace.id)).id);
+      expect(first.status).toBe('partial');
+      expect(first.failurePolicy).toBe('continue');
+
+      const retried = await api('POST', `${base}/runs/${first.id}/retry`, { mode: 'failed' });
+      expect(retried.statusCode, retried.body).toBe(202);
+      const second = retried.json().data as WorkspaceRunDto;
+      expect(second.resumeOf).toBe(first.id);
+      expect(second.id).not.toBe(first.id);
+      const done = await waitForRun(workspace.id, second.id);
+      // db still fails; cache was running and is carried, not started again.
+      expect(done.members.find((m) => m.memberId === memberId('db'))?.state).toBe('failed');
+      expect(done.members.find((m) => m.memberId === memberId('cache'))?.state).toBe('running');
+
+      expect(
+        (await api('POST', `${base}/runs/${first.id}/retry`, { mode: 'branch' })).statusCode,
+      ).toBe(400);
+      expectApiError(
+        await api('POST', `${base}/runs/nope/retry`, { mode: 'all' }),
+        404,
+        'NOT_FOUND',
+        'WORKSPACE_RUN_NOT_FOUND',
+      );
+    });
+
+    it('lists runs with status, limit and before filters', async () => {
+      const { workspace } = await buildStack();
+      const base = `/api/v1/workspaces/${workspace.id}`;
+      const run = await waitForRun(workspace.id, (await startRun(workspace.id)).id);
+      const stop = (await api('POST', `${base}/stop`)).json().data as WorkspaceRunDto;
+      await waitForRun(workspace.id, stop.id);
+
+      const list = async (query: string) =>
+        ((await api('GET', `${base}/runs${query}`)).json().data as WorkspaceRunDto[]).map(
+          (entry) => entry.id,
+        );
+      expect(await list('')).toEqual([stop.id, run.id]);
+      expect(await list('?limit=1')).toEqual([stop.id]);
+      expect(await list('?status=completed&operation=start')).toEqual([run.id]);
+      expect(await list(`?before=${stop.startedAt}`)).toEqual([run.id]);
+      expect((await api('GET', `${base}/runs?limit=0`)).statusCode).toBe(400);
+    });
+
+    it('runs and stops a single member, with or without its neighbours', async () => {
+      const { workspace, actionIds } = await buildStack();
+      const base = `/api/v1/workspaces/${workspace.id}`;
+      const started = await api('POST', `${base}/members/m-db/run`, {});
+      expect(started.statusCode, started.body).toBe(202);
+      const result = started.json().data as {
+        run: WorkspaceRunDto | null;
+        adHoc: unknown | null;
+      };
+      expect(result.adHoc).toBeNull();
+      expect(result.run?.members.map((m) => m.memberId)).toEqual(['m-db']);
+      await waitForRun(workspace.id, (result.run as WorkspaceRunDto).id);
+
+      const stopped = await api('POST', `${base}/members/m-db/stop`, {});
+      expect(stopped.statusCode, stopped.body).toBe(202);
+      const stopRun = await waitForRun(workspace.id, (stopped.json().data as WorkspaceRunDto).id);
+      expect(stopRun.members.find((m) => m.memberId === 'm-db')?.state).toBe('stopped');
+
+      expectApiError(
+        await api('POST', `${base}/members/m-nope/run`, {}),
+        404,
+        'NOT_FOUND',
+        'WORKSPACE_MEMBER_NOT_FOUND',
+      );
+      expect(actionIds.db).toBeTruthy();
     });
   });
 });

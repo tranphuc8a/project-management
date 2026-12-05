@@ -3,8 +3,10 @@ import type {
   WorkflowNodeStateEventData,
   WorkflowRunStateEventData,
   WorkflowsChangedEventData,
+  WorkspaceNodeStateEventData,
   WorkspaceRunDto,
   WorkspaceRunEventData,
+  WorkspaceRunStateEventData,
   WorkspacesChangedEventData,
 } from '@dwp/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,7 +66,10 @@ describe('workspace and workflow realtime events', () => {
     const changes = collect('workspaces');
     const created = await api('POST', '/api/v1/workspaces', { name: 'Realtime' });
     const workspaceId = created.json().data.id as string;
-    const workspaceEvents = collect(`workspace:${workspaceId}`);
+    const topicEvents = collect(`workspace:${workspaceId}`);
+    // The aggregated snapshots are coalesced (at most 4 per second); deltas share the topic.
+    const snapshotEvents = (): RealtimeEnvelope[] =>
+      topicEvents.filter((event) => event.type === 'workspace.run');
 
     const secret = 'realtime-secret-override';
     const projects = [await helper.addProject('rt-db'), await helper.addProject('rt-api')];
@@ -96,7 +101,7 @@ describe('workspace and workflow realtime events', () => {
     const first = started.json().data as WorkspaceRunDto;
     await waitUntil(
       () =>
-        workspaceEvents.some(
+        snapshotEvents().some(
           (event) => (event.data as WorkspaceRunEventData).run.status === 'completed',
         ),
       15_000,
@@ -106,7 +111,7 @@ describe('workspace and workflow realtime events', () => {
       .data as WorkspaceRunDto;
     await waitUntil(
       () =>
-        workspaceEvents.some((event) => {
+        snapshotEvents().some((event) => {
           const run = (event.data as WorkspaceRunEventData).run;
           return run.id === stopped.id && run.status === 'completed';
         }),
@@ -114,16 +119,38 @@ describe('workspace and workflow realtime events', () => {
       'the completed stop snapshot',
     );
 
-    // Topic, type and increasing seq.
-    expect(workspaceEvents.length).toBeGreaterThan(4);
-    for (const event of workspaceEvents) {
-      expect(event).toMatchObject({
-        v: 1,
-        topic: `workspace:${workspaceId}`,
-        type: 'workspace.run',
-      });
+    // Topic, type and increasing seq (snapshots and deltas share one sequence).
+    const workspaceEvents = snapshotEvents();
+    expect(workspaceEvents.length).toBeGreaterThan(3);
+    for (const event of topicEvents) {
+      expect(event).toMatchObject({ v: 1, topic: `workspace:${workspaceId}` });
+      expect([
+        'workspace.run',
+        'workspace.node.state',
+        'workspace.run.state',
+        'workspace.member.live',
+      ]).toContain(event.type);
     }
-    expect(sequential(workspaceEvents)).toEqual(workspaceEvents.map((_, index) => index + 1));
+    expect(sequential(topicEvents)).toEqual(topicEvents.map((_, index) => index + 1));
+
+    // Deltas: one `workspace.node.state` per transition and a `workspace.run.state` per status.
+    const nodeDeltas = topicEvents
+      .filter((event) => event.type === 'workspace.node.state')
+      .map((event) => event.data as WorkspaceNodeStateEventData);
+    expect(nodeDeltas.every((delta) => delta.runId.length > 0)).toBe(true);
+    const nodeStatesOf = (runId: string, memberId: string): string[] =>
+      nodeDeltas
+        .filter((delta) => delta.runId === runId && delta.node.memberId === memberId)
+        .map((delta) => delta.node.state);
+    expect(nodeStatesOf(first.id, 'db')).toContain('running');
+    expect(nodeStatesOf(first.id, 'api')).toContain('running');
+    const runStates = topicEvents
+      .filter((event) => event.type === 'workspace.run.state')
+      .map((event) => (event.data as WorkspaceRunStateEventData).run);
+    expect(runStates.filter((run) => run.id === first.id).map((run) => run.status)).toEqual([
+      'in_progress',
+      'completed',
+    ]);
 
     // Every event is a complete snapshot, not a delta.
     const runs = workspaceEvents.map((event) => (event.data as WorkspaceRunEventData).run);
@@ -142,6 +169,13 @@ describe('workspace and workflow realtime events', () => {
           executionId: member.executionId === null ? null : expect.any(String),
           blockedBy: [],
           reason: null,
+          attempt: expect.any(Number),
+          maxAttempts: expect.any(Number),
+          nextRetryAt: null,
+          startedAt: member.startedAt === null ? null : expect.any(Number),
+          endedAt: member.endedAt === null ? null : expect.any(Number),
+          tolerated: false,
+          overridden: false,
           updatedAt: expect.any(Number),
         });
       }
@@ -171,7 +205,7 @@ describe('workspace and workflow realtime events', () => {
     // Resuming from the hub returns the same events.
     const resumed = fixture.server.realtimeHub.resume(`workspace:${workspaceId}`, 0);
     expect(resumed.snapshotRequired).toBe(false);
-    expect(resumed.events.map((event) => event.seq)).toEqual(sequential(workspaceEvents));
+    expect(resumed.events.map((event) => event.seq)).toEqual(sequential(topicEvents));
 
     // Hints on the list topic.
     expect(sequential(changes)).toEqual(changes.map((_, index) => index + 1));
@@ -192,7 +226,7 @@ describe('workspace and workflow realtime events', () => {
     });
 
     // Override values never appear in events.
-    expect(JSON.stringify([...workspaceEvents, ...changes])).not.toContain(secret);
+    expect(JSON.stringify([...topicEvents, ...changes])).not.toContain(secret);
   });
 
   it('announces workspace create, update and delete on the workspaces topic', async () => {

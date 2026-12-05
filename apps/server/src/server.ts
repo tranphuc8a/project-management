@@ -13,7 +13,10 @@ import {
   WORKFLOW_RUN_STATE_EVENT,
   WORKFLOWS_CHANGED_EVENT,
   WORKFLOWS_TOPIC,
+  WORKSPACE_MEMBER_LIVE_EVENT,
+  WORKSPACE_NODE_STATE_EVENT,
   WORKSPACE_RUN_EVENT,
+  WORKSPACE_RUN_STATE_EVENT,
   WORKSPACES_CHANGED_EVENT,
   WORKSPACES_TOPIC,
   workflowRunTopic,
@@ -24,7 +27,10 @@ import {
   type WorkflowNodeStateEventData,
   type WorkflowRunStateEventData,
   type WorkflowsChangedEventData,
+  type WorkspaceMemberLiveEventData,
+  type WorkspaceNodeStateEventData,
   type WorkspaceRunEventData,
+  type WorkspaceRunStateEventData,
   type WorkspacesChangedEventData,
 } from '@dwp/contracts';
 import {
@@ -34,6 +40,7 @@ import {
   type ProjectsRuntime,
   type TerminalServiceEvent,
   type WorkflowEvent,
+  type WorkspaceDeltaEvent,
   type WorkspaceEvent,
 } from '@dwp/modules';
 import { RealtimeHub } from './realtime/hub';
@@ -43,7 +50,12 @@ import { registerSessionRoutes } from './auth/session';
 import { sendApiError } from './http/errors';
 import { toExecutionDto, toOutputEntryDto } from './http/execution-dto';
 import { toNodeRunDto, toWorkflowRunDto } from './http/workflow-dto';
-import { toRunDto as toWorkspaceRunDto } from './http/workspace-dto';
+import {
+  toMemberLiveDto,
+  toRunDto as toWorkspaceRunDto,
+  toRunHeaderDto,
+  toRunMemberDto,
+} from './http/workspace-dto';
 import { registerHealthRoutes } from './routes/health';
 import { registerAnalyticsRoutes } from './routes/analytics';
 import { registerConfigBackupRoutes } from './routes/config-backup';
@@ -131,9 +143,25 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
       server.log.warn({ errorName: getErrorName(error) }, `Publishing a ${what} event failed.`);
     }
   };
-  const publishWorkspaceEvent = (event: WorkspaceEvent): void =>
+  /**
+   * The aggregated `workspace.run` snapshot goes out at most 4 times a second per workspace: the
+   * first change at once, later ones once per interval (the latest wins), and a new run or a
+   * change of status (including its end) immediately. Fine-grained changes use the delta events.
+   */
+  const RUN_SNAPSHOT_INTERVAL_MS = 250;
+  const runSnapshots = new Map<
+    string,
+    {
+      lastAt: number;
+      runId: string;
+      status: string;
+      pending: WorkspaceEvent['run'] | null;
+      timer: ReturnType<typeof setTimeout> | undefined;
+    }
+  >();
+  const sendRunSnapshot = (source: WorkspaceEvent['run']): void =>
     safely('workspace', () => {
-      const run = toWorkspaceRunDto(event.run);
+      const run = toWorkspaceRunDto(source);
       const snapshot: WorkspaceRunEventData = { run };
       realtimeHub.publish(workspaceTopic(run.workspaceId), WORKSPACE_RUN_EVENT, snapshot);
       const changed: WorkspacesChangedEventData = {
@@ -144,6 +172,59 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
         status: run.status,
       };
       realtimeHub.publish(WORKSPACES_TOPIC, WORKSPACES_CHANGED_EVENT, changed);
+    });
+  const publishWorkspaceEvent = (event: WorkspaceEvent): void => {
+    const run = event.run;
+    const now = Date.now();
+    let state = runSnapshots.get(run.workspaceId);
+    if (!state) {
+      state = { lastAt: 0, runId: '', status: '', pending: null, timer: undefined };
+      runSnapshots.set(run.workspaceId, state);
+    }
+    const urgent =
+      run.id !== state.runId ||
+      run.status !== state.status ||
+      now - state.lastAt >= RUN_SNAPSHOT_INTERVAL_MS;
+    if (urgent) {
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = undefined;
+      state.pending = null;
+      state.lastAt = now;
+      state.runId = run.id;
+      state.status = run.status;
+      sendRunSnapshot(run);
+      return;
+    }
+    state.pending = run;
+    state.timer ??= setTimeout(
+      () => {
+        const current = state;
+        current.timer = undefined;
+        const pending = current.pending;
+        current.pending = null;
+        current.lastAt = Date.now();
+        if (pending) sendRunSnapshot(pending);
+      },
+      RUN_SNAPSHOT_INTERVAL_MS - (now - state.lastAt),
+    );
+  };
+  const publishWorkspaceDelta = (event: WorkspaceDeltaEvent): void =>
+    safely('workspace', () => {
+      if (event.type === 'node') {
+        const data: WorkspaceNodeStateEventData = {
+          runId: event.runId,
+          node: toRunMemberDto(event.node),
+        };
+        realtimeHub.publish(workspaceTopic(event.workspaceId), WORKSPACE_NODE_STATE_EVENT, data);
+      } else if (event.type === 'run-state') {
+        const data: WorkspaceRunStateEventData = { run: toRunHeaderDto(event.run) };
+        realtimeHub.publish(workspaceTopic(event.run.workspaceId), WORKSPACE_RUN_STATE_EVENT, data);
+      } else {
+        const data: WorkspaceMemberLiveEventData = {
+          members: event.members.map(toMemberLiveDto),
+        };
+        realtimeHub.publish(workspaceTopic(event.workspaceId), WORKSPACE_MEMBER_LIVE_EVENT, data);
+      }
     });
   const publishWorkflowEvent = (event: WorkflowEvent): void =>
     safely('workflow', () => {
@@ -199,6 +280,7 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
     maxConcurrentExecutions: config.maxConcurrentExecutions,
     publish: publishExecutionEvent,
     publishWorkspace: publishWorkspaceEvent,
+    publishWorkspaceDelta,
     publishWorkflow: publishWorkflowEvent,
     publishNotification: publishNotificationEvent,
     publishTerminal: publishTerminalEvent,
@@ -230,6 +312,8 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
     // The sampler reads executions and processes and writes to the database: stop it first.
     projectsRuntime.monitoring.stop();
     await projectsRuntime.monitoring.whenIdle();
+    for (const state of runSnapshots.values()) if (state.timer) clearTimeout(state.timer);
+    runSnapshots.clear();
     // Orchestrators first: they cancel their runs through the executions they started.
     // Terminals hold shells and pseudo-terminals (and the sessions' rows stay `running`, so the
     // next backend reports them as lost): stop them before the database goes away.
