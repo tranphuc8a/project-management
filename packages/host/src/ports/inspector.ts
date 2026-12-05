@@ -2,6 +2,7 @@ import { createServer } from 'node:net';
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import type { PortDriver } from '../host';
 import { UnsupportedPlatformError } from '../process/inspector';
+import { singleFlightLatest, yieldToEventLoop } from '../scheduling';
 
 export interface TcpListener {
   port: number;
@@ -140,6 +141,9 @@ export function assertValidPort(port: number): void {
   }
 }
 
+/** Processes scanned between two yields to the event loop (about 2-3 ms of synchronous work). */
+const PIDS_PER_SLICE = 24;
+
 /**
  * TCP port inspection from procfs (`/proc/net/tcp{,6}` + `/proc/<pid>/fd`). It never signals
  * or stops anything. Missing permission to read another user's file descriptors degrades to
@@ -161,11 +165,16 @@ export class LinuxPortInspector implements PortInspector {
     return [...parseProcNetTcp(v4, 'tcp4'), ...parseProcNetTcp(v6, 'tcp6')];
   }
 
-  async listListeners(): Promise<ListenerSnapshot> {
+  /** Concurrent callers share scans (see `singleFlightLatest`); each still gets a fresh one. */
+  readonly listListeners: () => Promise<ListenerSnapshot> = singleFlightLatest(() =>
+    this.scanListeners(),
+  );
+
+  private async scanListeners(): Promise<ListenerSnapshot> {
     const raw = await this.readRawListeners();
     if (raw.length === 0) return { listeners: [], unreadableProcesses: 0 };
 
-    const { owners, unreadable } = this.mapInodesToPids(new Set(raw.map((l) => l.inode)));
+    const { owners, unreadable } = await this.mapInodesToPids(new Set(raw.map((l) => l.inode)));
     const listeners = raw
       .map((listener): TcpListener => {
         const pids = [...(owners.get(listener.inode) ?? [])].sort((a, b) => a - b);
@@ -198,13 +207,15 @@ export class LinuxPortInspector implements PortInspector {
   }
 
   /**
-   * Maps socket inodes to the pids that hold them. Synchronous on purpose: procfs answers from
-   * kernel memory, and a thread-pool round trip per descriptor would be orders of magnitude slower.
+   * Maps socket inodes to the pids that hold them. The reads are synchronous on purpose (procfs
+   * answers from kernel memory; a thread-pool round trip per descriptor would be orders of
+   * magnitude slower), but the loop yields to the event loop every few processes so one scan never
+   * stalls the other requests for its whole duration.
    */
-  private mapInodesToPids(wanted: ReadonlySet<number>): {
+  private async mapInodesToPids(wanted: ReadonlySet<number>): Promise<{
     owners: Map<number, Set<number>>;
     unreadable: number;
-  } {
+  }> {
     const owners = new Map<number, Set<number>>();
     let unreadable = 0;
     let entries: string[];
@@ -213,8 +224,10 @@ export class LinuxPortInspector implements PortInspector {
     } catch {
       return { owners, unreadable };
     }
+    let scanned = 0;
     for (const entry of entries) {
       if (!/^\d+$/.test(entry)) continue;
+      if (++scanned % PIDS_PER_SLICE === 0) await yieldToEventLoop();
       const pid = Number(entry);
       let fds: string[];
       try {
