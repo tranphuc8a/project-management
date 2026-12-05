@@ -337,11 +337,14 @@ describe('NotificationsService', () => {
     it('reports failed (error) and partial (warning) workspace runs once each', () => {
       notifications.handleWorkspaceEvent({ type: 'run', run: workspaceRun('in_progress') });
       notifications.handleWorkspaceEvent({ type: 'run', run: workspaceRun('completed', 'run-0') });
-      expect(events.count()).toBe(0);
+      // Node (FB-D7b) and info notifications are covered in workspace-node.test.ts.
+      expect(events.count()).toBe(3);
       notifications.handleWorkspaceEvent({ type: 'run', run: workspaceRun('failed') });
       notifications.handleWorkspaceEvent({ type: 'run', run: workspaceRun('failed') });
       notifications.handleWorkspaceEvent({ type: 'run', run: workspaceRun('partial', 'run-2') });
-      const items = notifications.listNotifications().items;
+      const items = notifications
+        .listNotifications()
+        .items.filter((item) => /^workspace\.run_(failed|partial)$/.test(item.type));
       expect(items.map((item) => [item.type, item.severity])).toEqual([
         ['workspace.run_partial', 'warning'],
         ['workspace.run_failed', 'error'],
