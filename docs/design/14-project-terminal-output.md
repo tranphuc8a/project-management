@@ -239,3 +239,17 @@ Kiểm chứng hoàn tất của từng WP: typecheck, eslint, prettier, `npm te
 5. **"Clear"**: chỉ xóa màn hình (có "Hiện lại"), **không** xóa log trên server — đồng ý? (Xóa log server cần quyết riêng về retention.)
 6. **Mở host ngoài localhost** (IP LAN/tên máy xuất hiện trong output): cho phép kèm xác nhận mỗi lần, hay chặn hẳn? Đề xuất: cho phép + xác nhận.
 7. **Gợi ý Swagger theo framework** (không kiểm tra mạng) có đủ không, hay muốn server dò `HEAD` trên loopback để xác nhận trước khi hiện? Đề xuất: không dò.
+
+---
+
+## 8. Trạng thái triển khai Pha 1 (2026-12-05)
+
+Đã làm FB-C1..C4 (không đổi server/contract, không thêm thư viện). Điểm lệch so với thiết kế:
+- **Lọc chạy đồng bộ có giới hạn** (mẫu ≤200 ký tự, chỉ thử 4.000 ký tự đầu mỗi dòng, 200k dòng tối đa) thay vì chia lô; đo 50.000 dòng: lọc chữ ≈28 ms, regex ≈18 ms.
+- **Poll `GET /ports` có điều kiện**: chỉ khi execution đang chạy, tab hiện, và output đã nhắc tới URL/cổng (hoặc action có cổng cấu hình); 2 s trong 20 s đầu rồi 10 s. Cổng chỉ do module ports thấy mà output không nhắc vẫn hiện nếu đang có poll.
+- **Mở link** dùng `window.open(url,'_blank','noopener,noreferrer')` sau click qua một hook duy nhất `useOpenLink`; link tới host ngoài localhost trong Text **không có `href`** (chuột giữa / "mở tab mới" không né được hộp xác nhận).
+- **Terminal tắt khi có `?focus=`**: dòng được chọn chỉ có trong Text (Terminal bị disable kèm giải thích).
+- Terminal không vẽ khi nằm ngoài màn hình (hành vi của xterm) — e2e phải cuộn vào khung trước khi đọc.
+- `ExecutionDetailScreen`/Bảng dưới chưa truyền `framework`/`configuredPort` (chỉ Project detail có sẵn dữ liệu): gợi ý Swagger theo framework chỉ xuất hiện ở Project detail.
+
+Mã: `screens/executions/{output-lines,output-filter,output-search,output-prefs,output-links,terminal-writer,terminal-links}.ts`, `{OutputToolbar,ExecutionTerminal,OpenAppMenu}.tsx`, `useExecutionEndpoints.ts`, `design-system/clipboard.ts`. Test: `test/executions/*` (đơn vị + mount xterm giả), `e2e/execution-output.spec.ts`, `e2e/execution-terminal.spec.ts`.

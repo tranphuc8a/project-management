@@ -37,3 +37,6 @@ Thay thế hợp đồng US1: `POST /actions/:id/run` không còn trả output; 
 - Mặc định tối đa 4 execution chạy đồng thời; còn lại `queued`.
 - Command là executable + args; shell chỉ khi action đặt `useShell: true`. Env của tiến trình con lấy từ allowlist, không kế thừa toàn bộ môi trường.
 - Xóa project/action không xóa lịch sử execution.
+
+## Ghi chú FB-C (Pha 1, không đổi contract)
+Web dựng "dòng" từ các `OutputEntryDto` (chunk) ở phía client (`screens/executions/output-lines.ts`); `GET /executions/:id/output`, `execution.output` và `seq` không đổi. Nút "Mở" đối chiếu `GET /ports` theo `owner.executionId` (module ports, xem `15-processes-ports-contract.md`). Pha 2 (PTY: cờ `tty`, `execution_input`/`execution_resize`) chưa có trong contract — xem `docs/design/14-project-terminal-output.md` mục 2.3.

@@ -54,6 +54,8 @@ Sidebar: Overview, Projects, Workspaces, Executions, Terminals, Processes, Ports
 ## 7. Terminal & Output UX
 xterm.js (WebGL renderer, fallback canvas), scrollback mặc định 10k (cấu hình), output viewer dùng danh sách ảo hóa + buffer cắt đuôi, ghi nhận timestamp/log-level highlight, pause = đệm nền không mất dữ liệu, search/regex qua addon, copy/download.
 
+**Output của execution (FB-C, Pha 1):** `OutputViewer` dùng chung ở Project detail, `/executions/:id` và Bảng dưới. Hai chế độ **Text** (mặc định, đường truy cập chính, `role="log"`) và **Terminal** chỉ đọc (xterm lazy); lọc kênh/mức/chữ/regex, tìm (Ctrl+Shift+S), copy, Xóa màn hình phía client (có "Hiện lại"), wrap, tải; nút "Mở" cho web/Swagger/app (không tự mở, host ngoài localhost cần xác nhận). Chi tiết: `docs/design/14-project-terminal-output.md`, `docs/ux-reviews/execution-output.md`.
+
 ## 8. Trạng thái & phản hồi
 Mọi list: Skeleton → Empty (CTA rõ) → Error (retry). Hành động bất đồng bộ: nút loading/disabled + toast kết quả. Nguy hiểm (kill, reset --hard, xóa): ConfirmDialog nêu rõ hệ quả.
 
