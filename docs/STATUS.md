@@ -10,6 +10,13 @@
 - Đã áp dụng ở Ports, Processes, Executions, Projects, Repositories, Workflows, Workspaces, Notifications, Files, Environments (preview), Overview, ActionsPanel, StopProcessDialog, modules/import.
 - Test: unit `test/design-system/truncated-text.test.tsx`; e2e mock `e2e/truncate-table.spec.ts` (Ports command ~3.000 ký tự, 4 cỡ, list/grid, Processes ảo hóa, axe dark/light).
 
+## Phase 11 — FB-B: hiệu năng webapp (2026-12-05)
+
+- Nhánh `feat/portal-feedback-r3`. Điều tra + số đo + đề xuất chưa làm: `docs/design/13-performance.md`. Không thêm thư viện, không đổi hành vi/feature.
+- Đã áp dụng: tách `projectsPage` để màn Projects thực sự lazy; `sideEffects:false` cho `@dwp/contracts`; `manualChunks` vendor (chunk vào lớn nhất 1.831 → 1.003 KB, CSS vào 76 → 38 KB, gzip 563 → 529 KB); prefetch route lúc rảnh + hover menu (chunk tải lúc click **35 → 0**); quét procfs nhường event loop + single-flight (`/health` dưới tải quét: trung vị 307 → 25 ms); index `executions/workflow_runs(queued_at DESC)` (68 → 0,17 ms ở 50.000 dòng; tạo idempotent khi mở DB, không dùng số migration); `./start.sh --prod` / `npm run start:prod` (build + `vite preview`, tùy chọn, mặc định vẫn dev); `server.warmup`; ngân sách bundle `npm run check:bundle`.
+- Phát hiện chính: chạy bằng Vite dev (mặc định `start.sh`) chậm hơn bản build 3–7× ở mọi màn; render còn lại chủ yếu là số phần tử trong ô bảng (Projects ~0,65 s prod / 4,3 s dev) — **CPU render không đổi sau FB-B**, cần giảm phần tử mỗi dòng (phạm vi FB-A/ListView, xem §5 doc 13).
+- Test: `packages/host/test/scheduling.test.ts`, `packages/storage/test/read-indexes.test.ts`, `apps/web/test/bundle/bundle-budget.test.ts`, `apps/web/test/shell/route-loaders.test.ts`, e2e mock `apps/web/e2e/perf-navigation.spec.ts`.
+
 ## Phase 11 — FB-D: Workspace DAG (2026-12-05)
 
 - Nhánh `feat/portal-feedback-r3`. Thiết kế: `docs/design/15-workspace-dag.md` (Phụ lục C = tiến độ + quyết định). Hợp đồng API: `docs/17` mục "Workspace DAG".
