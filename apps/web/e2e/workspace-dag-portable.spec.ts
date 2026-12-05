@@ -245,7 +245,7 @@ test.describe('workspace plan dialog (mocked API)', () => {
     await openPlan(page, api);
     await expect(page.getByTestId('dag-plan-estimate')).toContainText('Ước tính khoảng');
 
-    await dialog(page).getByRole('radio', { name: 'Dừng' }).click();
+    await dialog(page).locator('label', { hasText: 'Dừng' }).click();
     await expect(page.getByTestId('dag-plan-waves').getByRole('listitem').first()).toContainText(
       'svc-web',
     );
