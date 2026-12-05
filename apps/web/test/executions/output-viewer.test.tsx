@@ -15,7 +15,15 @@ setUpRegistryTests();
 // rebuilt, which options are passed) is tested without a browser. The real xterm runs in the e2e.
 const fake = vi.hoisted(() => {
   type Options = Record<string, unknown>;
-  const instances: Array<{ screen: string; resets: number; options: Options }> = [];
+  const instances: Array<{
+    screen: string;
+    resets: number;
+    options: Options;
+    textarea: HTMLTextAreaElement;
+    emit: (data: string) => void;
+    pasted: string[];
+    focused: number;
+  }> = [];
   class FakeTerminal {
     static strings: Record<string, string> = {};
     options: Options;
@@ -25,6 +33,9 @@ const fake = vi.hoisted(() => {
     cols = 80;
     screen = '';
     resets = 0;
+    pasted: string[] = [];
+    focused = 0;
+    private dataHandlers: Array<(data: string) => void> = [];
     constructor(options: Options) {
       this.options = options;
       instances.push(this);
@@ -39,6 +50,18 @@ const fake = vi.hoisted(() => {
     reset() {
       this.screen = '';
       this.resets += 1;
+    }
+    onData(handler: (data: string) => void) {
+      this.dataHandlers.push(handler);
+      return { dispose() {} };
+    }
+    /** What xterm does for a key: nothing while stdin is disabled, otherwise `onData`. */
+    emit(data: string) {
+      if (this.options.disableStdin === true) return;
+      for (const handler of this.dataHandlers) handler(data);
+    }
+    paste(text: string) {
+      this.pasted.push(text);
     }
     onScroll() {
       return { dispose() {} };
@@ -58,7 +81,9 @@ const fake = vi.hoisted(() => {
     getSelection() {
       return '';
     }
-    focus() {}
+    focus() {
+      this.focused += 1;
+    }
     dispose() {}
   }
   class FakeFit {
@@ -78,6 +103,27 @@ const fake = vi.hoisted(() => {
   }
   return { instances, FakeTerminal, FakeFit, FakeSearch };
 });
+
+// The shared realtime client: a connected socket that records what the viewer sends.
+const rt = vi.hoisted(() => {
+  const sent: Array<Record<string, unknown>> = [];
+  return {
+    sent,
+    client: {
+      getStatus: () => 'connected' as const,
+      onStatus: () => () => undefined,
+      send: (message: Record<string, unknown>) => {
+        sent.push(message);
+        return true;
+      },
+      subscribe: () => () => undefined,
+    },
+  };
+});
+vi.mock('../../src/api/realtime', async (original) => ({
+  ...(await original<typeof import('../../src/api/realtime')>()),
+  getRealtimeClient: () => rt.client,
+}));
 
 vi.mock('@xterm/xterm', () => ({ Terminal: fake.FakeTerminal }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: fake.FakeFit }));
@@ -110,6 +156,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   fake.instances.length = 0;
+  rt.sent.length = 0;
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -223,5 +270,127 @@ describe('OutputViewer: Terminal view', () => {
     expect(term.resets).toBeGreaterThan(0);
     expect(term.screen).toBe('alpha\r\nalphabet soup\r\n');
     expect(view.container.textContent).toContain('Terminal đang hiển thị phần đã lọc');
+  });
+});
+
+describe('OutputViewer: interactive (Run in Terminal) execution', () => {
+  const saved = (mode: 'terminal' | 'text') =>
+    localStorage.setItem(OUTPUT_PREFS_KEY, JSON.stringify({ mode }));
+  const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+  const output = state([entry(1, 'stdout', '$ ')]);
+  const running = { tty: true, state: 'running', signal: null } as const;
+  const toggle = (container: HTMLElement) =>
+    container.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+  const keyButton = (container: HTMLElement, label: string) =>
+    container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+
+  it('Text mode of a tty run has no channel filter and explains the merged output', () => {
+    saved('text');
+    const { container } = mount(
+      wrap(output, { interactive: { tty: true, state: 'succeeded', signal: null } }),
+    );
+    expect(container.querySelector('[aria-label="Lọc theo kênh output"]')).toBeNull();
+    expect(container.textContent).toContain('chỉ stdout');
+    expect(container.textContent).toContain('Execution đã kết thúc nên không còn nhận phím');
+  });
+
+  it('a pipe execution keeps the channel filter and gets no key bar, only a note in Terminal mode', async () => {
+    saved('terminal');
+    const { container } = mount(
+      wrap(output, { interactive: { tty: false, state: 'running', signal: null } }),
+    );
+    await flush();
+    expect(container.querySelector('[aria-label="Lọc theo kênh output"]')).not.toBeNull();
+    expect(toggle(container)).toBeNull();
+    expect(container.textContent).toContain('chạy bằng pipe nên không tương tác được');
+  });
+
+  it('input is off by default: keys are not sent and the key bar is disabled', async () => {
+    saved('terminal');
+    const { container } = mount(wrap(output, { interactive: running }));
+    await flush();
+    const term = fake.instances[0]!;
+    expect(term.options.convertEol).toBe(false);
+    expect(term.options.disableStdin).toBe(true);
+    expect(toggle(container).getAttribute('aria-checked')).toBe('false');
+    expect(keyButton(container, 'Gửi Ctrl+C (ngắt chương trình)').disabled).toBe(true);
+    term.emit('ls\r');
+    expect(rt.sent).toEqual([]);
+  });
+
+  it('"Cho phép nhập" turns typing on; keys and the key bar reach execution_input, then it turns off', async () => {
+    saved('terminal');
+    const { container } = mount(wrap(output, { interactive: running }));
+    await flush();
+    const term = fake.instances[0]!;
+    act(() => toggle(container).click());
+    await flush();
+    expect(toggle(container).getAttribute('aria-checked')).toBe('true');
+    expect(term.options.disableStdin).toBe(false);
+
+    term.emit('ls');
+    act(() => keyButton(container, 'Gửi Ctrl+C (ngắt chương trình)').click());
+    act(() => keyButton(container, 'Gửi phím mũi tên lên').click());
+    expect(rt.sent).toEqual([
+      { type: 'execution_input', topic: 'execution:e1', data: 'ls' },
+      { type: 'execution_input', topic: 'execution:e1', data: '\u0003' },
+      { type: 'execution_input', topic: 'execution:e1', data: '\u001b[A' },
+    ]);
+
+    act(() => toggle(container).click());
+    await flush();
+    expect(term.options.disableStdin).toBe(true);
+    term.emit('x');
+    expect(rt.sent).toHaveLength(3);
+  });
+
+  it('a multi-line paste asks first; one line goes straight through', async () => {
+    saved('terminal');
+    const { container } = mount(wrap(output, { interactive: running }));
+    await flush();
+    const term = fake.instances[0]!;
+    act(() => toggle(container).click());
+    await flush();
+
+    const paste = (text: string) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+      act(() => void term.textarea.dispatchEvent(event));
+      return event;
+    };
+    // The viewer's listener is attached to the terminal's own textarea by xterm's `open`; the fake does
+    // not attach it to the page, so only the capture handler registered on it can run.
+    expect(paste('single line').defaultPrevented).toBe(false);
+
+    const held = paste('echo a\necho b');
+    expect(held.defaultPrevented).toBe(true);
+    await flush();
+    expect(document.body.textContent).toContain('Dán nhiều dòng vào terminal?');
+    expect(rt.sent).toEqual([]);
+    const ok = [...document.querySelectorAll<HTMLButtonElement>('.ant-modal button')].find((b) =>
+      b.textContent?.includes('Dán và gửi'),
+    )!;
+    act(() => ok.click());
+    await flush();
+    expect(rt.sent).toEqual([
+      { type: 'execution_input', topic: 'execution:e1', data: 'echo a\necho b' },
+    ]);
+  });
+
+  it('typing is turned off when the run ends', async () => {
+    saved('terminal');
+    const view = mount(wrap(output, { interactive: running }));
+    await flush();
+    act(() => toggle(view.container).click());
+    await flush();
+    expect(toggle(view.container).getAttribute('aria-checked')).toBe('true');
+    act(() =>
+      view.root.render(
+        wrap(output, { interactive: { tty: true, state: 'succeeded', signal: null } }),
+      ),
+    );
+    await flush();
+    expect(toggle(view.container)).toBeNull();
+    expect(fake.instances[0]!.options.disableStdin).toBe(true);
   });
 });
