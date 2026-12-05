@@ -90,3 +90,8 @@
 .dwp-portable-summary {
   font-weight: 600;
 }
+
+/* antd's placeholder grey misses AA contrast in both themes. */
+.dwp-portable-picker .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}
