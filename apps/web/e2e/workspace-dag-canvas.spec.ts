@@ -408,6 +408,12 @@ for (const colorScheme of ['dark', 'light'] as const) {
       nextRetryAt: Date.now() + 60_000,
     });
     await expect(node(page, 'api')).toHaveAttribute('data-state', 'failed');
+    // The status tags of the member table fade to their new colour (0.2 s): axe must not read a
+    // colour halfway between two states.
+    await page.addStyleTag({
+      content:
+        '*, *::before, *::after { transition: none !important; animation: none !important; }',
+    });
     await expectNoSeriousAxeViolations(page, `canvas ${colorScheme}`);
     await node(page, 'api').click();
     await expect(page.getByTestId('dag-detail')).toContainText('Thất bại');

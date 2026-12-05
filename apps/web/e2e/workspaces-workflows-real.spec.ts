@@ -298,7 +298,7 @@ test.describe('workspaces & workflows (real server)', () => {
   }) => {
     api = await createSession(page);
     const ws = await createDiamond();
-    await page.goto(`/workspaces/${ws.workspaceId}`);
+    await page.goto(`/workspaces/${ws.workspaceId}?tab=list`);
     await expect(page.getByRole('heading', { level: 2, name: ws.name })).toBeVisible();
     await expect(startButton(page)).toBeEnabled();
     // Before any run the table shows the live status derived from executions.
@@ -468,7 +468,7 @@ test.describe('workspaces & workflows (real server)', () => {
       await api.post(`/api/v1/workspaces/${ws.workspaceId}/start`, { data: { settleMs: 5000 } }),
       202,
     );
-    await page.goto(`/workspaces/${ws.workspaceId}`);
+    await page.goto(`/workspaces/${ws.workspaceId}?tab=list`);
     await expect(
       page.getByRole('heading', { level: 2, name: 'Khởi động workspace' }),
     ).toBeVisible();
@@ -533,7 +533,7 @@ test.describe('workspaces & workflows (real server)', () => {
     const pids = {} as Record<Key, number>;
     for (const key of KEYS) pids[key] = await readPid(ws.members[key].pidFile);
 
-    await page.goto(`/workspaces/${ws.workspaceId}`);
+    await page.goto(`/workspaces/${ws.workspaceId}?tab=list`);
     await expect(memberTable(page).getByText('Đang chạy')).toHaveCount(5, { timeout: 15_000 });
 
     await stopButton(page).click();
@@ -621,7 +621,7 @@ test.describe('workspaces & workflows (real server)', () => {
     const executionIds = finished.members.map((member) => member.executionId as string);
     expect(executionIds).toHaveLength(5);
 
-    await page.goto(`/workspaces/${ws.workspaceId}`);
+    await page.goto(`/workspaces/${ws.workspaceId}?tab=list`);
     await expect(memberTable(page).getByText('Đang chạy')).toHaveCount(5, { timeout: 15_000 });
     await page.getByRole('button', { name: 'Xóa workspace', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: `Xóa workspace ${ws.name}?` });
@@ -668,7 +668,7 @@ test.describe('workspaces & workflows (real server)', () => {
   }) => {
     api = await createSession(page);
     const ws = await createDiamond();
-    await page.goto(`/workspaces/${ws.workspaceId}`);
+    await page.goto(`/workspaces/${ws.workspaceId}?tab=list`);
 
     // web depends on api and worker, which depend on db: making db depend on web closes loops.
     await pick(
