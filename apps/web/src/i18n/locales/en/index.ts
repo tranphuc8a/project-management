@@ -34,6 +34,7 @@ import { settings } from './settings';
 import { shell } from './shell';
 import { terminals } from './terminals';
 import { viewmode } from './viewmode';
+import { trunc } from './trunc';
 
 /** Must provide exactly the keys of `vi`: a missing key is a type error. */
 export const en: Dictionary<ViDictionary> = {
@@ -53,6 +54,7 @@ export const en: Dictionary<ViDictionary> = {
   ...settings,
   ...terminals,
   ...viewmode,
+  ...trunc,
   ...errors,
   ...errEnv,
   ...errFiles,
