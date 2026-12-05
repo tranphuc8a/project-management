@@ -3,6 +3,7 @@
 Nhánh `feat/terminal-pty-dag-p1`. Thiết kế: `docs/design/14-project-terminal-output.md` §2.3, §6 Pha 2. Chỉ backend; **UI (FB-C7) chưa làm**. Không thêm dependency.
 
 ## Đã làm
+
 - **Contract** (`packages/contracts`): `RunActionRequest.tty?`, `ExecutionDto.tty?` (server luôn gửi; thiếu = false), hằng `EXECUTION_TTY_FEATURE='executions.tty'`, `EXECUTION_MAX_INPUT_CHARS`, `ExecutionTopicSchema`, WS client→server `execution_input` / `execution_resize`, `ExecutionSocketErrorCodeSchema` (có `NOT_INTERACTIVE`, `NOT_RUNNING`), `ExecutionErrorCode` thêm `TTY_UNAVAILABLE`. Chỉ thêm.
 - **Storage**: migration `0013-execution-tty.sql` (`tty INTEGER NOT NULL DEFAULT 0 CHECK IN (0,1)`) + `rollback/0013-down.sql` (chạy tay) + `ExecutionRecord.tty`/`createExecution({tty})`; test up→down→up (`test/migration-0013.test.ts`). Backup chỉ chứa bảng cấu hình, không có `executions` nên không cần đổi (không có snapshot "bản cũ" nào mang cột này).
 - **Host** (`packages/host`): `ProcessCommand.tty?`, `ProcessDriver.write?/resize?` (tùy chọn), `ProcessInputError`; `process/pty-runner.ts`: `PtyProcessDriver` (bọc `TerminalDriver`: `useShell` → `/bin/sh -c` / `cmd.exe /d /s /c`, `TERM`/`COLORTERM`, stop = SIGTERM nhóm → ân hạn → SIGKILL + `session.kill()` cả cây, identity cùng cách `NodeProcessDriver`), `CompositeProcessDriver` (chọn theo `command.tty`, thiếu pty driver → từ chối), `ptyLaunchCommand`.
@@ -11,9 +12,11 @@ Nhánh `feat/terminal-pty-dag-p1`. Thiết kế: `docs/design/14-project-termina
 - **Docs**: `docs/04-api-contract.md` (dòng Actions + WS client→server), `docs/14-executions-contract.md` (mục "Chạy trong Terminal tương tác").
 
 ## API mới (tóm tắt)
+
 `POST /actions/:id/run {tty:true}` · `ExecutionDto.tty` · WS `execution_input {topic:'execution:<id>',data≤64Ki}` / `execution_resize {topic,cols,rows}` (phải `subscribe` trước; lỗi qua frame `error`: `NOT_SUBSCRIBED|EXECUTION_NOT_FOUND|NOT_INTERACTIVE|NOT_RUNNING|RATE_LIMITED|INVALID_INPUT|INVALID_SIZE|EXECUTION_ERROR`; sai schema/quá 64 Ki ký tự → đóng 1008) · `/health` `features: 'executions.tty'` · 409 `TTY_UNAVAILABLE`.
 
 ## Cách kiểm
+
 ```
 npx vitest run packages/storage/test/migration-0013.test.ts packages/storage/test/executions packages/storage/test/migrations.test.ts
 npx vitest run packages/host/test/process/pty-runner.test.ts
@@ -21,9 +24,11 @@ npx vitest run packages/modules/test/executions
 DWP_LOG_LEVEL=silent npx vitest run apps/server/test/realtime apps/server/test/health-flags.test.ts apps/server/test/executions apps/server/test/terminals
 npx tsc --noEmit -p <packages/{contracts,host,storage,modules}|apps/{server,web}>/tsconfig.json
 ```
+
 Test PTY thật chỉ chạy trên Linux (guard `process.platform`). Tay: `DWP_EXEC_TTY=off` → `/health` không có `executions.tty`, run `tty:true` → 409.
 
 ## Còn nợ / lưu ý
+
 - **FB-C7 (UI)** chưa làm; `apps/web/src/api/features.ts` `FeatureName` chưa có `'executions.tty'`, `api/executions.ts` chưa gửi `tty`.
 - `ExecutionDto.tty`/`ExecutionRecord.tty` để **tùy chọn** trong type (server luôn gửi) để không phá fixture sẵn có (`workspaces/scheduler.test.ts`, web test); siết thành bắt buộc khi sửa các fixture đó.
 - **Windows/ConPTY chưa kiểm chứng** (chỉ test đơn vị `ptyLaunchCommand`; chuỗi `cmd.exe /d /s /c "<cmd>"` qua node-pty chưa chạy thật). Mặc định tắt trên win32.
