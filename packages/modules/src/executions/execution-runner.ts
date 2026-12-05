@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  ManagedProcessIdentity,
-  OutputStream,
-  ProcessCommand,
-  ProcessDriver,
+import {
+  ProcessInputError,
+  type ManagedProcessIdentity,
+  type OutputStream,
+  type ProcessCommand,
+  type ProcessDriver,
 } from '@dwp/host';
 import type { LogEntry, LogStore } from './log-store';
 
@@ -49,6 +50,8 @@ export interface ExecutionRunnerOptions {
 
 interface ActiveExecution {
   identity: ManagedProcessIdentity;
+  /** Started in a pseudo-terminal: accepts `write` / `resize`. */
+  interactive: boolean;
   stopReason: 'cancelled' | 'timed_out' | undefined;
   exited: boolean;
   stopping: Promise<void> | undefined;
@@ -124,6 +127,7 @@ export class ExecutionRunner {
     const identity = await this.processes.start(command, record);
     const execution: ActiveExecution = {
       identity,
+      interactive: command.tty !== undefined,
       stopReason: undefined,
       exited: false,
       stopping: undefined,
@@ -167,6 +171,39 @@ export class ExecutionRunner {
     return [...this.active.entries()]
       .filter(([, execution]) => !execution.exited)
       .map(([executionId, execution]) => ({ executionId, identity: execution.identity }));
+  }
+
+  /**
+   * Types `data` into a running pseudo-terminal execution. Throws `ProcessInputError`:
+   * `NOT_RUNNING` (unknown or finished), `NOT_INTERACTIVE` (pipe execution / driver without stdin).
+   * The data is never recorded or logged here.
+   */
+  write(id: string, data: string): void {
+    const execution = this.requireInteractive(id);
+    if (!this.processes.write) {
+      throw new ProcessInputError('NOT_INTERACTIVE', 'The process driver has no stdin.');
+    }
+    this.processes.write(execution.identity, data);
+  }
+
+  /** Resizes the pseudo-terminal of a running execution (same errors as `write`). */
+  resize(id: string, cols: number, rows: number): void {
+    const execution = this.requireInteractive(id);
+    if (!this.processes.resize) {
+      throw new ProcessInputError('NOT_INTERACTIVE', 'The process driver has no terminal.');
+    }
+    this.processes.resize(execution.identity, cols, rows);
+  }
+
+  private requireInteractive(id: string): ActiveExecution {
+    const execution = this.active.get(id);
+    if (!execution || execution.exited) {
+      throw new ProcessInputError('NOT_RUNNING', 'The execution is not running.');
+    }
+    if (!execution.interactive) {
+      throw new ProcessInputError('NOT_INTERACTIVE', 'The execution did not run in a terminal.');
+    }
+    return execution;
   }
 
   /**

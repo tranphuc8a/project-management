@@ -8,7 +8,9 @@ import {
   createPortInspector,
   FileSystemGuard,
   createProcessInspector,
+  CompositeProcessDriver,
   NodeProcessDriver,
+  PtyProcessDriver,
   ProcessTerminator,
   UnsupportedTerminalPlatformError,
   type PlatformTerminals,
@@ -582,6 +584,11 @@ export interface ProjectsRuntimeOptions {
    * `backups` next to the database (next to the log directory for in-memory ones).
    */
   backupDirectory?: string;
+  /**
+   * Allow executions to run in a pseudo-terminal (`tty`). Default true. Off: starting or rerunning
+   * a `tty` execution is refused (`TtyUnavailableError`) and no pseudo-terminal driver is created.
+   */
+  ttyEnabled?: boolean;
 }
 
 /**
@@ -687,7 +694,17 @@ export function createProjectsRuntime(
   const executions = new ExecutionService({
     projects: repository,
     executions: executionRepository,
-    runner: new ExecutionRunner(new NodeProcessDriver()),
+    runner: new ExecutionRunner(
+      new CompositeProcessDriver(
+        new NodeProcessDriver(),
+        // Own pseudo-terminal driver (not the Terminals module's): an execution's sessions must not
+        // count towards, or be killed with, the interactive terminals.
+        options.ttyEnabled === false
+          ? undefined
+          : new PtyProcessDriver({ terminals: platformTerminals().driver }),
+      ),
+    ),
+    ttyEnabled: options.ttyEnabled !== false,
     logStore: new LogStore(options.logDirectory, {
       maxBytesPerFile: options.logMaxBytesPerFile ?? DEFAULT_RUNTIME_LOG_BYTES_PER_FILE,
       maxFiles: options.logMaxFiles ?? DEFAULT_RUNTIME_LOG_FILES,
