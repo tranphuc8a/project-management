@@ -4,7 +4,7 @@ import { ColumnWidthOutlined, DownOutlined, UpOutlined } from '@ant-design/icons
 import { useQuery } from '@tanstack/react-query';
 import { getGitDiff, gitKeys, type GitOwner } from '../../api/git';
 import { EmptyState, ErrorState, LoadingState } from '../../design-system';
-import { useT } from '../../i18n';
+import { formatBytes, useT } from '../../i18n';
 import { useDiffMode } from './diff-mode';
 import { DiffFileView } from './DiffViewer';
 import { PaneToggle } from './panes/PaneToggle';
@@ -120,10 +120,12 @@ export function DiffPanel({
 }) {
   const { t } = useT();
   const staged = entry?.area === 'staged';
+  // An untracked file has no `git diff`: the server shows its content as a new file.
+  const untracked = entry?.area === 'untracked';
   const path = entry?.path ?? null;
   const diff = useQuery({
-    queryKey: gitKeys.diff(target, path, staged),
-    queryFn: () => getGitDiff(target, path, staged),
+    queryKey: gitKeys.diff(target, path, staged, untracked),
+    queryFn: () => getGitDiff(target, path, staged, untracked),
     enabled: path !== null,
   });
   const files = useMemo(() => (diff.data ? parseUnifiedDiff(diff.data.patch) : []), [diff.data]);
@@ -171,14 +173,40 @@ export function DiffPanel({
         ) : (
           <>
             {diff.data.truncated ? (
-              <Alert
-                type="warning"
-                showIcon
-                title={t('repo.diff.truncated.title')}
-                description={t('repo.diff.truncated.description')}
-              />
+              diff.data.untracked ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={t('repo.diff.untracked.truncated.title')}
+                  description={t('repo.diff.untracked.truncated.description', {
+                    size: formatBytes(diff.data.size ?? null),
+                  })}
+                />
+              ) : (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={t('repo.diff.truncated.title')}
+                  description={t('repo.diff.truncated.description')}
+                />
+              )
             ) : null}
-            {file ? (
+            {diff.data.untracked && file && file.binary ? (
+              <Alert
+                type="info"
+                showIcon
+                title={t('repo.diff.binary.title')}
+                description={t('repo.diff.untracked.binary.description', {
+                  size: formatBytes(diff.data.size ?? null),
+                })}
+              />
+            ) : diff.data.untracked && file && file.lines.length === 0 ? (
+              <EmptyState
+                compact
+                title={t('repo.diff.untracked.empty.title')}
+                description={t('repo.diff.untracked.empty.description')}
+              />
+            ) : file ? (
               <DiffFileView
                 key={`${entry.area}:${entry.path}`}
                 file={file}
@@ -195,11 +223,7 @@ export function DiffPanel({
               <EmptyState
                 compact
                 title={t('repo.diff.none.title')}
-                description={
-                  entry.area === 'untracked'
-                    ? t('repo.diff.none.untracked')
-                    : t('repo.diff.none.unchanged')
-                }
+                description={t('repo.diff.none.unchanged')}
               />
             )}
           </>

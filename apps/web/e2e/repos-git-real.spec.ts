@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, type Locator, type Page } from '@playwright/test';
 import {
@@ -1210,5 +1210,97 @@ test.describe('advanced git: interactive rebase', () => {
 
     // The reflog records the rewrite, so the old tip is recoverable.
     expect(git(dir, 'cat-file', '-t', sha.d as string).trim()).toBe('commit');
+  });
+});
+
+test.describe('changes: the content of an untracked file', () => {
+  test('an untracked file is shown whole as a new file, stays untracked, and nothing outside the repo is read', async ({
+    page,
+  }) => {
+    api = await createSession(page);
+    const outside = join(ws.root, 'outside-secret.txt');
+    const { dir, name, repo } = await advancedRepo('untracked', async (d) => {
+      await commitFile(d, '.gitignore', 'ignored.env\n', 'chore: ignore');
+      await write(d, 'ghi chú mới.txt', 'dòng một\ndòng hai\ndòng ba\n');
+      await write(d, 'crlf.txt', 'a\r\nb\r\n');
+      await write(d, 'empty.txt', '');
+      await write(d, 'ignored.env', 'TOKEN=bí-mật\n');
+      await write(d, 'big.log', 'dòng nhật ký dài\n'.repeat(30_000));
+      await write(d, 'tools/-dash.sh', '#!/bin/sh\necho hi\n');
+    });
+    await write(ws.root, 'outside-secret.txt', 'ngoài repo\n');
+    // A link out of the repository: the portal must not follow it.
+    await symlink(outside, join(dir, 'link-out.txt'));
+    await openRepo(page, repo.id, name, 'Thay đổi');
+
+    const status = () => git(dir, 'status', '--porcelain=v2', '--untracked-files=all');
+    const indexBefore = git(dir, 'ls-files', '--stage');
+    const statusBefore = status();
+    const row = (path: string) =>
+      page.locator('.dwp-cfile-select').filter({ hasText: path }).first();
+    const region = (path: string) => page.getByRole('region', { name: `Diff của ${path}` });
+
+    await row('ghi chú mới.txt').click();
+    await expect(page.getByText('File mới (chưa theo dõi)').first()).toBeVisible();
+    const lines = region('ghi chú mới.txt').locator('.dwp-diff-line.is-add');
+    await expect(lines).toHaveCount(3);
+    await expect(lines.first()).toContainText('dòng một');
+    await expect(page.locator('.dwp-diff-counts')).toHaveText(/\+3.*−0/);
+
+    await row('crlf.txt').click();
+    await expect(region('crlf.txt').locator('.dwp-diff-line.is-add')).toHaveCount(2);
+
+    await row('empty.txt').click();
+    await expect(page.getByText('File mới rỗng')).toBeVisible();
+
+    await row('-dash.sh').click();
+    await expect(region('tools/-dash.sh').locator('.dwp-diff-line.is-add')).toHaveCount(2);
+
+    // A big file: the start is shown, with a notice.
+    await row('big.log').click();
+    await expect(page.getByText('File mới quá lớn nên chỉ hiển thị phần đầu')).toBeVisible();
+    await expect(region('big.log').locator('.dwp-diff-line.is-add').first()).toContainText(
+      'dòng nhật ký dài',
+    );
+
+    // Two columns: the old side stays empty.
+    await page.getByRole('button', { name: 'Diff 2 cột (cũ | mới)' }).click();
+    await expect(region('big.log').locator('.dwp-diff-half.is-empty').first()).toBeAttached();
+    await page.getByRole('button', { name: 'Diff 2 cột (cũ | mới)' }).click();
+
+    // The ignored file is not listed at all, and asking for it by name does not leak it.
+    await expect(page.locator('.dwp-cfile-select').filter({ hasText: 'ignored.env' })).toHaveCount(
+      0,
+    );
+    const api_ = api as Api;
+    const ignored = await dataOf<{ patch: string; untracked?: boolean }>(
+      await api_.get(
+        `/api/v1/repos/${repo.id}/git/diff?untracked=true&path=${encodeURIComponent('ignored.env')}`,
+      ),
+    );
+    expect(ignored.patch).toBe('');
+    expect(ignored.untracked).toBeUndefined();
+
+    // A path that leaves the repository, or a link that does, is refused.
+    for (const path of ['../outside-secret.txt', 'link-out.txt', '.git/config']) {
+      const response = await api_.get(
+        `/api/v1/repos/${repo.id}/git/diff?untracked=true&path=${encodeURIComponent(path)}`,
+      );
+      expect(response.status(), path).toBe(403);
+      expect(await response.text()).not.toContain('ngoài repo');
+    }
+
+    // Looking never changed the repository: same index, same status, same files.
+    expect(git(dir, 'ls-files', '--stage')).toBe(indexBefore);
+    expect(status()).toBe(statusBefore);
+    expect(git(dir, 'ls-files', '--others', '--exclude-standard', '-z')).toContain(
+      'ghi chú mới.txt',
+    );
+
+    // Stage it: the same file now reads as a staged new file, still whole.
+    await page.getByRole('button', { name: 'Stage ghi chú mới.txt', exact: true }).click();
+    await row('ghi chú mới.txt').click();
+    await expect(page.getByText('Đã stage (so với HEAD)').first()).toBeVisible();
+    await expect(region('ghi chú mới.txt').locator('.dwp-diff-line.is-add')).toHaveCount(3);
   });
 });

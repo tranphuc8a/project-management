@@ -115,7 +115,7 @@ export const repos: Dictionary<typeof viRepos> = {
   'repo.diff.fileFallback': 'file',
   'repo.diff.staged': 'Staged (against HEAD)',
   'repo.diff.unstaged': 'Unstaged',
-  'repo.diff.untracked': 'Untracked',
+  'repo.diff.untracked': 'New file (untracked)',
   'repo.diff.additions': 'lines added',
   'repo.diff.deletions': 'lines removed',
   'repo.diff.loading': 'Loading the diff',
@@ -130,8 +130,13 @@ export const repos: Dictionary<typeof viRepos> = {
   'repo.diff.truncated.description':
     'Only the beginning of the diff is shown. Use git diff in a terminal for all of it.',
   'repo.diff.none.title': 'No diff to show yet',
-  'repo.diff.none.untracked':
-    'The file is not tracked: stage it so Git records it and you can see the added content.',
+  'repo.diff.untracked.empty.title': 'Empty new file',
+  'repo.diff.untracked.empty.description': 'The file is not tracked and has no content to show.',
+  'repo.diff.untracked.binary.description':
+    'The new file ({size}) is binary, so its content is not shown. Stage it so Git records it.',
+  'repo.diff.untracked.truncated.title': 'The new file is large: only its start is shown',
+  'repo.diff.untracked.truncated.description':
+    'The file is {size}. Only its beginning is shown; open it in an editor to see all of it.',
   'repo.diff.none.unchanged': 'Nothing changed in this file.',
   'repo.diff.prevFile': 'Previous file',
   'repo.diff.nextFile': 'Next file',

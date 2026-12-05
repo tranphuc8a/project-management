@@ -80,8 +80,30 @@ export type GitFixture = {
   remoteBranches: string[];
   tags: Array<{ name: string; annotated: boolean; subject: string }>;
   patches: Record<string, string>;
+  /** Content of untracked files by path (the diff of an untracked file shows it whole). */
+  contents: Record<string, string>;
   version: number;
 };
+
+/** What the server answers for an untracked file: the whole content as a new file. */
+export function newFilePatch(path: string, content: string): string {
+  const lines = content === '' ? [] : content.split('\n');
+  const endsWithNewline = content.endsWith('\n');
+  if (endsWithNewline) lines.pop();
+  const head = [`diff --git a/${path} b/${path}`, 'new file mode 100644'];
+  if (content.includes('\0')) {
+    return `${[...head, `Binary files /dev/null and b/${path} differ`].join('\n')}\n`;
+  }
+  if (lines.length === 0) return `${head.join('\n')}\n`;
+  return `${[
+    ...head,
+    '--- /dev/null',
+    `+++ b/${path}`,
+    `@@ -0,0 +1,${lines.length} @@`,
+    ...lines.map((line) => `+${line}`),
+    ...(endsWithNewline ? [] : ['\\ No newline at end of file']),
+  ].join('\n')}\n`;
+}
 
 export function patchFor(path: string, removed: string[], added: string[], context = 2): string {
   const lines = [
@@ -126,6 +148,7 @@ export function makeGitFixture(): GitFixture {
       'u:src/app.ts': patchFor('src/app.ts', ['const a = 1;'], ['const a = 2;', 'const b = 3;']),
       'u:src/old.ts': patchFor('src/old.ts', ['export {};'], []),
     },
+    contents: { 'notes.txt': '# Ghi chú\nviệc cần làm\n' },
     version: 1,
   };
 }
@@ -954,6 +977,31 @@ export class EnvGitApi extends MockApi {
     if (method === 'GET' && rest === 'diff') {
       const path = query.get('path') ?? '';
       const staged = query.get('staged') === 'true';
+      if (!staged && query.get('untracked') === 'true' && repo.untracked.includes(path)) {
+        const content = repo.contents[path] ?? '';
+        const patch = newFilePatch(path, content);
+        const binary = patch.includes('Binary files');
+        const added = patch.split('\n').filter((line) => /^\+[^+]|^\+$/.test(line)).length;
+        return json(200, {
+          data: {
+            files: [
+              {
+                path,
+                kind: 'added',
+                additions: binary ? null : added,
+                deletions: binary ? null : 0,
+                binary,
+              },
+            ],
+            patch,
+            truncated: this.diffTruncated.has(path),
+            staged: false,
+            path,
+            untracked: true,
+            size: Buffer.byteLength(content),
+          },
+        });
+      }
       const patch = repo.patches[`${staged ? 's' : 'u'}:${path}`] ?? '';
       const binary = patch.includes('Binary files');
       const adds = patch
@@ -1068,6 +1116,8 @@ export class EnvGitApi extends MockApi {
         } else if (repo.untracked.includes(path)) {
           repo.untracked = repo.untracked.filter((item) => item !== path);
           repo.staged.push({ path, kind: 'added' });
+          const content = repo.contents[path];
+          if (content !== undefined) repo.patches[`s:${path}`] = newFilePatch(path, content);
         }
       }
       repo.version += 1;

@@ -72,9 +72,10 @@ export function ChangesTab({
       for (const near of [all[at + 1], all[at - 1]]) {
         if (!near) continue;
         const staged = near.area === 'staged';
+        const untracked = near.area === 'untracked';
         void queryClient.prefetchQuery({
-          queryKey: gitKeys.diff(target, near.path, staged),
-          queryFn: () => getGitDiff(target, near.path, staged),
+          queryKey: gitKeys.diff(target, near.path, staged, untracked),
+          queryFn: () => getGitDiff(target, near.path, staged, untracked),
           staleTime: 30_000,
         });
       }

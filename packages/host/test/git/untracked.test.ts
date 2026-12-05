@@ -135,6 +135,14 @@ describe('diff of an untracked file', () => {
     }
   });
 
+  it('keeps a name with a line break on one header line and reports the real path', async () => {
+    const directory = await repo();
+    await write(directory, 'two\nlines.txt', 'x\n');
+    const diff = await untracked(directory, 'two\nlines.txt');
+    expect(diff.files[0]?.path).toBe('two\nlines.txt');
+    expect(diff.patch.split('\n')[0]).toBe('diff --git a/two?lines.txt b/two?lines.txt');
+  });
+
   it('does not read a glob match: the path must name the untracked file itself', async () => {
     const directory = await repo();
     await write(directory, 'one.txt', 'secret one\n');

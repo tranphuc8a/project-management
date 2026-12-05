@@ -25,17 +25,15 @@ function isInside(root: string, candidate: string): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-/** The header path as Git writes it: plain, or C-quoted when it holds control characters. */
+/**
+ * The path for the `diff --git` / `+++` lines. Kept plain (the viewer splits the header at the
+ * middle, so quoting would only confuse it); a control character, which would end the line, is
+ * shown as `?`. The real path always travels in `files[].path`.
+ */
 function headerPath(path: string): string {
-  if (!/[\u0000-\u001f"\\]/.test(path)) return path;
-  const escaped = path.replace(/[\u0000-\u001f"\\]/g, (char) => {
-    if (char === '"') return '\\"';
-    if (char === '\\') return '\\\\';
-    if (char === '\n') return '\\n';
-    if (char === '\t') return '\\t';
-    return `\\${char.charCodeAt(0).toString(8).padStart(3, '0')}`;
-  });
-  return escaped;
+  let out = '';
+  for (const char of path) out += (char.codePointAt(0) ?? 0) < 0x20 ? '?' : char;
+  return out;
 }
 
 function validate(root: string, path: string): string {

@@ -87,6 +87,27 @@ describe('diff model', () => {
       expect(rows[2]).toMatchObject({ left: null, right: { kind: 'add', text: 'd' } });
     });
 
+    it('shows a new file with an empty old side on every row', () => {
+      const lines = parseUnifiedDiff(
+        [
+          'diff --git a/n b/n',
+          'new file mode 100644',
+          '--- /dev/null',
+          '+++ b/n',
+          '@@ -0,0 +1,2 @@',
+          '+first',
+          '+second',
+          '',
+        ].join('\n'),
+      )[0]!.lines;
+      const rows = toSplitRows(lines);
+      expect(rows).toHaveLength(3);
+      expect(rows.filter((row) => row.type === 'pair')).toEqual([
+        { type: 'pair', left: null, right: { kind: 'add', no: 1, text: 'first' } },
+        { type: 'pair', left: null, right: { kind: 'add', no: 2, text: 'second' } },
+      ]);
+    });
+
     it('is as wide as its widest half', () => {
       expect(splitMaxColumns(toSplitRows(file.lines))).toBe(lineColumns('\tnew value'));
       expect(splitMaxColumns([])).toBe(0);
