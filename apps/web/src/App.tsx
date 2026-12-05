@@ -9,7 +9,7 @@ import { notificationsPage } from './screens/notifications/notifications-page';
 import { overviewPage } from './screens/overview/overview-page';
 import { portsPage } from './screens/ports/ports-page';
 import { processesPage } from './screens/processes/processes-page';
-import { projectsPage } from './screens/projects/ProjectsRoutes';
+import { projectsPage } from './screens/projects/projects-page';
 import { repositoriesPage } from './screens/repositories/repositories-page';
 import { settingsPage } from './screens/settings/settings-page';
 import { terminalsPage } from './screens/terminals/terminals-page';
@@ -18,81 +18,97 @@ import { workspacesPage } from './screens/workspaces/workspaces-page';
 import { ExecutionRegistryProvider } from './screens/projects/executions';
 import { EmptyState, LoadingState } from './design-system/StatePanel';
 import { useT } from './i18n';
+import {
+  loadEnvironments,
+  loadExecutions,
+  loadFiles,
+  loadNotifications,
+  loadOverview,
+  loadPorts,
+  loadProcesses,
+  loadProjects,
+  loadRepositories,
+  loadSettings,
+  loadTerminals,
+  loadWorkflows,
+  loadWorkspaces,
+  preloadRoutesWhenIdle,
+} from './route-loaders';
 
 const ProjectsRoutes = lazy(() =>
-  import('./screens/projects/ProjectsRoutes').then((module) => ({
+  loadProjects().then((module) => ({
     default: module.ProjectsRoutes,
   })),
 );
 
 const ExecutionsRoutes = lazy(() =>
-  import('./screens/executions/ExecutionsRoutes').then((module) => ({
+  loadExecutions().then((module) => ({
     default: module.ExecutionsRoutes,
   })),
 );
 
 const ProcessesRoutes = lazy(() =>
-  import('./screens/processes/ProcessesRoutes').then((module) => ({
+  loadProcesses().then((module) => ({
     default: module.ProcessesRoutes,
   })),
 );
 
 const PortsRoutes = lazy(() =>
-  import('./screens/ports/PortsRoutes').then((module) => ({
+  loadPorts().then((module) => ({
     default: module.PortsRoutes,
   })),
 );
 
 const EnvironmentsRoutes = lazy(() =>
-  import('./screens/environments/EnvironmentsRoutes').then((module) => ({
+  loadEnvironments().then((module) => ({
     default: module.EnvironmentsRoutes,
   })),
 );
 
 const RepositoriesRoutes = lazy(() =>
-  import('./screens/repositories/RepositoriesRoutes').then((module) => ({
+  loadRepositories().then((module) => ({
     default: module.RepositoriesRoutes,
   })),
 );
 
 const WorkspacesRoutes = lazy(() =>
-  import('./screens/workspaces/WorkspacesRoutes').then((module) => ({
+  loadWorkspaces().then((module) => ({
     default: module.WorkspacesRoutes,
   })),
 );
 
 const WorkflowsRoutes = lazy(() =>
-  import('./screens/workflows/WorkflowsRoutes').then((module) => ({
+  loadWorkflows().then((module) => ({
     default: module.WorkflowsRoutes,
   })),
 );
 
 const TerminalsRoutes = lazy(() =>
-  import('./screens/terminals/TerminalsRoutes').then((module) => ({
+  loadTerminals().then((module) => ({
     default: module.TerminalsRoutes,
   })),
 );
 
 const OverviewScreen = lazy(() =>
-  import('./screens/overview/OverviewScreen').then((module) => ({
+  loadOverview().then((module) => ({
     default: module.OverviewScreen,
   })),
 );
 
 const NotificationsScreen = lazy(() =>
-  import('./screens/notifications/NotificationsScreen').then((module) => ({
+  loadNotifications().then((module) => ({
     default: module.NotificationsScreen,
   })),
 );
 
 const FilesRoutes = lazy(() =>
-  import('./screens/files/FilesRoutes').then((module) => ({
+  loadFiles().then((module) => ({
     default: module.FilesRoutes,
   })),
 );
 
 const SettingsRoutes = lazy(() =>
-  import('./screens/settings/SettingsRoutes').then((module) => ({
+  loadSettings().then((module) => ({
     default: module.SettingsRoutes,
   })),
 );
@@ -135,6 +151,8 @@ export default function App() {
   // Subscribes App to the language so page titles (read through `translate`) refresh.
   const { t } = useT();
   const { pathname, search } = useLocation();
+  // Once the first screen is up, fetch the other route chunks while the browser is idle.
+  useEffect(() => preloadRoutesWhenIdle(), []);
   const route = routeForPath(pathname);
   const gallery = pathname === '/_ds' && isGalleryEnabled();
   // Dev/e2e harness of the advanced Git tabs (`/_git-advanced?repo=ID`), gated like the gallery.
