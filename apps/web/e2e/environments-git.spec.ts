@@ -629,8 +629,74 @@ test.describe('repositories screen (mocked API)', () => {
     await fileRow(page, 'README.md').click();
     await expect(page.getByText('Đã stage (so với HEAD)')).toBeVisible();
 
+    // An untracked file shows its whole content as a new file (it has no `git diff`).
     await fileRow(page, 'notes.txt').click();
-    await expect(page.getByText('Chưa có diff để hiển thị')).toBeVisible();
+    const notes = page.getByRole('region', { name: 'Diff của notes.txt' });
+    await expect(notes.locator('.dwp-diff-line.is-add')).toHaveCount(2);
+    await expect(notes.locator('.dwp-diff-line.is-del')).toHaveCount(0);
+    await expect(notes.locator('.is-add').first()).toContainText('# Ghi chú');
+    await expect(page.getByText('File mới (chưa theo dõi)')).toBeVisible();
+    await expect(page.locator('.dwp-diff-counts')).toHaveText(/\+2.*−0/);
+    expect(
+      api
+        .calls('GET', /^\/repos\/r-alpha\/git\/diff$/)
+        .some(
+          (call) =>
+            call.search.includes('untracked=true') && call.search.includes('path=notes.txt'),
+        ),
+    ).toBe(true);
+  });
+
+  test('an untracked file is readable in two columns and after it is staged', async ({ page }) => {
+    const api = seeded();
+    await installMock(page, api);
+    await openRepo(page);
+    await fileRow(page, 'notes.txt').click();
+    await page.getByRole('button', { name: 'Diff 2 cột (cũ | mới)' }).click();
+    const notes = page.getByRole('region', { name: 'Diff của notes.txt' });
+    // Nothing on the old side of a new file: every row has an empty left half.
+    await expect(notes.locator('.dwp-diff-half.is-add')).toHaveCount(2);
+    await expect(notes.locator('.dwp-diff-half.is-empty')).toHaveCount(2);
+    await expect(notes.locator('.dwp-diff-half.is-add').first()).toContainText('# Ghi chú');
+
+    await page.getByRole('button', { name: 'Stage notes.txt', exact: true }).click();
+    await expect(page.getByText('2 đã stage · 2 chưa stage · 0 chưa theo dõi')).toBeVisible();
+    await fileRow(page, 'notes.txt').click();
+    await expect(page.getByText('Đã stage (so với HEAD)')).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: 'Diff của notes.txt' })
+        .locator('.dwp-diff-half.is-add')
+        .first(),
+    ).toContainText('# Ghi chú');
+  });
+
+  test('untracked files that are empty, binary or too large say so instead of showing nothing', async ({
+    page,
+  }) => {
+    const api = seeded();
+    const repo = api.repo('r-alpha');
+    repo.untracked.push('empty.txt', 'photo.bin', 'huge.log');
+    repo.contents['empty.txt'] = '';
+    repo.contents['photo.bin'] = 'GIF\0\0\0';
+    repo.contents['huge.log'] = 'dòng nhật ký\n'.repeat(40);
+    api.diffTruncated.add('huge.log');
+    await installMock(page, api);
+    await openRepo(page);
+
+    await fileRow(page, 'empty.txt').click();
+    await expect(page.getByText('File mới rỗng')).toBeVisible();
+    await fileRow(page, 'photo.bin').click();
+    await expect(page.getByText('File nhị phân', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/File mới \(6 B\) là nhị phân/)).toBeVisible();
+    await fileRow(page, 'huge.log').click();
+    await expect(page.getByText('File mới quá lớn nên chỉ hiển thị phần đầu')).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: 'Diff của huge.log' })
+        .locator('.dwp-diff-line.is-add')
+        .first(),
+    ).toContainText('dòng nhật ký');
   });
 
   test('big, truncated and binary diffs are windowed, flagged and scrollable by keyboard', async ({

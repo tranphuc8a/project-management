@@ -113,6 +113,85 @@ describe('parseUnifiedDiff', () => {
   });
 });
 
+describe('parseUnifiedDiff of an untracked (new) file', () => {
+  const header = ['diff --git a/new file.txt b/new file.txt', 'new file mode 100644'];
+
+  it('reads every line as an added line numbered from 1, with nothing on the old side', () => {
+    const [file] = parseUnifiedDiff(
+      [
+        ...header,
+        '--- /dev/null',
+        '+++ b/new file.txt',
+        '@@ -0,0 +1,2 @@',
+        '+one',
+        '+two',
+        '',
+      ].join('\n'),
+    );
+    expect(file).toMatchObject({
+      path: 'new file.txt',
+      oldPath: null,
+      binary: false,
+      additions: 2,
+      deletions: 0,
+    });
+    expect(file?.lines.map((line) => [line.kind, line.oldNo, line.newNo, line.text])).toEqual([
+      ['hunk', null, null, '@@ -0,0 +1,2 @@'],
+      ['add', null, 1, 'one'],
+      ['add', null, 2, 'two'],
+    ]);
+  });
+
+  it('keeps the carriage return of CRLF lines and the missing-final-newline note', () => {
+    const [file] = parseUnifiedDiff(
+      [
+        ...header,
+        '--- /dev/null',
+        '+++ b/x',
+        '@@ -0,0 +1,2 @@',
+        '+a\r',
+        '+b',
+        '\\ No newline at end of file',
+        '',
+      ].join('\n'),
+    );
+    expect(file?.lines.map((line) => [line.kind, line.text])).toEqual([
+      ['hunk', '@@ -0,0 +1,2 @@'],
+      ['add', 'a\r'],
+      ['add', 'b'],
+      ['note', 'No newline at end of file'],
+    ]);
+  });
+
+  it('gives an empty new file a file entry without rows, and a binary one the binary flag', () => {
+    expect(parseUnifiedDiff(`${header.join('\n')}\n`)[0]).toMatchObject({
+      path: 'new file.txt',
+      lines: [],
+      binary: false,
+    });
+    const binary = parseUnifiedDiff(
+      [...header, 'Binary files /dev/null and b/new file.txt differ', ''].join('\n'),
+    );
+    expect(binary[0]).toMatchObject({ binary: true, lines: [] });
+  });
+
+  it('survives a name with a quote or non-ASCII letters', () => {
+    const [file] = parseUnifiedDiff(
+      [
+        'diff --git a/thư mục/tệp "mới".txt b/thư mục/tệp "mới".txt',
+        'new file mode 100644',
+        '--- /dev/null',
+        '+++ b/thư mục/tệp "mới".txt',
+        '@@ -0,0 +1 @@',
+        '+x',
+        '',
+      ].join('\n'),
+    );
+    expect(file?.path).toBe('thư mục/tệp "mới".txt');
+    expect(file?.additions).toBe(1);
+  });
+});
+
 describe('status grouping', () => {
   const current = status({
     staged: [

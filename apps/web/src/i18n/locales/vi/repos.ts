@@ -117,7 +117,7 @@ export const repos = {
   'repo.diff.fileFallback': 'file',
   'repo.diff.staged': 'Đã stage (so với HEAD)',
   'repo.diff.unstaged': 'Chưa stage',
-  'repo.diff.untracked': 'Chưa theo dõi',
+  'repo.diff.untracked': 'File mới (chưa theo dõi)',
   'repo.diff.additions': 'dòng thêm',
   'repo.diff.deletions': 'dòng xóa',
   'repo.diff.loading': 'Đang tải diff',
@@ -132,8 +132,14 @@ export const repos = {
   'repo.diff.truncated.description':
     'Chỉ hiển thị phần đầu của diff. Dùng git diff trong terminal để xem đầy đủ.',
   'repo.diff.none.title': 'Chưa có diff để hiển thị',
-  'repo.diff.none.untracked':
-    'File chưa được theo dõi: stage file để Git ghi nhận và xem nội dung thêm mới.',
+  'repo.diff.untracked.empty.title': 'File mới rỗng',
+  'repo.diff.untracked.empty.description':
+    'File chưa được theo dõi và không có nội dung nào để hiển thị.',
+  'repo.diff.untracked.binary.description':
+    'File mới ({size}) là nhị phân nên không hiển thị nội dung. Stage file để Git ghi nhận.',
+  'repo.diff.untracked.truncated.title': 'File mới quá lớn nên chỉ hiển thị phần đầu',
+  'repo.diff.untracked.truncated.description':
+    'Kích thước file {size}. Chỉ hiển thị phần đầu của file; mở file trong trình soạn thảo để xem đầy đủ.',
   'repo.diff.none.unchanged': 'Không có thay đổi nào ở file này.',
   'repo.diff.prevFile': 'File trước',
   'repo.diff.nextFile': 'File sau',

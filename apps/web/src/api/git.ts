@@ -33,8 +33,14 @@ export const gitKeys = {
   project: (projectId: string) => gitKeyPrefix({ kind: 'project', id: projectId }),
   status: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'status'] as const,
   history: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'history'] as const,
-  diff: (owner: GitOwner, path: string | null, staged: boolean) =>
-    [...gitKeyPrefix(toGitTarget(owner)), 'diff', path, staged] as const,
+  diff: (owner: GitOwner, path: string | null, staged: boolean, untracked = false) =>
+    [
+      ...gitKeyPrefix(toGitTarget(owner)),
+      'diff',
+      path,
+      staged,
+      ...(untracked ? (['untracked'] as const) : []),
+    ] as const,
   branches: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'branches'] as const,
   remotes: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'remotes'] as const,
   tags: (owner: GitOwner) => [...gitKeyPrefix(toGitTarget(owner)), 'tags'] as const,
@@ -59,12 +65,19 @@ export const getGitHistory = (owner: GitOwner, limit = 50, offset = 0) =>
     ),
   );
 
-export const getGitDiff = (owner: GitOwner, path: string | null, staged: boolean) =>
+/** `untracked`: `path` is an untracked file; the answer shows its content as a new file. */
+export const getGitDiff = (
+  owner: GitOwner,
+  path: string | null,
+  staged: boolean,
+  untracked = false,
+) =>
   unwrap(
     apiRequest<ApiDataResponse<GitDiff>>(
       `${base(owner)}/diff${toQueryString({
         path: path ?? undefined,
         staged: staged ? 'true' : 'false',
+        untracked: untracked ? 'true' : undefined,
       })}`,
     ),
   );
