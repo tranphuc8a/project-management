@@ -22,8 +22,10 @@
 - Nhánh `feat/portal-feedback-r3`. Thiết kế: `docs/design/15-workspace-dag.md` (Phụ lục C = tiến độ + quyết định). Hợp đồng API: `docs/17` mục "Workspace DAG".
 - **FB-D1 xong:** contract `workspace-dag.ts`; migration `0012-workspace-dag.sql` (chỉ cộng, mặc định = hành vi cũ) + `rollback/0012-down.sql`; `core/workspaces/dag.ts` (`wouldCreateCycle`, `criticalPath`, `analyzeWorkspaceGraph`) + vector chung `graph-vectors.json`; repository (điều kiện cạnh, trường node, `graphRevision`, `baseRevision`); backup nhập được snapshot cũ; khóa đồ thị khi run active (409); `POST /graph/validate`, `PATCH dependencies/...`, 409 `WORKSPACE_GRAPH_STALE`.
 - Test xanh: core 65 (workspaces), storage 124 (gồm up→down→up, repo), modules workspaces 24 + backup 35, server workspaces/realtime/backup 41, web workspaces+panels 93. Test workspace cũ chạy không sửa (chỉ cập nhật danh sách migration, `toEqual` có thêm `condition` và fixture web có thêm trường bắt buộc).
-- **FB-D0 bị chặn:** tải tarball npm treo trong sandbox → chưa cài/đo `@xyflow/react` (MIT, 13.0.3). Cần chạy `npm install -w @dwp/web @xyflow/react` ngoài sandbox rồi đo `vite build`.
-- Chưa làm (giao sau): D2 engine, D3 canvas. Run vẫn nằm trong bộ nhớ; bảng `workspace_runs*` đã tạo nhưng chưa dùng.
+- **FB-D0:** `@xyflow/react` 13.0.3 (MIT) đã cài + commit `97efb4a`; còn spike layout và đo `vite build` (xem `docs/design/15` Phụ lục C).
+- **FB-D2 xong:** scheduler theo sự kiện (`core/workspaces/scheduling.ts` + `modules/workspaces/scheduler.ts`, không còn polling 20 ms): `queued`/`retrying`, `maxConcurrency` chỉ đếm pha khởi động, điều kiện cạnh, retry/backoff, timeout, `failurePolicy` mặc định `continue` (+ `fail_fast`), Mark success/Skip thủ công có audit, retry từ node lỗi/nhánh, run theo phạm vi. Run lưu DB (`workspace-runs.ts`, ≤100 run/workspace ≤90 ngày; restart giữa run → `failed`/`INTERRUPTED`), không đổi schema. Server: route cancel/retry/node actions/member run-stop, gỡ 422 của `/start`, `workspace.run` gộp ≤4 Hz + delta `workspace.node.state`/`run.state`/`member.live`; trường run DTO bắt buộc; mock e2e cập nhật. Bàn giao: `docs/handoff-fb-d.md`.
+- Test xanh: core scheduling 37, storage 137, modules scheduler 37 + service cũ 24 (không sửa), server workspaces/realtime (routes +7). Lưu ý: 1-2 test routes phụ thuộc node khởi động < 400 ms nên flaky khi load > ~9/4 core (HEAD cũ cũng fail cùng tải).
+- Còn lại: D0 spike layout + số đo `vite build`; D3 canvas (agent khác); D4–D8.
 
 ## Phase 11 — FB-C: Output dạng Terminal cho Execution (Pha 1, 2026-12-05)
 
