@@ -145,11 +145,15 @@ export function WorkspaceGraphTab(props: WorkspaceGraphTabProps) {
 
   const modeSwitch = <ModeSwitch editor={editor} hintId={modeHintId} />;
   if (model.nodes.length === 0 && !editor.editing) {
+    // Same element tree as the full view (provider, then the root div) so that the root, which the
+    // size observer is attached to, survives the switch to the Edit mode of an empty graph.
     return (
-      <div className="dwp-dag" ref={rootRef}>
-        {modeSwitch}
-        <EmptyState title={t('wsdag.canvas.empty')} description={t('wsdag.canvas.emptyHint')} />
-      </div>
+      <RunStoreContext.Provider value={store}>
+        <div className="dwp-dag" ref={rootRef}>
+          {modeSwitch}
+          <EmptyState title={t('wsdag.canvas.empty')} description={t('wsdag.canvas.emptyHint')} />
+        </div>
+      </RunStoreContext.Provider>
     );
   }
 

@@ -195,9 +195,15 @@ function CanvasInner({ model, store, hintId, name, edit }: WorkspaceCanvasProps)
   // Fit again when the set of members changes (not for state changes, which never touch `nodes`).
   const signature = useMemo(() => model.nodes.map((node) => node.id).join('\u0000'), [model.nodes]);
   const firstSignature = useRef(true);
+  // A card dropped on the canvas stays where it was dropped: no re-fit for that one change.
+  const keepView = useRef(false);
   useEffect(() => {
     if (firstSignature.current) {
       firstSignature.current = false;
+      return;
+    }
+    if (keepView.current) {
+      keepView.current = false;
       return;
     }
     void rf.fitView({ ...FIT, duration: 0 });
@@ -350,6 +356,11 @@ function CanvasInner({ model, store, hintId, name, edit }: WorkspaceCanvasProps)
     const point = rf.screenToFlowPosition({ x: event.clientX, y: event.clientY });
     // The card is centred on the pointer and snapped to the grid like a dragged one.
     const snap = (value: number) => Math.round(value / SNAP_GRID[0]) * SNAP_GRID[0];
+    keepView.current = true;
+    // A drop that adds nothing must not swallow the next re-fit.
+    requestAnimationFrame(() => {
+      keepView.current = false;
+    });
     edit.drop(item, { x: snap(point.x - nodeWidth / 2), y: snap(point.y - nodeHeight / 2) });
   };
 
