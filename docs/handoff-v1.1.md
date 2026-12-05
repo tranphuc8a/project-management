@@ -18,3 +18,10 @@ Trạng thái: PR #2 (feedback r3) và PR #12 (Terminal tương tác, DAG D7a/D7
 - Agent giao việc ≤30–40 phút; chạy e2e đầy đủ một lần ở cổng cuối.
 - Dùng `tsc --noEmit -p`, không `tsc -b`. Vitest có vài test nhạy thời gian khi máy tải cao (git/routes, workspaces/routes, performance/output, host/terminal/pty) — chạy riêng thì đạt.
 - Chi tiết: `docs/handoff-tp1.md`, `handoff-tp2.md`, `handoff-fb-d7a.md`, `handoff-fb-d7b1.md`, `handoff-fb-d7b2.md`, `handoff-feedback-r3.md`.
+
+## Bắt đầu phiên sau (checklist)
+1. `git checkout main && git pull`; xác nhận PR #13 đã merge và tag/Release `v1.1` đã đăng (`gh release view v1.1`).
+2. Đọc `docs/STATUS.md` và file này; chạy `npm ci && npm run typecheck && npm run lint`.
+3. Hỏi người dùng chọn hướng tiếp theo (mặc định đề xuất): **D8a — readiness theo cổng TCP** (`docs/design/17-workspace-dag-p2-plan.md`, ~2–3 ngày, rủi ro thấp; cần migration dựng lại CHECK của cột `readiness`, có rollback). Có thể làm kèm `exclusiveGroup`.
+4. Hoặc xử lý backlog nhỏ trước: hiển thị lỗi frame WS trong UI terminal, bảng phím tắt terminal.
+5. Chia việc thành gói ≤30–40 phút cho agent; e2e đầy đủ chỉ chạy một lần ở cổng cuối. Nhánh mới từ `main`, mở PR draft, người dùng merge.
