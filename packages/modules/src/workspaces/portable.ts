@@ -273,7 +273,10 @@ export function planImport(input: ImportInput): ImportPlan {
   const conditionOf = new Map(
     file.dependencies.map((edge) => [`${edge.member}\u0000${edge.dependsOn}`, edge.condition]),
   );
-  if (kept.size === 0) issues.push({ code: 'no_members' });
+  const unsettled = issues.some(
+    (issue) => issue.code.startsWith('project_') || issue.code === 'resolution_invalid',
+  );
+  if (kept.size === 0 && !unsettled) issues.push({ code: 'no_members' });
   const report: WorkspaceImportReportDto = {
     canApply: issues.length === 0,
     name,
