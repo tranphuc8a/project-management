@@ -22,10 +22,12 @@ import {
 } from './parsers';
 import { DEFAULT_GIT_MAX_OUTPUT_BYTES, DEFAULT_GIT_TIMEOUT_MS, runGitProcess } from './process';
 import { redactUrlCredentials } from './redact';
+import { buildUntrackedDiff } from './untracked';
 
 export * from './parsers';
 export * from './process';
 export * from './redact';
+export * from './untracked';
 
 export const DEFAULT_DIFF_MAX_BYTES = 256 * 1024;
 const TAG_FORMAT = [
@@ -234,11 +236,36 @@ export class GitCli {
     return { commits: commits.slice(0, limit), hasMore: commits.length > limit, limit, offset };
   }
 
+  /** Whether `path` is an untracked file that `.gitignore` does not hide (exact file match). */
+  async isUntracked(path: string): Promise<boolean> {
+    const result = await this.runChecked([
+      '--literal-pathspecs',
+      'ls-files',
+      '--others',
+      '--exclude-standard',
+      '-z',
+      '--',
+      path,
+    ]);
+    return result.stdout.split('\0').includes(path);
+  }
+
+  /**
+   * Diff of the working tree (or the index with `staged`). With `untracked`, a `path` that Git
+   * does not track (and does not ignore) is shown whole as a new file; anything else falls back
+   * to the ordinary diff, so ignored files are never read this way.
+   */
   async diff(
-    options: { path?: string; staged?: boolean; maxBytes?: number } = {},
+    options: { path?: string; staged?: boolean; untracked?: boolean; maxBytes?: number } = {},
   ): Promise<GitDiff> {
     const staged = options.staged ?? false;
     const maxBytes = options.maxBytes ?? DEFAULT_DIFF_MAX_BYTES;
+    if (options.untracked && !staged && options.path !== undefined) {
+      if (await this.isUntracked(options.path)) {
+        const diff = await buildUntrackedDiff(this.root, options.path, maxBytes);
+        if (diff) return diff;
+      }
+    }
     const base = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '-M'];
     if (staged) base.push('--cached');
     const pathspec = options.path === undefined ? [] : ['--', options.path];

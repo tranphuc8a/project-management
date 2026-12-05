@@ -146,6 +146,16 @@ describe('git API routes', () => {
       const scoped = data<GitDiff>(await api('GET', url('diff?path=b.txt')));
       expect(scoped.files).toEqual([]);
 
+      // An untracked file is readable as a new file only when asked for; nothing is staged by it.
+      expect(data<GitDiff>(await api('GET', url('diff?path=c.txt'))).patch).toBe('');
+      const fresh = data<GitDiff>(await api('GET', url('diff?path=c.txt&untracked=true')));
+      expect(fresh).toMatchObject({ untracked: true, size: 10, truncated: false });
+      expect(fresh.files).toEqual([
+        { path: 'c.txt', kind: 'added', additions: 1, deletions: 0, binary: false },
+      ]);
+      expect(fresh.patch).toContain('+untracked\n');
+      expect((await status()).untracked).toEqual(['c.txt']);
+
       git('add', 'a.txt');
       const stagedDiff = data<GitDiff>(await api('GET', url('diff?staged=true')));
       expect(stagedDiff.files.map((file) => file.path)).toEqual(['a.txt']);
@@ -170,6 +180,7 @@ describe('git API routes', () => {
         'history?limit=999',
         'history?offset=-1',
         'diff?staged=maybe',
+        'diff?untracked=maybe',
       ]) {
         const response = await api('GET', url(query));
         expect(response.statusCode, query).toBe(400);
@@ -525,6 +536,17 @@ describe('git API routes', () => {
         expect(diff.statusCode, `diff ${label}`).toBe(403);
       }
       expect(await read('a.txt')).toBe(before);
+    });
+
+    it('refuses the new-file diff of paths outside the repository', async () => {
+      const bad = ['../outside.txt', '/etc/passwd', '.git/config', 'linked-outside/secret.txt'];
+      for (const path of bad) {
+        const response = await api(
+          'GET',
+          url(`diff?untracked=true&path=${encodeURIComponent(path)}`),
+        );
+        expect(response.statusCode, JSON.stringify(path)).toBe(403);
+      }
     });
 
     it('never takes a repository location from the client', async () => {

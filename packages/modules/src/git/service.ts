@@ -136,12 +136,16 @@ export class GitService {
     return this.read(target, (cli) => cli.log(query));
   }
 
-  async diff(target: GitTarget, query: { path?: string; staged?: boolean } = {}): Promise<GitDiff> {
+  async diff(
+    target: GitTarget,
+    query: { path?: string; staged?: boolean; untracked?: boolean } = {},
+  ): Promise<GitDiff> {
     return this.read(target, async (cli) => {
       const [spec] = query.path === undefined ? [] : await resolveRepoPaths(cli.root, [query.path]);
       return cli.diff({
         ...(spec === undefined || spec === '.' ? {} : { path: spec }),
         staged: query.staged ?? false,
+        ...(query.untracked ? { untracked: true } : {}),
         ...(this.options.maxDiffBytes === undefined ? {} : { maxBytes: this.options.maxDiffBytes }),
       });
     });

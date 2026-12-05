@@ -190,6 +190,10 @@ export const GitDiffSchema = z.object({
   truncated: z.boolean(),
   staged: z.boolean(),
   path: z.string().nullable(),
+  /** `true` when the file is untracked and `patch` shows it whole, as a new file. */
+  untracked: z.boolean().optional(),
+  /** Bytes of the whole file behind an untracked diff (the patch may hold only its start). */
+  size: z.number().int().nonnegative().optional(),
 });
 export type GitDiff = z.infer<typeof GitDiffSchema>;
 
@@ -354,6 +358,10 @@ export type GitHistoryQuery = z.infer<typeof GitHistoryQuerySchema>;
 export const GitDiffQuerySchema = z.object({
   path: PathSchema.optional(),
   staged: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .default(false),
+  /** The path is an untracked file: answer with its content as a new-file diff. */
+  untracked: z
     .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
     .default(false),
 });

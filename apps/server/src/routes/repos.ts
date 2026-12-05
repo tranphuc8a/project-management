@@ -233,6 +233,7 @@ export function registerRepoRoutes(server: FastifyInstance): void {
     return onRepo(request, reply, (target) =>
       git.diff(target, {
         staged: query.staged,
+        untracked: query.untracked,
         ...(query.path === undefined ? {} : { path: query.path }),
       }),
     );
