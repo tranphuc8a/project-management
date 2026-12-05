@@ -1,0 +1,196 @@
+/* Node detail panel, action menu, confirm dialog and run controls (FB-D5). */
+
+.dwp-dag-menu {
+  position: fixed;
+  z-index: 1100;
+  display: flex;
+  min-width: 220px;
+  max-width: min(360px, calc(100vw - 8px));
+  max-height: calc(100vh - 8px);
+  flex-direction: column;
+  overflow-y: auto;
+  padding: var(--dwp-gap-tight);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 24%);
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-dag-menu-item {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--dwp-gap-tight) var(--dwp-gap-inline);
+  border: 0;
+  border-radius: var(--dwp-radius-sm);
+  background: transparent;
+  color: var(--dwp-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.dwp-dag-menu-item:hover,
+.dwp-dag-menu-item:focus-visible {
+  background: var(--dwp-hover);
+}
+
+.dwp-dag-menu-item:focus-visible {
+  outline: var(--dwp-focus-width) solid var(--dwp-primary);
+  outline-offset: calc(var(--dwp-focus-offset) * -1);
+}
+
+.dwp-dag-menu-item[aria-disabled='true'] {
+  color: var(--dwp-text-secondary);
+  cursor: not-allowed;
+}
+
+.dwp-dag-menu-reason {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-dag-menu-sep {
+  height: 1px;
+  margin: var(--dwp-gap-tight) 0;
+  background: var(--dwp-border);
+}
+
+@media (pointer: coarse) {
+  .dwp-dag-menu-item {
+    min-height: 44px;
+  }
+}
+
+.dwp-dag-confirm-list {
+  margin: 0 0 var(--dwp-gap-block);
+  padding-left: 1.25em;
+}
+
+.dwp-dag-confirm-note {
+  margin: var(--dwp-gap-tight) 0 0;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-dag-confirm-reason {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+  margin-top: var(--dwp-gap-block);
+}
+
+.dwp-dag-runcontrols {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-dag-progress {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: 8px;
+  margin-bottom: var(--dwp-gap-tight);
+  accent-color: var(--dwp-primary);
+}
+
+.dwp-dag-detail-subtitle {
+  margin: var(--dwp-gap-block) 0 var(--dwp-gap-tight);
+  font-size: var(--dwp-font-size-caption);
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-dag-attempt-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-dag-attempt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+  padding: var(--dwp-gap-inline);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-left: var(--dwp-space-1) solid var(--dwp-dag-state, var(--dwp-border));
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-dag-attempt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-dag-attempt-state {
+  font-weight: 600;
+}
+
+.dwp-dag-attempt-reason {
+  overflow-wrap: anywhere;
+}
+
+.dwp-dag-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+  min-width: 0;
+}
+
+.dwp-dag-log-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-dag-log-body {
+  display: flex;
+  height: 280px;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+/* The "..." button on a card: for the pointer; the keyboard has Shift+F10 / ContextMenu / ".". */
+.dwp-dag-node-more {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: none;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+  color: var(--dwp-text);
+  cursor: pointer;
+}
+
+.dwp-dag-node:hover .dwp-dag-node-more,
+.dwp-dag-node[data-selected='true'] .dwp-dag-node-more,
+.dwp-dag-node[data-focused='true'] .dwp-dag-node-more {
+  display: inline-flex;
+}
+
+@media (pointer: coarse) {
+  .dwp-dag-node-more {
+    width: 32px;
+    height: 32px;
+  }
+}

@@ -18,7 +18,7 @@ export const wsdag = {
   'wsdag.canvas.readonlyNarrow':
     'Màn hình hẹp: canvas chỉ để xem. Kéo để di chuyển, chụm hai ngón để thu phóng; sửa đồ thị ở tab Danh sách.',
   'wsdag.canvas.keys':
-    'Mũi tên: đi theo phụ thuộc (trái: phụ thuộc vào, phải: được dùng bởi, lên xuống: cùng tầng). Enter: chi tiết. F: vừa khung. +, -, 0: thu phóng. M: minimap. Esc: bỏ chọn.',
+    'Mũi tên: đi theo phụ thuộc (trái: phụ thuộc vào, phải: được dùng bởi, lên xuống: cùng tầng). Enter: chi tiết. Shift+F10 hoặc dấu chấm: menu thao tác. R: thử lại node lỗi. F: vừa khung. +, -, 0: thu phóng. M: minimap. Esc: bỏ chọn.',
   'wsdag.canvas.attributionNote': 'Canvas dùng React Flow.',
 
   'wsdag.toolbar.label': 'Công cụ canvas',

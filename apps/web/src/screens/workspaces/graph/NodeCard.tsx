@@ -1,8 +1,10 @@
 import { memo, type CSSProperties } from 'react';
+import { MoreOutlined } from '@ant-design/icons';
 import { Handle, Position, useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import { StatusTag, useDwpTheme, statusTokens } from '../../../design-system';
 import { useT } from '../../../i18n';
 import { formatDuration } from '../../executions/execution-state';
+import { useCanvasActions } from './detail/node-actions-context';
 import { nodeAriaLabel } from './graph-text';
 import { secondsUntil, viewDisplay, type NodeView } from './node-state';
 import { useSecondTick } from './use-second-tick';
@@ -63,6 +65,7 @@ function MemberNodeCard({ id, data }: NodeProps<MemberNode>) {
   const selected = useIsSelected(store, id);
   const focused = useIsFocused(store, id);
   const compact = useViewportStore(isCompact);
+  const canvasActions = useCanvasActions();
   const display = viewDisplay(view.state);
   const color = stateColor(mode, view);
   const style = { '--dwp-dag-state': color } as CSSProperties;
@@ -130,6 +133,23 @@ function MemberNodeCard({ id, data }: NodeProps<MemberNode>) {
               <span className="dwp-dag-chip">{t('wsdag.node.noAction')}</span>
             ) : null}
           </span>
+          {canvasActions ? (
+            <button
+              type="button"
+              className="dwp-dag-node-more nodrag nopan"
+              tabIndex={-1}
+              aria-haspopup="menu"
+              aria-label={t('wsdag.action.menuButton', { name: data.label })}
+              data-testid={`dag-node-more-${id}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                const box = event.currentTarget.getBoundingClientRect();
+                canvasActions.openMenu(id, { x: box.left, y: box.bottom + 4 }, event.currentTarget);
+              }}
+            >
+              <MoreOutlined aria-hidden="true" />
+            </button>
+          ) : null}
         </>
       )}
       <Handle

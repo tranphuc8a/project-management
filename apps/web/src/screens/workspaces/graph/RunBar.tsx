@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useT } from '../../../i18n';
 import { formatDuration } from '../../executions/execution-state';
 import { StateBadge } from '../StateBadge';
+import { RunControls } from './detail/RunControls';
 import { operationLabel, runStatusDisplay } from '../workspace-model';
 import { countStates, type RunNodeStore, type StateCounts } from './run-store';
 import { useRunHeader, useStoreVersion } from './use-run-store';
@@ -93,6 +94,7 @@ export function RunBar({ store }: { store: RunNodeStore }) {
       <span className="dwp-dag-runbar-counts">
         {parts.length > 0 ? parts.join(' · ') : t('wsdag.run.summary.none')}
       </span>
+      <RunControls store={store} />
     </div>
   );
 }
