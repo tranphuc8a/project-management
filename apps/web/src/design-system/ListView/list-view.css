@@ -488,8 +488,23 @@
   gap: var(--dwp-gap-inline);
 }
 
-.dwp-fl-primary > .dwp-field:first-child {
-  flex: 1 1 auto;
+/* The identity line of a card or row. A field with a short value (number, badge, tag) keeps its
+   size and never wraps; a field that holds shortened text (TruncatedText) takes what is left and
+   shrinks first, down to its ellipsis. So a very long value (a 3000-character command line) can
+   never squeeze its neighbour nor be drawn over it. */
+.dwp-fl-primary {
+  justify-content: space-between;
+}
+
+.dwp-fl-primary > .dwp-field {
+  flex: none;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.dwp-fl-primary > .dwp-field:has(.dwp-trunc) {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .dwp-fl-meta {
