@@ -25,6 +25,7 @@ import {
 import { EmptyState, ErrorState, InlineError, LoadingState, TabStrip } from '../../design-system';
 import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
+import { NodeActionsProvider } from './graph/detail/use-node-actions';
 import { RunNodeStore } from './graph/run-store';
 import { WorkspaceGraphTab } from './graph/WorkspaceGraphTab';
 import { useGraphTab } from './graph/use-graph-tab';
@@ -300,67 +301,77 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
         />
       ) : null}
 
-      <WorkspaceRunPanel
+      <NodeActionsProvider
+        workspaceId={workspaceId}
+        store={store}
+        members={members}
+        dependencies={dependencies}
         runs={runs.data ?? []}
-        run={run}
-        status={status.data}
-        labelOf={(memberId, projectId) => labelOfMember(memberId, projectId)}
-        selectedRunId={selectedRunId}
-        onSelect={setSelectedRunId}
-      />
+        labelOf={labelOf}
+        onRunStarted={onRunStarted}
+      >
+        <WorkspaceRunPanel
+          runs={runs.data ?? []}
+          run={run}
+          status={status.data}
+          labelOf={(memberId, projectId) => labelOfMember(memberId, projectId)}
+          selectedRunId={selectedRunId}
+          onSelect={setSelectedRunId}
+        />
 
-      <TabStrip
-        label={t('wsdag.tab.label')}
-        idPrefix="ws-graph-tab"
-        active={graphTab}
-        onChange={(key) => setGraphTab(key === 'canvas' ? 'canvas' : 'list')}
-        tabs={[
-          {
-            key: 'list',
-            label: t('wsdag.tab.list'),
-            render: () => (
-              <div className="dwp-projects-screen">
-                {graph.isPending ? (
-                  <LoadingState label={t('ws.detail.graphLoading')} />
-                ) : graph.isError ? (
-                  <ErrorState
-                    title={t('ws.detail.graphError')}
-                    description={describeWorkspaceError(graph.error, labelOf).description}
-                    onRetry={() => void graph.refetch()}
+        <TabStrip
+          label={t('wsdag.tab.label')}
+          idPrefix="ws-graph-tab"
+          active={graphTab}
+          onChange={(key) => setGraphTab(key === 'canvas' ? 'canvas' : 'list')}
+          tabs={[
+            {
+              key: 'list',
+              label: t('wsdag.tab.list'),
+              render: () => (
+                <div className="dwp-projects-screen">
+                  {graph.isPending ? (
+                    <LoadingState label={t('ws.detail.graphLoading')} />
+                  ) : graph.isError ? (
+                    <ErrorState
+                      title={t('ws.detail.graphError')}
+                      description={describeWorkspaceError(graph.error, labelOf).description}
+                      onRetry={() => void graph.refetch()}
+                    />
+                  ) : (
+                    <WorkspaceGraphPanel members={members} graph={graph.data} labelOf={labelOf} />
+                  )}
+                  <WorkspaceMembersPanel
+                    workspaceId={workspaceId}
+                    members={members}
+                    dependencies={dependencies}
+                    status={status.data}
+                    labelOf={labelOf}
+                    locked={busy}
                   />
-                ) : (
-                  <WorkspaceGraphPanel members={members} graph={graph.data} labelOf={labelOf} />
-                )}
-                <WorkspaceMembersPanel
-                  workspaceId={workspaceId}
+                </div>
+              ),
+            },
+            {
+              key: 'canvas',
+              label: t('wsdag.tab.canvas'),
+              render: () => (
+                <WorkspaceGraphTab
+                  workspaceName={workspace.name}
                   members={members}
                   dependencies={dependencies}
+                  graph={graph.data}
+                  run={run}
+                  latestRun={(runs.data ?? [])[0] ?? null}
                   status={status.data}
                   labelOf={labelOf}
-                  locked={busy}
+                  store={store}
                 />
-              </div>
-            ),
-          },
-          {
-            key: 'canvas',
-            label: t('wsdag.tab.canvas'),
-            render: () => (
-              <WorkspaceGraphTab
-                workspaceName={workspace.name}
-                members={members}
-                dependencies={dependencies}
-                graph={graph.data}
-                run={run}
-                latestRun={(runs.data ?? [])[0] ?? null}
-                status={status.data}
-                labelOf={labelOf}
-                store={store}
-              />
-            ),
-          },
-        ]}
-      />
+              ),
+            },
+          ]}
+        />
+      </NodeActionsProvider>
 
       {editing ? (
         <WorkspaceFormModal workspace={workspace} onClose={() => setEditing(false)} />

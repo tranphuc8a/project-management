@@ -6,6 +6,10 @@ import { translate, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { formatDuration, formatTimestamp } from '../executions/execution-state';
 import { executionPath } from '../executions/ExecutionRow';
+import { contextFromLive, contextFromRunMember, contextKey } from './graph/detail/action-context';
+import type { ActionContext } from './graph/detail/node-actions';
+import { useNodeActions } from './graph/detail/node-actions-context';
+import { RowActions } from './graph/detail/RowActions';
 import { StateBadge } from './StateBadge';
 import {
   isRunActive,
@@ -30,7 +34,15 @@ export function runAnnouncement(run: WorkspaceRunDto | null): string {
 
 /** One row. Memoised by what it shows: a delta for one member re-renders one row, not all of them. */
 const StateTableRow = memo(
-  function StateTableRow({ row, byRun }: { row: StateRow; byRun: boolean }) {
+  function StateTableRow({
+    row,
+    byRun,
+    ctx,
+  }: {
+    row: StateRow;
+    byRun: boolean;
+    ctx: ActionContext | null;
+  }) {
     const { t } = useT();
     return (
       <tr data-member-id={row.memberId}>
@@ -62,11 +74,18 @@ const StateTableRow = memo(
             '—'
           )}
         </td>
+        {ctx ? (
+          <td data-label={t('wsdag.table.actions')}>
+            <RowActions memberId={row.memberId} label={row.label} ctx={ctx} />
+          </td>
+        ) : null}
       </tr>
     );
   },
   (before, after) =>
     before.byRun === after.byRun &&
+    (before.ctx === null ? '' : contextKey(before.ctx)) ===
+      (after.ctx === null ? '' : contextKey(after.ctx)) &&
     before.row.memberId === after.row.memberId &&
     before.row.label === after.row.label &&
     before.row.layer === after.row.layer &&
@@ -77,8 +96,30 @@ const StateTableRow = memo(
     before.row.display.label === after.row.display.label,
 );
 
-function StateTable({ rows, byRun }: { rows: StateRow[]; byRun: boolean }) {
+function StateTable({
+  rows,
+  byRun,
+  run,
+  status,
+}: {
+  rows: StateRow[];
+  byRun: boolean;
+  run: WorkspaceRunDto | null;
+  status: WorkspaceStatusDto | undefined;
+}) {
   const { t } = useT();
+  const actions = useNodeActions();
+  /** The action menu of a row, from the run snapshot it shows (or the live status without a run). */
+  const contextOf = (memberId: string): ActionContext | null => {
+    if (!actions) return null;
+    const input = actions.contextInput(memberId);
+    if (byRun && run) {
+      const member = run.members.find((item) => item.memberId === memberId);
+      return member ? contextFromRunMember(member, run, input) : null;
+    }
+    const live = status?.members.find((item) => item.memberId === memberId);
+    return live ? contextFromLive(live, input) : null;
+  };
   return (
     <table className="dwp-ws-table" aria-label={t('ws.run.tableAria')}>
       <thead>
@@ -88,11 +129,12 @@ function StateTable({ rows, byRun }: { rows: StateRow[]; byRun: boolean }) {
           <th scope="col">{t('ws.run.col.state')}</th>
           <th scope="col">{t('ws.run.col.detail')}</th>
           <th scope="col">{t('ws.run.col.execution')}</th>
+          {actions ? <th scope="col">{t('wsdag.table.actions')}</th> : null}
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => (
-          <StateTableRow key={row.memberId} row={row} byRun={byRun} />
+          <StateTableRow key={row.memberId} row={row} byRun={byRun} ctx={contextOf(row.memberId)} />
         ))}
       </tbody>
     </table>
@@ -146,7 +188,7 @@ export function WorkspaceRunPanel({ runs, run, status, labelOf, selectedRunId, o
           <EmptyState compact title={t('ws.run.noMembers')} />
         ) : (
           <div className="dwp-ws-table-wrap">
-            <StateTable rows={rows} byRun={run !== null} />
+            <StateTable rows={rows} byRun={run !== null} run={run} status={status} />
           </div>
         )}
       </section>

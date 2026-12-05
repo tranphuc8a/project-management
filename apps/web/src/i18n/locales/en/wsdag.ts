@@ -20,7 +20,7 @@ export const wsdag: Dictionary<typeof viWsdag> = {
   'wsdag.canvas.readonlyNarrow':
     'Narrow screen: the canvas is view only. Drag to move, pinch to zoom; edit the graph in the List tab.',
   'wsdag.canvas.keys':
-    'Arrow keys: follow dependencies (left: depends on, right: used by, up and down: same layer). Enter: details. F: fit. +, -, 0: zoom. M: minimap. Esc: clear selection.',
+    'Arrow keys: follow dependencies (left: depends on, right: used by, up and down: same layer). Enter: details. Shift+F10 or period: action menu. R: retry the failed node. F: fit. +, -, 0: zoom. M: minimap. Esc: clear selection.',
   'wsdag.canvas.attributionNote': 'The canvas uses React Flow.',
 
   'wsdag.toolbar.label': 'Canvas tools',

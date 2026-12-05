@@ -25,6 +25,7 @@ import { ExpandOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/ico
 import { Button } from 'antd';
 import { statusTokens, useDwpTheme } from '../../../design-system';
 import { useT } from '../../../i18n';
+import { useCanvasActions } from './detail/node-actions-context';
 import { edgeAriaLabel, edgeChipText } from './graph-text';
 import { isNavKey, nextFocus, nodeInView, type GraphModel } from './graph-model';
 import { MemberNodeCardMemo, nodeDomId, type MemberNode, type MemberNodeData } from './NodeCard';
@@ -63,6 +64,7 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
   const [showMinimap, setShowMinimap] = useState(model.nodes.length <= MINIMAP_AUTO_LIMIT);
   const [showCritical, setShowCritical] = useState(true);
   const focusedId = useFocusedId(store);
+  const canvasActions = useCanvasActions();
   const [activeId, setActiveId] = useState<string | null>(null);
   const modelRef = useRef(model);
   modelRef.current = model;
@@ -191,9 +193,37 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
     [reveal, store],
   );
 
+  /** Opens the action menu of a node at its card (keyboard) or at the pointer. */
+  const openNodeMenu = (id: string, point?: { x: number; y: number }) => {
+    if (!canvasActions) return;
+    const card = document.getElementById(nodeDomId(indexOf.get(id) ?? -1));
+    const box = card?.getBoundingClientRect();
+    const anchor = point ?? {
+      x: box ? box.left + box.width / 2 : 0,
+      y: box ? box.bottom : 0,
+    };
+    canvasActions.openMenu(id, anchor, stageRef.current);
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key;
+    if (key === 'ContextMenu' || key === '.' || (key === 'F10' && event.shiftKey)) {
+      const id = store.getFocused();
+      if (id !== null && canvasActions) {
+        event.preventDefault();
+        openNodeMenu(id);
+      }
+      return;
+    }
+    if ((key === 'r' || key === 'R') && !event.shiftKey) {
+      const id = store.getFocused();
+      if (id !== null && canvasActions) {
+        event.preventDefault();
+        canvasActions.retry(id);
+      }
+      return;
+    }
     if (isNavKey(key)) {
       event.preventDefault();
       moveFocus(nextFocus(modelRef.current, store.getFocused(), key));
@@ -334,6 +364,13 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
           onNodeClick={(_, node) => {
             store.focus(node.id);
             store.select(node.id);
+          }}
+          onNodeContextMenu={(event, node) => {
+            if (!canvasActions) return;
+            event.preventDefault();
+            store.focus(node.id);
+            store.select(node.id);
+            openNodeMenu(node.id, { x: event.clientX, y: event.clientY });
           }}
           onPaneClick={() => store.select(null)}
           ariaLabelConfig={{
