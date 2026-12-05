@@ -217,10 +217,49 @@ export type NotificationTarget = {
   firstErrorFor: string | null;
 };
 
+/** Workspace run notifications (FB-D7b): the node one, and the ones of a finished run. */
+export const WORKSPACE_NODE_TYPE = 'workspace.node_failed';
+export const WORKSPACE_RUN_TYPES: readonly string[] = [
+  'workspace.run_failed',
+  'workspace.run_partial',
+  'workspace.run_completed',
+  'workspace.run_cancelled',
+];
+
+/**
+ * The canvas of the workspace, on the run (and the node) a notification is about:
+ * `/workspaces/:id?tab=canvas&run=<runId>&node=<memberId>`. Null when it names no run.
+ */
+export function workspaceRunTarget(
+  notification: Pick<NotificationDto, 'type' | 'workspaceId'> & { data?: Record<string, unknown> },
+): NotificationTarget | null {
+  const { type, workspaceId, data } = notification;
+  if (!workspaceId) return null;
+  const isNode = type === WORKSPACE_NODE_TYPE;
+  if (!isNode && !WORKSPACE_RUN_TYPES.includes(type)) return null;
+  const runId = typeof data?.runId === 'string' ? data.runId : null;
+  if (runId === null) return null;
+  const nodeValue = isNode ? data?.memberId : data?.firstFailedMemberId;
+  const nodeId = typeof nodeValue === 'string' ? nodeValue : null;
+  const query = new URLSearchParams({ tab: 'canvas', run: runId });
+  if (nodeId !== null) query.set('node', nodeId);
+  return {
+    to: `/workspaces/${encodeURIComponent(workspaceId)}?${query.toString()}`,
+    label: translate(
+      nodeId === null ? 'notifications.target.workspaceRun' : 'notifications.target.workspaceNode',
+    ),
+    firstErrorFor: null,
+  };
+}
+
 export function notificationTarget(
-  notification: Pick<NotificationDto, 'type' | 'executionId' | 'workspaceId' | 'projectId'>,
+  notification: Pick<NotificationDto, 'type' | 'executionId' | 'workspaceId' | 'projectId'> & {
+    data?: Record<string, unknown>;
+  },
   firstError?: { seq: number } | null,
 ): NotificationTarget | null {
+  const workspaceRun = workspaceRunTarget(notification);
+  if (workspaceRun !== null) return workspaceRun;
   if (notification.executionId) {
     const failure = EXECUTION_FAILURE_TYPES.includes(notification.type);
     return {
