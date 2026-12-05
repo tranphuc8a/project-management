@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { waitForMotionToSettle } from './support';
 
 const viewports = [
   { name: '1280', width: 1280, height: 900 },
@@ -193,6 +194,8 @@ test('design-system gallery has no critical or serious accessibility violations'
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('heading', { name: 'Design System' })).toBeVisible();
+  // The dark theme switch fades colors; axe must not read them mid-transition.
+  await waitForMotionToSettle(page);
 
   const galleryScreenshot = testInfo.outputPath('screenshots/gallery-dark-1280.png');
   await mkdir(dirname(galleryScreenshot), { recursive: true });
