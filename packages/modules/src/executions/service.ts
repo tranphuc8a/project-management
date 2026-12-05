@@ -18,7 +18,7 @@ import type {
   ExecutionsRepository,
   ProjectsRepository,
 } from '@dwp/storage';
-import type { ManagedProcessIdentity } from '@dwp/host';
+import { ProcessInputError, type ManagedProcessIdentity, type ProcessCommand } from '@dwp/host';
 import type { ExecutionRunner, ExecutionResult } from './execution-runner';
 import type { LogEntry, LogStore } from './log-store';
 
@@ -90,6 +90,11 @@ export interface ExecutionServiceDeps {
   /** Receives state changes and output batches (the server forwards them to realtime). */
   publish?: (event: ExecutionEvent) => void;
   newId?: () => string;
+  /**
+   * Whether runs may use a pseudo-terminal (`tty`). Default true; the server turns it off with
+   * `DWP_EXEC_TTY=off` (default on Windows). Off: a `tty` start or rerun throws `TtyUnavailableError`.
+   */
+  ttyEnabled?: boolean;
 }
 
 export interface StartActionOptions {
@@ -99,6 +104,8 @@ export interface StartActionOptions {
   envOverrides?: Record<string, string>;
   /** Set when the run is a workspace member start (enables the workspace environment layer). */
   workspaceId?: string;
+  /** Run in a pseudo-terminal (docs/design/14 §2.3). Kept by reruns and retries. */
+  tty?: boolean;
 }
 
 export class ActionNotFoundError extends Error {
@@ -114,6 +121,32 @@ export class ExecutionNotFoundError extends Error {
     this.name = 'ExecutionNotFoundError';
   }
 }
+
+/** `tty` was requested while pseudo-terminal runs are switched off. */
+export class TtyUnavailableError extends Error {
+  constructor() {
+    super('Running in a terminal (tty) is not available on this backend.');
+    this.name = 'TtyUnavailableError';
+  }
+}
+
+export type ExecutionInputErrorCode = 'NOT_INTERACTIVE' | 'NOT_RUNNING' | 'INVALID_INPUT';
+
+/** Input or resize refused: the execution is not a running `tty` execution, or the input is bad. */
+export class ExecutionInputError extends Error {
+  readonly code: ExecutionInputErrorCode;
+
+  constructor(code: ExecutionInputErrorCode, message: string) {
+    super(message);
+    this.name = 'ExecutionInputError';
+    this.code = code;
+  }
+}
+
+/** Largest `sendInput` payload in UTF-8 bytes (same as the realtime limit of 64 KiB). */
+export const EXECUTION_MAX_INPUT_BYTES = 64 * 1024;
+/** Size of the pseudo-terminal until the client resizes it. */
+const TTY_DEFAULT_SIZE = { cols: 120, rows: 30 } as const;
 
 interface ActiveRun {
   stopRequested: boolean;
@@ -145,6 +178,7 @@ export class ExecutionService {
   }
 
   startAction(actionId: string, options: StartActionOptions = {}): ExecutionRecord {
+    this.assertTtyAllowed(options.tty === true);
     const action = this.deps.projects.getAction(actionId);
     if (!action) throw new ActionNotFoundError(actionId);
     const resolved = this.resolveEnvironment(
@@ -174,6 +208,7 @@ export class ExecutionService {
       timeoutMs: action.timeoutMs,
       maxAttempts: action.maxAttempts,
       mode: options.mode ?? 'concurrent',
+      tty: options.tty === true,
       ...(options.groupKey === undefined ? {} : { groupKey: options.groupKey }),
     });
   }
@@ -185,6 +220,7 @@ export class ExecutionService {
    */
   rerun(executionId: string): ExecutionRecord {
     const original = this.require(executionId);
+    this.assertTtyAllowed(original.tty === true);
     const action = this.deps.projects.getAction(original.actionId);
     const resolved = action
       ? this.resolveEnvironment(action, undefined, original.command.cwd)
@@ -212,6 +248,7 @@ export class ExecutionService {
       timeoutMs: original.timeoutMs,
       maxAttempts: original.maxAttempts,
       mode: plan.mode,
+      tty: original.tty === true,
     });
   }
 
@@ -236,6 +273,28 @@ export class ExecutionService {
       await run.completion;
     }
     return this.require(executionId);
+  }
+
+  /**
+   * Types `data` into a running `tty` execution. The text is never stored or logged here: only the
+   * pseudo-terminal's own output (including an echo, if the program echoes) reaches the log.
+   * Throws `ExecutionNotFoundError` or `ExecutionInputError`.
+   */
+  sendInput(executionId: string, data: string): void {
+    this.requireInteractive(executionId);
+    if (Buffer.byteLength(data, 'utf8') > EXECUTION_MAX_INPUT_BYTES) {
+      throw new ExecutionInputError(
+        'INVALID_INPUT',
+        `Input is larger than ${EXECUTION_MAX_INPUT_BYTES} bytes.`,
+      );
+    }
+    this.forwardInput(() => this.deps.runner.write(executionId, data));
+  }
+
+  /** Resizes the pseudo-terminal of a running `tty` execution (same errors as `sendInput`). */
+  resizeTerminal(executionId: string, cols: number, rows: number): void {
+    this.requireInteractive(executionId);
+    this.forwardInput(() => this.deps.runner.resize(executionId, cols, rows));
   }
 
   /** Read-only snapshot of executions with a live process, with their identities. */
@@ -325,6 +384,7 @@ export class ExecutionService {
     timeoutMs: number | null;
     maxAttempts: number;
     mode: JobMode;
+    tty: boolean;
     groupKey?: string;
   }): ExecutionRecord {
     if (this.closed) throw new Error('The execution service is shutting down.');
@@ -348,6 +408,7 @@ export class ExecutionService {
       maxAttempts: input.maxAttempts,
       timeoutMs: input.timeoutMs,
       command: input.command,
+      tty: input.tty,
       environment: { ...input.env.snapshot.values },
     });
     this.spawnEnvironments.set(id, input.env.env);
@@ -394,7 +455,8 @@ export class ExecutionService {
           cwd: record.command.cwd,
           env: this.spawnEnvironments.get(id) ?? this.deps.environment(),
           useShell: record.command.useShell,
-        },
+          ...(record.tty ? { tty: { ...TTY_DEFAULT_SIZE } } : {}),
+        } satisfies ProcessCommand,
         {
           executionId: id,
           logStore,
@@ -538,6 +600,32 @@ export class ExecutionService {
 
   private emitState(execution: ExecutionRecord): void {
     this.deps.publish?.({ type: 'state', execution });
+  }
+
+  private assertTtyAllowed(tty: boolean): void {
+    if (tty && this.deps.ttyEnabled === false) throw new TtyUnavailableError();
+  }
+
+  private requireInteractive(executionId: string): ExecutionRecord {
+    const record = this.require(executionId);
+    if (record.tty !== true) {
+      throw new ExecutionInputError('NOT_INTERACTIVE', 'The execution did not run in a terminal.');
+    }
+    if (record.state !== 'running') {
+      throw new ExecutionInputError('NOT_RUNNING', 'The execution is not running.');
+    }
+    return record;
+  }
+
+  private forwardInput(action: () => void): void {
+    try {
+      action();
+    } catch (error) {
+      if (error instanceof ProcessInputError) {
+        throw new ExecutionInputError(error.code, error.message);
+      }
+      throw error;
+    }
   }
 
   private require(executionId: string): ExecutionRecord {

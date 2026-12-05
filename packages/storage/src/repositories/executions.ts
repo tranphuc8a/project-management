@@ -38,8 +38,12 @@ export interface ExecutionRecord {
   signal: string | null;
   timeoutMs: number | null;
   command: ExecutionCommandSnapshot;
-  /** Runs in a pseudo-terminal; kept by reruns and retries. Not re-adopted after a restart. */
-  tty: boolean;
+  /**
+   * Runs in a pseudo-terminal; kept by reruns and retries, never re-adopted after a restart.
+   * Always set by the repository; optional in the type only so older literals keep compiling
+   * (absent = false).
+   */
+  tty?: boolean;
   /** Masked environment snapshot; secret values are never stored. */
   environment: Record<string, string>;
   queuedAt: number;
