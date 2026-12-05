@@ -6,7 +6,7 @@ import { apiRequest } from './client';
  * The server announces them as `data.features: string[]` on `GET /api/v1/health`
  * (not implemented yet: until it is, every flag is off and the UI shows a disabled hint).
  */
-export type FeatureName = 'projects.duplicate' | 'repos.clone';
+export type FeatureName = 'projects.duplicate' | 'repos.clone' | 'executions.tty';
 
 export const featureKeys = { all: ['features'] as const, flags: ['health-flags'] as const };
 
