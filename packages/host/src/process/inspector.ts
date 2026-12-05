@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { singleFlightLatest, yieldToEventLoop } from '../scheduling';
 
 /**
  * Read-only view of one operating-system process.
@@ -112,6 +113,9 @@ export interface LinuxProcessInspectorOptions {
 
 const PAGE_SIZE_BYTES = 4096;
 
+/** Processes read between two yields to the event loop (about 2-3 ms of synchronous work). */
+const PIDS_PER_SLICE = 24;
+
 /** Returns the `starttime` field (clock ticks since boot) of a live process, if readable. */
 export function readProcessStartTicks(pid: number, procRoot = '/proc'): number | undefined {
   try {
@@ -179,7 +183,13 @@ export class LinuxProcessInspector implements ProcessInspector {
     this.passwdPath = options.passwdPath ?? '/etc/passwd';
   }
 
-  async list(): Promise<ProcessInfo[]> {
+  /**
+   * Every live process. Concurrent callers share scans (`singleFlightLatest`: each still gets a
+   * snapshot taken after its call) and a scan yields to the event loop every few processes.
+   */
+  readonly list: () => Promise<ProcessInfo[]> = singleFlightLatest(() => this.scan());
+
+  private async scan(): Promise<ProcessInfo[]> {
     let entries: string[];
     try {
       entries = readdirSync(this.procRoot);
@@ -187,8 +197,10 @@ export class LinuxProcessInspector implements ProcessInspector {
       return [];
     }
     const infos: ProcessInfo[] = [];
+    let scanned = 0;
     for (const entry of entries) {
       if (!/^\d+$/.test(entry)) continue;
+      if (++scanned % PIDS_PER_SLICE === 0) await yieldToEventLoop();
       const info = this.read(Number(entry));
       if (info !== null) infos.push(info);
     }

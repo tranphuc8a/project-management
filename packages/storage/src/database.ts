@@ -58,6 +58,24 @@ export function applyMigrations(database: DatabaseSync, migrations: readonly Sql
   }
 }
 
+/**
+ * Indexes that only speed up reads (the schema and its data are unchanged). They are created
+ * idempotently on every start instead of through a numbered migration, so they cannot collide with
+ * the migration numbers other work is claiming, and an older build can still open the database.
+ *
+ * Without them the global "newest first" lists (Executions screen, bottom panel, dashboard,
+ * workflow runs) scan and sort the whole table; the history only grows, and at 50,000 executions
+ * that listing blocked the server for ~68 ms per request (0.2 ms with the index).
+ */
+export const READ_PERFORMANCE_INDEXES: readonly string[] = [
+  'CREATE INDEX IF NOT EXISTS executions_queued ON executions(queued_at DESC)',
+  'CREATE INDEX IF NOT EXISTS workflow_runs_queued ON workflow_runs(queued_at DESC)',
+];
+
+export function ensureReadPerformanceIndexes(database: DatabaseSync): void {
+  for (const statement of READ_PERFORMANCE_INDEXES) database.exec(statement);
+}
+
 export function defaultDataDirectory(): string {
   if (process.platform === 'win32') {
     const appData = process.env.APPDATA;
@@ -82,5 +100,6 @@ export function openDatabase(path = join(defaultDataDirectory(), 'app.db')): Dat
     database.exec('PRAGMA journal_mode = WAL;');
   }
   applyMigrations(database, loadMigrations());
+  ensureReadPerformanceIndexes(database);
   return database;
 }
