@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` (`scripts/dev.mjs`) khởi động song song API (`tsx watch`) và Vite. Mở `http://127.0.0.1:5180/`; API ở `127.0.0.1:7800`, Vite proxy `/api` và `/ws` sang API. Có thể dùng `./start.sh` (Linux) hoặc `start.bat` (Windows): tự `npm install` lần đầu rồi gọi `scripts/dev.mjs`. Gallery `/_ds` chỉ có khi dev hoặc `VITE_DS=1`.
+`npm run dev` (`scripts/dev.mjs`) khởi động song song API (`tsx watch`) và Vite. Mở `http://127.0.0.1:5180/`; API ở `127.0.0.1:7800`, Vite proxy `/api` và `/ws` sang API. Có thể dùng `./start.sh` (Linux) hoặc `start.bat` (Windows): tự `npm install` lần đầu rồi gọi `scripts/dev.mjs` — **mặc định chạy bản production** (build khi thiếu/cũ rồi `vite preview`, mượt hơn nhiều); `./start.sh --dev` chạy Vite dev có HMR, `--rebuild` ép build lại. Gallery `/_ds` chỉ có khi dev hoặc `VITE_DS=1`.
 
 Ghi chú theo nền tảng:
 

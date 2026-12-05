@@ -8,7 +8,7 @@ Feedback: _"Webapp hơi chậm, mỗi lần click phải đợi một lát mới
 
 - Máy dùng chung với các agent khác: **load trung bình 5–19** (CPU 8 luồng), nên thời gian tường (wall) dao động ±30–100%. Mọi so sánh trước/sau được **chạy xen kẽ A/B trong cùng khung giờ** (ABBA, nhiều phiên, lấy trung vị) và ưu tiên **CPU luồng chính** (`Performance.getMetrics › ThreadTime`, ít bị tải máy làm nhiễu hơn wall) và các số **đếm được** (số request, số chunk, byte) – những số này không phụ thuộc tải.
 - Chrome thật (`channel: chrome`), viewport 1280×720, server thật (Fastify + SQLite) với dữ liệu seed: 40 project (6 là repo git), 80 action, 50 execution, 6 repo đăng ký. Cổng 7926/5306.
-- Hai chế độ chạy web, vì người dùng chạy `./start.sh` = **Vite dev server (không bundle)**: (a) _dev_ (`npm run dev`), (b) _prod_ (`vite build` + `vite preview`). Số liệu hai chế độ khác nhau rất nhiều (xem §3).
+- Hai chế độ chạy web, vì trước FB-E `./start.sh` chạy **Vite dev server (không bundle)**: (a) _dev_ (`./start.sh --dev` / `npm run dev`), (b) _prod_ (`vite build` + `vite preview`; từ FB-E là mặc định của `./start.sh` / `npm run start`). Số liệu hai chế độ khác nhau rất nhiều (xem §3).
 - "Sẵn sàng" = vùng nội dung hết skeleton/spinner và ổn định 20 khung hình; "long" = tổng thời gian long-task (>50 ms) từ lúc click.
 - Công cụ đo là script tạm (Playwright + CDP + plugin rollup đo module), **không commit**; kết quả tóm tắt ở đây. Lệnh đếm bundle lâu dài: `npm run check:bundle`.
 
@@ -41,7 +41,7 @@ Feedback: _"Webapp hơi chậm, mỗi lần click phải đợi một lát mới
 
 ## 3. Nguyên nhân xếp theo ảnh hưởng tới cảm giác "click rồi chờ"
 
-1. **Chạy bằng Vite dev server** (mặc định của `start.sh`): React dev + StrictMode + 233 request/11,6 MB → mọi màn chậm 3–7× so với bản build. Nhóm ảnh hưởng lớn nhất, **không cần sửa logic** → thêm chế độ `--prod`.
+1. **Chạy bằng Vite dev server** (mặc định của `start.sh` trước FB-E; nay mặc định là prod): React dev + StrictMode + 233 request/11,6 MB → mọi màn chậm 3–7× so với bản build. Nhóm ảnh hưởng lớn nhất, **không cần sửa logic** → thêm chế độ `--prod`.
 2. **Số phần tử trong ô bảng** (Projects ≫ Ports/Executions ≫ còn lại): 0,3–0,7 s mỗi lần mở ở prod, 1–4 s ở dev. Cần giảm phần tử mỗi dòng (FB-A), không thuộc cấu hình build.
 3. **Tải chunk của màn lần đầu** (không prefetch): 1–6 request + parse trước khi render; trên dev còn là biên dịch module theo yêu cầu.
 4. **Event loop bị chặn bởi quét procfs** + dashboard/ports/processes poll liên tục → request khác bị trễ 0,2–1 s.
@@ -105,7 +105,7 @@ Kết luận:
 | Đề xuất                                                                                                                                                                                                                                                       | Lợi ích đo/ước                                                               | Lý do chưa làm                                                                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | **Giảm phần tử mỗi dòng bảng** (gom `Tooltip`/`Dropdown`/`Button` hành động thành 1 menu "⋯" dựng khi mở; `EllipsisTooltip` chỉ gắn khi hover; `React.memo` hàng + `useProjectExecution` dùng chung 1 observer thay vì mỗi dòng 1 `useQuery`+2 `useMutation`) | Projects mở 0,65 → ước 0,2–0,3 s (prod), 4,3 → ~1,5 s (dev); giảm ~70% fiber | Thuộc ListView/ô bảng (FB-A đang sửa `ListView`, `project-fields.tsx`) → tránh xung đột; nên làm ngay sau khi FB-A merge.         |
-| **Mặc định `start.sh` chạy `--prod`** (giữ `--dev` cho lập trình)                                                                                                                                                                                             | Mọi màn nhanh hơn 3–7× với người dùng cuối                                   | Là quyết định quy trình (mất HMR, phải build ~40 s mỗi lần khởi động); chỉ thêm tùy chọn, chủ dự án quyết.                        |
+| ~~**Mặc định `start.sh` chạy `--prod`** (giữ `--dev` cho lập trình)~~ **Đã làm ở FB-E** (xem §5.2)                                                                                                                                                            | Mọi màn nhanh hơn 3–7× với người dùng cuối                                   | Là quyết định quy trình (mất HMR, phải build ~40 s mỗi lần khởi động); chỉ thêm tùy chọn, chủ dự án quyết.                        |
 | Tắt `React.StrictMode` ở dev                                                                                                                                                                                                                                  | Dev nhẹ hơn ~2× lúc mount                                                    | Mất kiểm tra hiệu ứng/cleanup của StrictMode; không đáng đổi khi đã có `--prod`.                                                  |
 | `staleTime` toàn cục (5–30 s) / prefetch dữ liệu khi hover                                                                                                                                                                                                    | Bỏ 1–5 request nhỏ (5–50 ms) mỗi lần chuyển màn                              | Đã đo: API không phải nút thắt (§2.2); có rủi ro hiển thị dữ liệu cũ và làm hỏng test e2e mock kiểm tra refetch.                  |
 | Cache TTL cho `ports`/`processes`/dashboard phía server                                                                                                                                                                                                       | Giảm tải CPU khi nhiều tab cùng mở                                           | Single-flight + nhường event loop đã bỏ phần gây hại (chặn request khác); TTL có thể trả trạng thái cũ ngay sau khi dừng process. |
@@ -119,11 +119,24 @@ Không có thư viện mới nào được thêm (kể cả devDependency). Côn
 
 `vendorChunks()` chỉ gom module đã nằm trong đồ thị tải đầu, nên `@xyflow/react` (chỉ được import từ màn Workspace qua `React.lazy`) luôn ở chunk lazy riêng. `scripts/bundle-budget.mjs` chừa sẵn ngân sách riêng cho chunk tên `xyflow|dag-canvas|DagCanvas|WorkspaceGraph` (`canvasChunkRawBytes` = 700 KB, lớn hơn mức 340 KB của chunk lazy thường) và **báo lỗi nếu chunk này lọt vào tải đầu** (có test). Khi canvas thật được thêm, chạy `npm run build -w @dwp/web && npm run check:bundle` để xác nhận.
 
+### 5.2 `./start.sh` mặc định chạy bản production (FB-E)
+
+Người dùng thấy bản `--prod` mượt hơn hẳn nên mặc định đổi: `./start.sh` = `npm run start` = `scripts/dev.mjs` (không cờ) → build `apps/web` (nếu cần) rồi `vite preview`; API vẫn chạy `tsx watch`. Cờ:
+
+| Cờ                      | Tác dụng                                                                                                                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _(không có)_ / `--prod` | Production; chỉ build khi thiếu `apps/web/dist/index.html` hoặc nguồn web mới hơn nó (so mtime lớn nhất của `apps/web/{src,public,index.html,vite.config.ts,tsconfig.json,package.json}`, `packages/contracts/{src,package.json}`, `package-lock.json`) |
+| `--rebuild`             | Production, luôn build lại                                                                                                                                                                                                                              |
+| `--dev`                 | Vite dev server có HMR, không build (cho lập trình; `npm run dev` = cờ này)                                                                                                                                                                             |
+| `--no-open`             | Giữ cho tương thích — portal không tự mở trình duyệt                                                                                                                                                                                                    |
+
+Script in rõ lý do build hoặc "bỏ qua bước build" và URL phục vụ. Lưu ý khi dùng prod: sửa mã web không tự cập nhật (chạy lại `./start.sh`, nó tự build vì nguồn mới hơn); gallery `/_ds` chỉ có khi build với `VITE_DS=1` (`VITE_DS=1 ./start.sh --rebuild`). CI và e2e **không đổi**: Playwright tự khởi động API + `npm run dev --workspace @dwp/web` (hoặc `vite preview` khi `DWP_E2E_PREVIEW=1`), không gọi `start.sh`/`dev.mjs`.
+
 ## 6. Cách kiểm tra lại
 
 - Kích thước bundle: `npm run build -w @dwp/web && npm run check:bundle` (ngân sách ở `scripts/bundle-budget.mjs`).
 - Cấu trúc điều hướng nhanh (không phụ thuộc đồng hồ): `PLAYWRIGHT_CHANNEL=chrome npx playwright test --config apps/web/playwright.config.ts perf-navigation` — mọi chunk màn đã tải khi click; hover tải chunk dù không có thời gian rảnh.
 - Nhường event loop / single-flight: `npx vitest run packages/host/test/scheduling.test.ts packages/host/test/ports packages/host/test/process`.
 - Index: `npx vitest run packages/storage/test/read-indexes.test.ts`.
-- Chạy bản production: `./start.sh --prod` (hoặc `npm run start:prod`).
+- Chạy bản production: `./start.sh` (mặc định; `--prod`/`npm run start`/`npm run start:prod` tương đương). Bản dev có HMR: `./start.sh --dev` (hoặc `npm run dev`).
 - Ghi chú khi chạy e2e: gallery `/_ds` chỉ bật ở dev hoặc khi build với `VITE_DS=1`, nên chạy spec có gallery trên bản preview cần `VITE_DS=1 npm run build -w @dwp/web`. Thư mục `apps/web/test-results` dùng chung giữa các agent: dùng `--output <thư mục riêng>` để tránh lỗi ENOENT.
