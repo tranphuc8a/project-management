@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Alert, Button, Radio, Typography } from 'antd';
+import { Alert, Button, Modal, Radio, Typography } from 'antd';
 import { VerticalAlignBottomOutlined } from '@ant-design/icons';
 import { describeError, useT } from '../../i18n';
 import { InlineError, LoadingState, statusTokens, useDwpTheme } from '../../design-system';
@@ -40,6 +40,17 @@ import {
   type CopyKind,
   type DownloadKind,
 } from './OutputToolbar';
+import { TtyInputBar, type TtyInputBarHandle } from './TtyInputBar';
+import {
+  canType,
+  isWindowsClient,
+  lineCount,
+  pastePreview,
+  ttyBanners,
+  type TtyBanner,
+  type TtyInfo,
+} from './tty-model';
+import { useTtyInput } from './useTtyInput';
 import './executions.css';
 
 type Props = {
@@ -71,6 +82,21 @@ type Props = {
   framework?: string | null | undefined;
   /** Port the action is configured to use (listed first in the "Open" menu). */
   configuredPort?: number | null | undefined;
+  /**
+   * Kind and state of the execution shown. A `tty` execution ("Run in Terminal") gets the key bar
+   * and notices, and loses the channel filter (a PTY has only stdout). Omit it for a plain log.
+   */
+  interactive?: TtyInfo | undefined;
+};
+
+const BANNER_KEYS: Record<
+  TtyBanner,
+  'tty.banner.pipe' | 'tty.banner.ended' | 'tty.banner.lost' | 'tty.banner.windows'
+> = {
+  pipe: 'tty.banner.pipe',
+  ended: 'tty.banner.ended',
+  lost: 'tty.banner.lost',
+  windows: 'tty.banner.windows',
 };
 
 /** Distance from the bottom (px) within which the viewer counts as "following the tail". */
@@ -187,6 +213,7 @@ export function OutputViewer({
   executionId,
   framework = null,
   configuredPort = null,
+  interactive,
 }: Props) {
   const { t } = useT();
   const { mode: themeMode } = useDwpTheme();
@@ -205,6 +232,30 @@ export function OutputViewer({
   const [termResults, setTermResults] = useState<{ index: number; count: number } | null>(null);
   const [pausedAtLines, setPausedAtLines] = useState<number | null>(null);
   const scrolledFor = useRef<number | null>(null);
+
+  // --- interactive (pseudo-terminal) execution ---------------------------------------------------
+  const ttyRun = interactive?.tty === true;
+  const running = canType(interactive);
+  const [allowInput, setAllowInput] = useState(false);
+  const [pendingPaste, setPendingPaste] = useState<string | null>(null);
+  const barRef = useRef<TtyInputBarHandle>(null);
+  // Typing is always off when a view opens, for another execution, and once the run is over.
+  useEffect(() => setAllowInput(false), [executionId]);
+  useEffect(() => {
+    if (!running) setAllowInput(false);
+  }, [running]);
+  const typing = ttyRun && running && allowInput;
+  const tty = useTtyInput(executionId ?? '', typing, ttyRun && running);
+  const banners = useMemo(
+    () =>
+      ttyBanners({
+        info: interactive,
+        windows: isWindowsClient(
+          typeof navigator === 'undefined' ? undefined : navigator.userAgent,
+        ),
+      }),
+    [interactive],
+  );
 
   useEffect(() => {
     setClearedAt(readClearedAt(executionId));
@@ -370,6 +421,22 @@ export function OutputViewer({
     setQuery((current) => ({ ...current, ...patch }));
   }, []);
 
+  // A PTY has no stderr: a leftover channel filter would only show an empty log.
+  useEffect(() => {
+    if (ttyRun)
+      setQuery((current) => (current.stream === 'all' ? current : { ...current, stream: 'all' }));
+  }, [ttyRun]);
+
+  const changeAllowInput = useCallback(
+    (allow: boolean, fromPointer: boolean) => {
+      setAllowInput(allow);
+      setAnnouncement(t(allow ? 'tty.input.announceOn' : 'tty.input.announceOff'));
+      // A click means "I want to type": the terminal takes focus. The keyboard keeps its place.
+      if (allow && fromPointer) window.setTimeout(() => termRef.current?.focus(), 0);
+    },
+    [t],
+  );
+
   const clearScreen = useCallback(() => {
     const seq = output.lastSeq;
     if (seq <= 0) return;
@@ -500,6 +567,7 @@ export function OutputViewer({
         modeSwitch={modeSwitch}
         openMenu={<OpenAppMenu endpoints={endpoints} onAnnounce={setAnnouncement} />}
         wrapDisabled={termMode}
+        hideChannel={ttyRun}
         compact={compact}
         toolbarStart={toolbarStart}
         toolbarEnd={toolbarEnd}
@@ -553,6 +621,20 @@ export function OutputViewer({
         {announcement}
       </span>
 
+      {banners
+        .filter((banner) => banner !== 'pipe' || termMode)
+        .map((banner) => (
+          <Alert
+            key={banner}
+            type={banner === 'lost' ? 'warning' : 'info'}
+            showIcon
+            role="status"
+            title={t(BANNER_KEYS[banner])}
+          />
+        ))}
+      {ttyRun && !termMode ? (
+        <Typography.Text type="secondary">{t('tty.text.note')}</Typography.Text>
+      ) : null}
       {clearedAt > 0 ? (
         <Alert
           type="info"
@@ -641,8 +723,24 @@ export function OutputViewer({
             onSearchResults={setTermResults}
             onCopySelection={(text) => void copySelection(text)}
             onOpenLink={openLink}
-            label={t('exec.out.terminal.region')}
+            label={ttyRun ? t('tty.region') : t('exec.out.terminal.region')}
+            tty={ttyRun}
+            allowInput={typing}
+            onInput={(data) => void tty.send(data)}
+            onResize={tty.sendResize}
+            onPasteRequest={setPendingPaste}
+            onLeave={() => barRef.current?.focusToggle()}
+            {...(ttyRun ? { hint: t('tty.hint') } : {})}
           />
+          {ttyRun && running ? (
+            <TtyInputBar
+              ref={barRef}
+              allowInput={typing}
+              onAllowInputChange={changeAllowInput}
+              onKey={(key) => void tty.send(key.data)}
+              notice={tty.notice}
+            />
+          ) : null}
           {following ? null : (
             <Button
               size="small"
@@ -702,6 +800,30 @@ export function OutputViewer({
           )}
         </div>
       )}
+      {pendingPaste !== null ? (
+        <Modal
+          open
+          title={t('tty.paste.title')}
+          okText={t('tty.paste.ok')}
+          cancelText={t('tty.paste.cancel')}
+          onOk={() => {
+            tty.send(pendingPaste);
+            setPendingPaste(null);
+          }}
+          onCancel={() => setPendingPaste(null)}
+          afterClose={() => termRef.current?.focus()}
+        >
+          <Typography.Paragraph>
+            {t('tty.paste.body', {
+              lines: lineCount(pendingPaste),
+              chars: pendingPaste.length,
+            })}
+          </Typography.Paragraph>
+          <pre className="dwp-tty-paste" tabIndex={0} aria-label={t('tty.paste.preview')}>
+            {pastePreview(pendingPaste)}
+          </pre>
+        </Modal>
+      ) : null}
     </div>
   );
 }

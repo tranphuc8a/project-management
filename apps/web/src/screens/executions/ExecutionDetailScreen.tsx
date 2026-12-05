@@ -1,5 +1,6 @@
 import {
   ArrowLeftOutlined,
+  CodeOutlined,
   DownloadOutlined,
   RedoOutlined,
   WarningFilled,
@@ -15,7 +16,9 @@ import {
   executionLogUrl,
   getExecution,
   rerunExecution,
+  runActionInTerminal,
 } from '../../api/executions';
+import { useFeature } from '../../api/features';
 import { getProject, projectKeys } from '../../api/projects';
 import { useRealtimeStatus } from '../../api/useRealtime';
 import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
@@ -30,6 +33,7 @@ import {
   stateLabel,
 } from './execution-state';
 import { describeRunError } from '../environments/env-model';
+import { errorDomainCode } from '../files/files-model';
 import { executionPath } from './ExecutionRow';
 import { OutputViewer } from './OutputViewer';
 import { StopExecutionButton } from './StopExecutionButton';
@@ -161,6 +165,16 @@ export function ExecutionDetailScreen({
     },
   });
 
+  // A pipe execution can be started again in a pseudo-terminal (a tty one keeps its terminal on a plain rerun).
+  const ttyFeature = useFeature('executions.tty');
+  const rerunInTerminal = useMutation({
+    mutationFn: (actionId: string) => runActionInTerminal(actionId),
+    onSuccess: (created) => {
+      invalidate();
+      navigateTo(executionPath(created.id));
+    },
+  });
+
   const back = (
     <Button
       type="link"
@@ -220,6 +234,16 @@ export function ExecutionDetailScreen({
             {t('exec.detail.rerun')}
           </Button>
         ) : null}
+        {isTerminalState(data.state) && ttyFeature.supported && data.tty !== true ? (
+          <Button
+            icon={<CodeOutlined aria-hidden="true" />}
+            loading={rerunInTerminal.isPending}
+            aria-describedby="rerun-tty-note"
+            onClick={() => rerunInTerminal.mutate(data.actionId)}
+          >
+            {t('tty.rerun.label')}
+          </Button>
+        ) : null}
         <Button
           icon={<DownloadOutlined aria-hidden="true" />}
           href={executionLogUrl(data.id)}
@@ -233,6 +257,21 @@ export function ExecutionDetailScreen({
         <Typography.Text type="secondary" id="rerun-note" className="dwp-exec-note">
           {t('exec.detail.rerunNote')}
         </Typography.Text>
+      ) : null}
+      {isTerminalState(data.state) && ttyFeature.supported && data.tty !== true ? (
+        <span id="rerun-tty-note" className="dwp-visually-hidden">
+          {t('tty.rerun.note')}
+        </span>
+      ) : null}
+      {rerunInTerminal.isError ? (
+        <InlineError
+          title={t('tty.rerun.failed')}
+          description={
+            errorDomainCode(rerunInTerminal.error) === 'TTY_UNAVAILABLE'
+              ? t('tty.run.unavailable')
+              : describeRunError(rerunInTerminal.error)
+          }
+        />
       ) : null}
       {cancel.isError ? (
         <InlineError
@@ -376,6 +415,7 @@ export function ExecutionDetailScreen({
           live={active}
           logUrl={executionLogUrl(data.id)}
           executionId={data.id}
+          interactive={data}
           focusSeq={focusSeq}
           focusLabel={
             data.state === 'failed' || data.state === 'timed_out'

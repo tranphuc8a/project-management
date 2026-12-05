@@ -46,9 +46,7 @@ export function useTtyInput(executionId: string, enabled: boolean, running: bool
     const next = new InputQueue({
       send: (chunk) => getRealtimeClient().send({ type: 'execution_input', topic, data: chunk }),
       onDrop: (reason) =>
-        pushNotice(
-          translate(reason === 'overflow' ? 'api.input.overflow' : 'api.input.lost'),
-        ),
+        pushNotice(translate(reason === 'overflow' ? 'api.input.overflow' : 'api.input.lost')),
     });
     queue.current = next;
     setNotice(null);
