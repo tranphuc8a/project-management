@@ -87,6 +87,15 @@ export const deleteAction = (actionId: string) =>
 export const runAction = (actionId: string, request?: RunActionRequest) =>
   unwrap(apiRequest<ApiDataResponse<ExecutionDto>>(`/actions/${seg(actionId)}/run`, post(request)));
 
+/**
+ * Same as `runAction` but in a pseudo-terminal (`tty: true`): colours, prompts and keystrokes.
+ * Only offered when the server announces `executions.tty`; otherwise it answers 409
+ * `TTY_UNAVAILABLE`. A rerun of a `tty` execution keeps `tty` by itself; to re-run a pipe
+ * execution in a terminal start its action again with this.
+ */
+export const runActionInTerminal = (actionId: string, request?: RunActionRequest) =>
+  runAction(actionId, { ...request, tty: true });
+
 export function listExecutions(params: ExecutionListParams = {}) {
   return apiRequest<ApiListResponse<ExecutionDto>>(`/executions${toQueryString(params)}`);
 }
