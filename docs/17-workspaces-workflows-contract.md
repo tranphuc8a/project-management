@@ -75,6 +75,10 @@ Cộng thêm, hợp đồng ở `packages/contracts/src/workspace-dag.ts`; logic
   - `mode:'apply'` → 201 `{workspace: WorkspaceDetailDto, report}` + realtime `workspaces.changed {change:'created'}`; còn issue → **422** `WORKSPACE_GRAPH_INVALID` với `details {reason:'import_blocked', report}` và không tạo gì (nếu lưu đồ thị lỗi giữa chừng thì workspace vừa tạo bị xóa lại).
 - Web: nút **Xem trước** và menu **Xuất / nhập** nằm trong thanh Run của canvas (`graph/plan/`, `graph/portable/`).
 
+### Timeline và so sánh hai lần chạy (FB-D7b-1)
+
+Không có route/trường mới. Tab Timeline và So sánh chỉ đọc `GET /workspaces/:id/runs` (mỗi `WorkspaceRunDto` mang đủ `members[]` với `state`, `startedAt`, `endedAt`, `attempt`, `maxAttempts`, `tolerated`, `layer`) cùng cạnh phụ thuộc của `GET /workspaces/:id`. Đường găng thực và diff tính ở web (`graph/timeline/gantt-model.ts`, `graph/compare/compare-model.ts`). Chi tiết từng lần thử vẫn lấy ở `GET .../runs/:runId/nodes/:memberId` (panel chi tiết node).
+
 ### Ánh xạ lỗi Workspaces
 
 | Tình huống                                                                                | HTTP | `error.code`        | `details`                                                                                                                |
