@@ -1017,7 +1017,7 @@ test.describe('list frame v2 on Projects (mocked API)', () => {
         updated: await text('updatedAt'),
         lines: (await field('description').count())
           ? await field('description')
-              .locator('p')
+              .locator('.dwp-trunc')
               .evaluate((node) => getComputedStyle(node).webkitLineClamp)
           : '',
         chips: await field('actionList').locator('.ant-tag').count(),
