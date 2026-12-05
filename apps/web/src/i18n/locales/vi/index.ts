@@ -28,6 +28,7 @@ import { workspaces } from './workspaces';
 import { wsdag } from './wsdag';
 import { wsdagEdit } from './wsdag-edit';
 import { wsdagDetail } from './wsdag-detail';
+import { wsdagPortable } from './wsdag-portable';
 import { list } from './list';
 import { monitoring } from './monitoring';
 import { panels } from './panels';
@@ -56,6 +57,7 @@ export const vi = {
   ...wsdag,
   ...wsdagEdit,
   ...wsdagDetail,
+  ...wsdagPortable,
   ...list,
   ...monitoring,
   ...panels,

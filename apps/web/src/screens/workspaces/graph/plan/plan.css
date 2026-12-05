@@ -1,0 +1,91 @@
+/* Dry-run dialog (FB-D7a). Colour only comes from tokens; every state also has text. */
+
+.dwp-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-plan p {
+  margin: 0;
+}
+
+.dwp-plan-muted {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-plan-summary {
+  font-weight: 600;
+}
+
+.dwp-plan-section-title {
+  margin: 0;
+  font-size: var(--dwp-font-size-body);
+  font-weight: 600;
+}
+
+.dwp-plan-waves,
+.dwp-plan-steps,
+.dwp-plan-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-plan-waves {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-plan-wave {
+  padding: var(--dwp-pad-pane);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-plan-wave-title {
+  margin: 0 0 var(--dwp-gap-tight);
+  font-size: var(--dwp-font-size-caption);
+  font-weight: 600;
+}
+
+.dwp-plan-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dwp-gap-tight) var(--dwp-gap-inline);
+  padding: var(--dwp-space-1) 0;
+}
+
+.dwp-plan-step-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dwp-plan-warnings {
+  padding: var(--dwp-pad-pane);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-left: var(--dwp-space-1) solid var(--dwp-caution);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-plan-list li {
+  padding: var(--dwp-space-1) 0;
+}
+
+.dwp-plan-operation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+}
+
+@media (max-width: 480px) {
+  .dwp-plan-step {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

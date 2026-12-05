@@ -220,13 +220,19 @@ export function planImport(input: ImportInput): ImportPlan {
     let project: ProjectRecord | null = null;
     if (resolution && 'skip' in resolution) {
       dto.match = 'skipped';
+      dto.candidates = everyone;
       warnings.push({ code: 'member_skipped', key: member.key });
       continue;
     }
     if (resolution) {
       project = input.getProject(resolution.projectId);
-      if (project) dto.match = 'chosen';
-      else {
+      if (project) {
+        dto.match = 'chosen';
+        const picked = project;
+        dto.candidates = everyone.some((item) => item.id === picked.id)
+          ? everyone
+          : [candidateOf(picked), ...everyone];
+      } else {
         issues.push({ code: 'resolution_invalid', key: member.key });
         dto.candidates = everyone;
         continue;
