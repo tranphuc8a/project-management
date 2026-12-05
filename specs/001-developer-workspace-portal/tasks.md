@@ -281,3 +281,15 @@ All implementation tasks use unchecked checklist boxes, sequential `T###` IDs, s
 - [x] T089 [LR-I1b] i18n `screens/repositories/**` (1.018 → 0 dòng, ratchet 0 toàn web; `describeGitError`/`describeRepoError`/`git-consequences.ts` qua `describeError`/khóa `gc.*`; ESLint `error` toàn web; `i18n.spec` có Repositories).
 - [x] T090 [LR-7] cổng QA `layout.spec.ts` + báo cáo UX tổng. (xong 2026-12-05: `docs/ux-reviews/phase10.md`)
 - [x] T089a [LR-I1a] i18n mọi màn trừ repositories (ratchet 2.658 → 1.018, 0 ngoài repositories) + lớp lỗi `i18n/errors.ts` theo `details.errorCode` + mã ổn định mới ở server (execution/project/validation/process/port, `reasonCode`/`errorCode` workspace-workflow, `titleKey` sự kiện/alert) + ESLint `error` + `i18n.spec` mở rộng + chunk `en` lazy.
+
+## Phase 11 — Feedback vòng 3 (FB-*, 2026-12-05)
+
+**Nguồn**: feedback người dùng vòng 3; mỗi WP có tài liệu thiết kế riêng. Nhánh `feat/portal-feedback-r3`.
+
+- [ ] FB-C1 [FB-C] Output Project/Execution — lõi dòng (chunk→dòng, bỏ ANSI) + lọc (kênh/mức/chữ/regex), tìm, copy, clear màn hình (chỉ phía client, có "Hiện lại"), wrap, tải phần lọc cho Text mode; `apps/web/src/screens/executions/` (thiết kế: `docs/design/14-project-terminal-output.md`, ~2,5 ngày).
+- [ ] FB-C2 [FB-C] Chế độ Terminal (xterm chỉ xem, dùng lại `@xterm/xterm`/fit/search sẵn có, không thêm thư viện): `ExecutionTerminal`, chuyển Text|Terminal, tách `copyText` → `design-system/clipboard.ts` (~3 ngày).
+- [ ] FB-C3 [FB-C] Phát hiện URL/cổng (output + đối chiếu `GET /ports` theo `executionId`) và nút "Mở web/Swagger/App" với `parseSafeUrl` (loopback, host ngoài cần xác nhận, không tự mở, `rel=noopener noreferrer`) (~2,5 ngày).
+- [ ] FB-C4 [FB-C] Tích hợp 3 màn (Project detail, `/executions/:id`, Bảng dưới), compact/a11y/phím tắt/i18n, e2e + axe, cổng UX, cập nhật docs 04/14/05 (~2 ngày). **Hết Pha 1 (không đổi server/contract).**
+- [ ] FB-C5 [FB-C] Pha 2 (chờ duyệt): chạy action trong PTY — `tty` ở run request/`ExecutionDto`/migration, `PtyProcessDriver`, cờ `executions.tty` (~4 ngày).
+- [ ] FB-C6 [FB-C] Pha 2: WS `execution_input`/`execution_resize` + guard, giới hạn tốc độ dùng chung với terminal-socket (~2 ngày).
+- [ ] FB-C7 [FB-C] Pha 2: UI tương tác ("Chạy trong Terminal", cho phép nhập, thanh phím, Windows thử nghiệm), e2e PTY thật Linux (~3 ngày).
