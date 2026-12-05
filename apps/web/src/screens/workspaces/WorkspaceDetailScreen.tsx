@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeftOutlined,
   BorderOutlined,
@@ -22,9 +22,12 @@ import {
   stopWorkspace,
   workspaceKeys,
 } from '../../api/workspaces';
-import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import { EmptyState, ErrorState, InlineError, LoadingState, TabStrip } from '../../design-system';
 import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
+import { RunNodeStore } from './graph/run-store';
+import { WorkspaceGraphTab } from './graph/WorkspaceGraphTab';
+import { useGraphTab } from './graph/use-graph-tab';
 import { StateBadge } from './StateBadge';
 import { DeleteWorkspaceModal } from './DeleteWorkspaceModal';
 import { WorkspaceFormModal } from './WorkspaceFormModal';
@@ -50,7 +53,10 @@ import './workspaces.css';
 export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) {
   const { t } = useT();
   const queryClient = useQueryClient();
-  const { connected } = useWorkspaceLive(workspaceId);
+  // State of every node outside the query cache: the canvas wakes one card per change.
+  const store = useMemo(() => new RunNodeStore(), []);
+  const { connected } = useWorkspaceLive(workspaceId, store);
+  const [graphTab, setGraphTab] = useGraphTab();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [skipUnconfigured, setSkipUnconfigured] = useState(false);
@@ -303,25 +309,57 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
         onSelect={setSelectedRunId}
       />
 
-      {graph.isPending ? (
-        <LoadingState label={t('ws.detail.graphLoading')} />
-      ) : graph.isError ? (
-        <ErrorState
-          title={t('ws.detail.graphError')}
-          description={describeWorkspaceError(graph.error, labelOf).description}
-          onRetry={() => void graph.refetch()}
-        />
-      ) : (
-        <WorkspaceGraphPanel members={members} graph={graph.data} labelOf={labelOf} />
-      )}
-
-      <WorkspaceMembersPanel
-        workspaceId={workspaceId}
-        members={members}
-        dependencies={dependencies}
-        status={status.data}
-        labelOf={labelOf}
-        locked={busy}
+      <TabStrip
+        label={t('wsdag.tab.label')}
+        idPrefix="ws-graph-tab"
+        active={graphTab}
+        onChange={(key) => setGraphTab(key === 'canvas' ? 'canvas' : 'list')}
+        tabs={[
+          {
+            key: 'list',
+            label: t('wsdag.tab.list'),
+            render: () => (
+              <div className="dwp-projects-screen">
+                {graph.isPending ? (
+                  <LoadingState label={t('ws.detail.graphLoading')} />
+                ) : graph.isError ? (
+                  <ErrorState
+                    title={t('ws.detail.graphError')}
+                    description={describeWorkspaceError(graph.error, labelOf).description}
+                    onRetry={() => void graph.refetch()}
+                  />
+                ) : (
+                  <WorkspaceGraphPanel members={members} graph={graph.data} labelOf={labelOf} />
+                )}
+                <WorkspaceMembersPanel
+                  workspaceId={workspaceId}
+                  members={members}
+                  dependencies={dependencies}
+                  status={status.data}
+                  labelOf={labelOf}
+                  locked={busy}
+                />
+              </div>
+            ),
+          },
+          {
+            key: 'canvas',
+            label: t('wsdag.tab.canvas'),
+            render: () => (
+              <WorkspaceGraphTab
+                workspaceName={workspace.name}
+                members={members}
+                dependencies={dependencies}
+                graph={graph.data}
+                run={run}
+                latestRun={(runs.data ?? [])[0] ?? null}
+                status={status.data}
+                labelOf={labelOf}
+                store={store}
+              />
+            ),
+          },
+        ]}
       />
 
       {editing ? (
