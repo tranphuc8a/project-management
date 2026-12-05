@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- **Run in Terminal (interactive):** run an action in a real PTY, type into it from the execution view (input switch off by default, key bar, paste confirmation), resize and reconnect; on by default on Linux, off on Windows (`DWP_EXEC_TTY`).
+- **Workspace DAG dry-run and portability:** preview the plan (order, waves, skipped steps, critical path, estimate from history) and export/import a workspace as JSON with a review step that never overwrites silently.
 - **Workspace DAG canvas:** run/view and edit modes on `@xyflow/react`, live node status over WebSocket, edge conditions (`on_ready`, `on_success`, `on_complete`, `on_failure`), per-node retry/timeout/error policy, node detail panel with attempts and logs, retry/skip/mark-success actions with audit, undo/redo, optimistic-lock conflict handling (`baseRevision`), graph locked while a run is active.
 - Event-driven workspace scheduler with persisted runs and restart recovery (interrupted runs are marked failed).
 - Project output: filter by channel/level/text/regex, search, copy, client-side clear, read-only terminal view, URL/port detection with safe open for web apps and Swagger.
