@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { noteLocationReplaced } from '../../../shell/navigation';
 
-// Which view of the dependency graph the Workspace screen shows: the classic list or the canvas.
+// Which view of the dependency graph the Workspace screen shows: the classic list, the canvas, the
+// run timeline or the run comparison (the last two: FB-D7b-1).
 // Remembered in the URL (`?tab=canvas`, shareable) and in this browser. The canvas is the default
 // from 768 px up; below that the list is (the canvas there is for looking only, docs/design/15 §5.7).
 
-export const GRAPH_TABS = ['list', 'canvas'] as const;
+export const GRAPH_TABS = ['list', 'canvas', 'timeline', 'compare'] as const;
 export type GraphTab = (typeof GRAPH_TABS)[number];
 /** Default on a screen wide enough for the canvas. */
 export const DEFAULT_GRAPH_TAB: GraphTab = 'canvas';

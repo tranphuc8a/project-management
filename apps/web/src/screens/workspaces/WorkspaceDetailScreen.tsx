@@ -29,7 +29,8 @@ import { navigateTo } from '../../shell/navigation';
 import { NodeActionsProvider } from './graph/detail/use-node-actions';
 import { RunNodeStore } from './graph/run-store';
 import { WorkspaceGraphTab } from './graph/WorkspaceGraphTab';
-import { useGraphTab } from './graph/use-graph-tab';
+import { useGraphTab, isGraphTab } from './graph/use-graph-tab';
+import { LazyTab, loadCompare, loadTimeline } from './graph/timeline/LazyTab';
 import { StateBadge } from './StateBadge';
 import { DeleteWorkspaceModal } from './DeleteWorkspaceModal';
 import { WorkspaceFormModal } from './WorkspaceFormModal';
@@ -354,7 +355,7 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
             label={t('wsdag.tab.label')}
             idPrefix="ws-graph-tab"
             active={graphTab}
-            onChange={(key) => setGraphTab(key === 'canvas' ? 'canvas' : 'list')}
+            onChange={(key) => setGraphTab(isGraphTab(key) ? key : 'list')}
             tabs={[
               { key: 'list', label: t('wsdag.tab.list'), render: () => listView },
               {
@@ -375,6 +376,42 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
                     status={status.data}
                     labelOf={labelOf}
                     store={store}
+                  />
+                ),
+              },
+              {
+                key: 'timeline',
+                label: t('wsdag.tab.timeline'),
+                render: () => (
+                  <LazyTab
+                    load={loadTimeline}
+                    props={{
+                      members,
+                      dependencies,
+                      graph: graph.data,
+                      runs: runs.data ?? [],
+                      run,
+                      latestRun: (runs.data ?? [])[0] ?? null,
+                      status: status.data,
+                      labelOf,
+                      store,
+                      onSelectRun: setSelectedRunId,
+                    }}
+                  />
+                ),
+              },
+              {
+                key: 'compare',
+                label: t('wsdag.tab.compare'),
+                render: () => (
+                  <LazyTab
+                    load={loadCompare}
+                    props={{
+                      runs: runs.data ?? [],
+                      dependencies,
+                      labelOf: (memberId: string, fallback: string) =>
+                        members.some((item) => item.id === memberId) ? labelOf(memberId) : fallback,
+                    }}
                   />
                 ),
               },

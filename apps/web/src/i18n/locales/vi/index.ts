@@ -29,6 +29,7 @@ import { wsdag } from './wsdag';
 import { wsdagEdit } from './wsdag-edit';
 import { wsdagDetail } from './wsdag-detail';
 import { wsdagPortable } from './wsdag-portable';
+import { wsdagTimeline } from './wsdag-timeline';
 import { wsdagNotify } from './wsdag-notify';
 import { tty } from './tty';
 import { list } from './list';
@@ -60,6 +61,7 @@ export const vi = {
   ...wsdagEdit,
   ...wsdagDetail,
   ...wsdagPortable,
+  ...wsdagTimeline,
   ...wsdagNotify,
   ...tty,
   ...list,

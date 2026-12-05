@@ -1,0 +1,71 @@
+/* Run comparison (FB-D7b-1). The table styles come from timeline.css (same family). */
+
+.dwp-cmp-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+  padding: var(--dwp-pad-pane);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+}
+
+.dwp-cmp-verdict {
+  margin: 0;
+  font-size: var(--dwp-font-size-subhead);
+  font-weight: 600;
+}
+
+.dwp-cmp-facts,
+.dwp-cmp-counts,
+.dwp-cmp-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-gap-tight) var(--dwp-gap-block);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-cmp-notes {
+  flex-direction: column;
+  gap: 0;
+}
+
+.dwp-cmp-notes li {
+  white-space: normal;
+}
+
+.dwp-cmp-counts {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-cmp-note {
+  margin: 0;
+  padding: var(--dwp-pad-pane);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-left: var(--dwp-space-1) solid var(--dwp-caution);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+}
+
+.dwp-cmp-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-cmp-tag {
+  display: inline-block;
+  margin-left: var(--dwp-gap-inline);
+  padding: 0 var(--dwp-space-1);
+  border: var(--dwp-border-width) solid var(--dwp-primary);
+  border-radius: var(--dwp-radius-sm);
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-caption);
+  font-weight: 400;
+}
+
+.dwp-cmp-table tr[data-differs='true'] > th:first-child {
+  box-shadow: inset 3px 0 0 var(--dwp-caution);
+}

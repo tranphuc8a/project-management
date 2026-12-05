@@ -14,6 +14,11 @@ describe('initialGraphTab', () => {
     expect(initialGraphTab('', null)).toBe(DEFAULT_GRAPH_TAB);
   });
 
+  it('knows the timeline and compare tabs (FB-D7b-1)', () => {
+    expect(initialGraphTab('?tab=timeline', null)).toBe('timeline');
+    expect(initialGraphTab('', 'compare', 390)).toBe('compare');
+  });
+
   it('ignores values it does not know', () => {
     expect(initialGraphTab('?tab=evil', 'nope')).toBe(DEFAULT_GRAPH_TAB);
     expect(initialGraphTab('?tab=evil', 'canvas')).toBe('canvas');
