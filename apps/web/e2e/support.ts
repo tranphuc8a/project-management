@@ -853,6 +853,10 @@ export class MockApi {
       }
       return json(200, { data: project });
     }
+    // The Executions screens ask the ports module which listeners belong to a running execution.
+    if (method === 'GET' && path === '/ports') {
+      return json(200, { data: { listeners: [], unreadableProcesses: 0 } });
+    }
     return error(404, 'NOT_FOUND', `Unmocked ${method} ${path}`);
   }
 }
