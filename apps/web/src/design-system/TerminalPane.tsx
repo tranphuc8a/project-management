@@ -16,6 +16,7 @@ import { translate, useFormat, useT, type PlainKey } from '../i18n';
 import type { TerminalConnection } from '../api/terminal-stream';
 import { StatusTag } from './StatusTag';
 import { useDwpTheme } from './ThemeProvider';
+import { copyText } from './clipboard';
 import { isFittable } from './terminal-fit';
 import { terminalSearchColors, terminalTheme } from './terminal-theme';
 import './terminal-pane.css';
@@ -89,29 +90,6 @@ const SPECIAL_KEYS: Array<{
   { key: 'up', label: 'terminal.key.up', data: '\u001b[A', translated: true },
   { key: 'down', label: 'terminal.key.down', data: '\u001b[B', translated: true },
 ];
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.append(area);
-    area.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch {
-      ok = false;
-    }
-    area.remove();
-    return ok;
-  }
-}
 
 export function TerminalPane({
   sessionId,

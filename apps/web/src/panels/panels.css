@@ -214,7 +214,8 @@
   flex: 1;
 }
 
-.dwp-panel-output-log .dwp-output-log {
+.dwp-panel-output-log .dwp-output-log,
+.dwp-panel-output-log .dwp-output-terminal {
   min-height: 0;
   max-height: none;
   flex: 1;

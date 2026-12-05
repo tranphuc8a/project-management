@@ -50,6 +50,15 @@ const GROUPS: Group[] = [
       { id: 'pane', label: 'shortcuts.termPane', keys: ['Ctrl', 'Shift', '←/→'] },
     ],
   },
+  {
+    id: 'output',
+    title: 'shortcuts.group.output',
+    rows: [
+      { id: 'outSearch', label: 'shortcuts.outSearch', keys: ['Ctrl', 'Shift', 'S'] },
+      { id: 'outClear', label: 'shortcuts.outClear', keys: ['Ctrl', 'L'] },
+      { id: 'outCopy', label: 'shortcuts.outCopy', keys: ['Ctrl', 'Shift', 'C'] },
+    ],
+  },
 ];
 
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {

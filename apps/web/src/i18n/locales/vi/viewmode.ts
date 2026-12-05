@@ -47,5 +47,11 @@ export const viewmode = {
   'shortcuts.termSearch': 'Tìm trong terminal',
   'shortcuts.termLeave': 'Rời terminal (Tab và Esc thuộc về shell)',
   'shortcuts.termPane': 'Chuyển pane trước / sau',
+  'shortcuts.group.output': 'Output của execution',
+  'shortcuts.outSearch':
+    'Tìm trong output (Enter / Shift+Enter hoặc F3 để chuyển kết quả, Esc để đóng)',
+  'shortcuts.outClear':
+    'Xóa màn hình output (chỉ khi focus ở vùng Text; log trên server không đổi)',
+  'shortcuts.outCopy': 'Sao chép vùng chọn trong Terminal của output',
   'shortcuts.rebindNote': 'Phím tắt chưa gán lại được trong giao diện.',
 } as const;

@@ -163,6 +163,7 @@ export function OutputTab({
           onRetry={reload}
           live={active}
           logUrl={executionLogUrl(selected.id)}
+          executionId={selected.id}
         />
       </div>
     </div>
