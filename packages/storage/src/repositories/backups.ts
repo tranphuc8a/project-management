@@ -6,12 +6,18 @@ import { SecretBox } from './environments';
 // Snapshot scope
 // ---------------------------------------------------------------------------------------------
 
-export type BackupColumnKind = 'text' | 'integer' | 'boolean' | 'json';
+export type BackupColumnKind = 'text' | 'integer' | 'real' | 'boolean' | 'json';
 
 export interface BackupColumnSpec {
   readonly name: string;
   readonly kind: BackupColumnKind;
   readonly nullable: boolean;
+  /**
+   * A column added after snapshot schema version 1 shipped: a snapshot row may omit it, and the
+   * import then stores `defaultValue` (what the column means for data from before it existed).
+   */
+  readonly optional?: boolean;
+  readonly defaultValue?: string | number | null;
 }
 
 export interface BackupReferenceSpec {
@@ -28,16 +34,28 @@ export interface BackupTableSpec {
   readonly references: readonly BackupReferenceSpec[];
 }
 
-/** `name:kind` or `name:kind?` (nullable). `json` columns hold parsed JSON in a snapshot. */
+/**
+ * `name:kind`, `name:kind?` (nullable) or, for a column added later, `name:kind=default` /
+ * `name:kind?=null` (import-optional; the default is stored, as text for `text` and `json`
+ * columns, as a number for `integer`, `real` and `boolean`). `json` columns hold parsed JSON in a snapshot.
+ */
 function columns(...definitions: string[]): BackupColumnSpec[] {
   return definitions.map((definition) => {
-    const [name, rest] = definition.split(':') as [string, string];
+    const [name, typeAndDefault] = definition.split(':') as [string, string];
+    const at = typeAndDefault.indexOf('=');
+    const rest = at === -1 ? typeAndDefault : typeAndDefault.slice(0, at);
     const nullable = rest.endsWith('?');
-    return {
-      name,
-      kind: (nullable ? rest.slice(0, -1) : rest) as BackupColumnKind,
-      nullable,
-    };
+    const kind = (nullable ? rest.slice(0, -1) : rest) as BackupColumnKind;
+    const base = { name, kind, nullable };
+    if (at === -1) return base;
+    const raw = typeAndDefault.slice(at + 1);
+    const defaultValue =
+      raw === 'null'
+        ? null
+        : kind === 'integer' || kind === 'real' || kind === 'boolean'
+          ? Number(raw)
+          : raw;
+    return { ...base, optional: true, defaultValue };
   });
 }
 
@@ -189,6 +207,9 @@ export const BACKUP_TABLES: readonly BackupTableSpec[] = [
       'shared_env_profile_id:text?',
       'created_at:integer',
       'updated_at:integer',
+      'max_concurrency:integer?=null',
+      'failure_policy:text=continue',
+      'graph_revision:integer=0',
     ),
     primaryKey: ['id'],
     references: [ref('shared_env_profile_id', 'env_profiles.id', true)],
@@ -206,6 +227,13 @@ export const BACKUP_TABLES: readonly BackupTableSpec[] = [
       'sort_order:integer',
       'created_at:integer',
       'updated_at:integer',
+      'label:text?=null',
+      'timeout_ms:integer?=null',
+      'retry_json:json?=null',
+      'on_error:text=fail',
+      'enabled:boolean=1',
+      'pos_x:real?=null',
+      'pos_y:real?=null',
     ),
     primaryKey: ['id'],
     references: [
@@ -216,7 +244,12 @@ export const BACKUP_TABLES: readonly BackupTableSpec[] = [
   },
   {
     name: 'workspace_dependencies',
-    columns: columns('workspace_id:text', 'member_id:text', 'depends_on_member_id:text'),
+    columns: columns(
+      'workspace_id:text',
+      'member_id:text',
+      'depends_on_member_id:text',
+      'condition:text=on_ready',
+    ),
     primaryKey: ['workspace_id', 'member_id', 'depends_on_member_id'],
     references: [
       ref('workspace_id', 'workspaces.id'),
@@ -550,6 +583,7 @@ export class BackupsRepository {
     secrets: SecretsMode,
   ): string | number | null {
     const value = row[column.name];
+    if (value === undefined && column.optional) return column.defaultValue ?? null;
     if (value === null || value === undefined) return null;
     if (
       spec.name === 'env_variables' &&

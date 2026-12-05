@@ -37,7 +37,13 @@ export const RECENT_TASK_LIMIT = 3;
 export const WORKFLOW_RUNS_LIMIT = 20;
 
 /** Members that are no longer waiting or in motion: they reached a final or steady state. */
-const IN_MOTION: readonly WorkspaceMemberStateDto[] = ['pending', 'starting', 'stopping'];
+const IN_MOTION: readonly WorkspaceMemberStateDto[] = [
+  'pending',
+  'queued',
+  'retrying',
+  'starting',
+  'stopping',
+];
 
 export function workspaceProgress(run: Pick<WorkspaceRunDto, 'members'>): TaskProgress {
   const total = run.members.length;

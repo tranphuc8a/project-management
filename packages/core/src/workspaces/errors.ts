@@ -60,3 +60,18 @@ export class DependencyCycleError extends WorkspaceGraphError {
     this.cycle = cycle;
   }
 }
+
+/** An edge condition that is not one of the known values. */
+export class InvalidConditionError extends WorkspaceGraphError {
+  readonly memberId: string;
+  readonly dependsOnMemberId: string;
+  readonly condition: string;
+
+  constructor(memberId: string, dependsOnMemberId: string, condition: string) {
+    super(`Member ${memberId} -> ${dependsOnMemberId} has an unknown condition: ${condition}`);
+    this.name = 'InvalidConditionError';
+    this.memberId = memberId;
+    this.dependsOnMemberId = dependsOnMemberId;
+    this.condition = condition;
+  }
+}

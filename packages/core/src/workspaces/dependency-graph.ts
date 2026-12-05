@@ -2,9 +2,31 @@ import {
   DependencyCycleError,
   DuplicateDependencyError,
   DuplicateMemberError,
+  InvalidConditionError,
   SelfDependencyError,
   UnknownMemberError,
 } from './errors';
+
+/**
+ * When an edge is satisfied (see `docs/design/15-workspace-dag.md`, 2.2):
+ *  - `on_ready` (default, the behaviour before conditions existed): the dependency reached its readiness;
+ *  - `on_success`: the dependency finished successfully;
+ *  - `on_complete`: the dependency finished in any terminal state;
+ *  - `on_failure`: the dependency finished failed or timed out.
+ */
+export type DagEdgeCondition = 'on_ready' | 'on_success' | 'on_complete' | 'on_failure';
+
+export const DAG_EDGE_CONDITIONS: readonly DagEdgeCondition[] = [
+  'on_ready',
+  'on_success',
+  'on_complete',
+  'on_failure',
+];
+
+/** Strong edges decide stop order; handler edges (`on_complete`, `on_failure`) do not. */
+export function isStrongCondition(condition: DagEdgeCondition | undefined): boolean {
+  return condition === undefined || condition === 'on_ready' || condition === 'on_success';
+}
 
 /**
  * Dependency graph between the members of ONE workspace (pure; no I/O).
@@ -13,6 +35,8 @@ import {
 export interface WorkspaceDependencyEdge {
   readonly memberId: string;
   readonly dependsOnMemberId: string;
+  /** Omitted means `on_ready`. */
+  readonly condition?: DagEdgeCondition;
 }
 
 export interface WorkspaceGraph {
@@ -44,6 +68,13 @@ function adjacency(graph: WorkspaceGraph): Adjacency {
     if (!position.has(edge.memberId)) throw new UnknownMemberError(edge.memberId);
     if (!position.has(edge.dependsOnMemberId)) throw new UnknownMemberError(edge.dependsOnMemberId);
     if (edge.memberId === edge.dependsOnMemberId) throw new SelfDependencyError(edge.memberId);
+    if (edge.condition !== undefined && !DAG_EDGE_CONDITIONS.includes(edge.condition)) {
+      throw new InvalidConditionError(
+        edge.memberId,
+        edge.dependsOnMemberId,
+        String(edge.condition),
+      );
+    }
     const key = `${edge.memberId}\0${edge.dependsOnMemberId}`;
     if (seen.has(key)) throw new DuplicateDependencyError(edge.memberId, edge.dependsOnMemberId);
     seen.add(key);

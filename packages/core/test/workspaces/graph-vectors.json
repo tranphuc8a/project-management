@@ -1,0 +1,77 @@
+{
+  "description": "Shared vectors for the instant cycle check of the workspace DAG editor. `dependencies` are [memberId, dependsOnMemberId] pairs (the first depends on the second). `candidates[].cycle` is the cycle adding that edge would create (ids following 'depends on', first id repeated at the end) or null. Run by packages/core/test/workspaces/dag.test.ts and by the web editor's copy of the check.",
+  "cases": [
+    {
+      "name": "empty graph: only a self edge is a cycle",
+      "members": ["a", "b"],
+      "dependencies": [],
+      "candidates": [
+        { "memberId": "a", "dependsOnMemberId": "b", "cycle": null },
+        { "memberId": "b", "dependsOnMemberId": "a", "cycle": null },
+        { "memberId": "a", "dependsOnMemberId": "a", "cycle": ["a", "a"] }
+      ]
+    },
+    {
+      "name": "chain web -> api -> db",
+      "members": ["web", "api", "db"],
+      "dependencies": [
+        ["web", "api"],
+        ["api", "db"]
+      ],
+      "candidates": [
+        { "memberId": "db", "dependsOnMemberId": "web", "cycle": ["db", "web", "api", "db"] },
+        { "memberId": "db", "dependsOnMemberId": "api", "cycle": ["db", "api", "db"] },
+        { "memberId": "api", "dependsOnMemberId": "web", "cycle": ["api", "web", "api"] },
+        { "memberId": "web", "dependsOnMemberId": "db", "cycle": null }
+      ]
+    },
+    {
+      "name": "diamond d -> b,c -> a",
+      "members": ["a", "b", "c", "d"],
+      "dependencies": [
+        ["b", "a"],
+        ["c", "a"],
+        ["d", "b"],
+        ["d", "c"]
+      ],
+      "candidates": [
+        { "memberId": "a", "dependsOnMemberId": "d", "cycle": ["a", "d", "b", "a"] },
+        { "memberId": "b", "dependsOnMemberId": "c", "cycle": null },
+        { "memberId": "c", "dependsOnMemberId": "b", "cycle": null },
+        { "memberId": "a", "dependsOnMemberId": "c", "cycle": ["a", "c", "a"] }
+      ]
+    },
+    {
+      "name": "independent components never cycle",
+      "members": ["a", "b", "x", "y"],
+      "dependencies": [
+        ["b", "a"],
+        ["y", "x"]
+      ],
+      "candidates": [
+        { "memberId": "a", "dependsOnMemberId": "x", "cycle": null },
+        { "memberId": "x", "dependsOnMemberId": "b", "cycle": null },
+        { "memberId": "a", "dependsOnMemberId": "b", "cycle": ["a", "b", "a"] }
+      ]
+    },
+    {
+      "name": "long chain of 6 closes with the last edge",
+      "members": ["m1", "m2", "m3", "m4", "m5", "m6"],
+      "dependencies": [
+        ["m2", "m1"],
+        ["m3", "m2"],
+        ["m4", "m3"],
+        ["m5", "m4"],
+        ["m6", "m5"]
+      ],
+      "candidates": [
+        {
+          "memberId": "m1",
+          "dependsOnMemberId": "m6",
+          "cycle": ["m1", "m6", "m5", "m4", "m3", "m2", "m1"]
+        },
+        { "memberId": "m6", "dependsOnMemberId": "m1", "cycle": null }
+      ]
+    }
+  ]
+}

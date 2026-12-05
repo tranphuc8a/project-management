@@ -10,6 +10,7 @@ export * from './git';
 export * from './git-advanced';
 export * from './workflows';
 export * from './workspaces';
+export * from './workspace-dag';
 export * from './backup';
 export * from './profiles';
 export * from './files';

@@ -10,6 +10,14 @@
 - Đã áp dụng ở Ports, Processes, Executions, Projects, Repositories, Workflows, Workspaces, Notifications, Files, Environments (preview), Overview, ActionsPanel, StopProcessDialog, modules/import.
 - Test: unit `test/design-system/truncated-text.test.tsx`; e2e mock `e2e/truncate-table.spec.ts` (Ports command ~3.000 ký tự, 4 cỡ, list/grid, Processes ảo hóa, axe dark/light).
 
+## Phase 11 — FB-D: Workspace DAG (2026-12-05)
+
+- Nhánh `feat/portal-feedback-r3`. Thiết kế: `docs/design/15-workspace-dag.md` (Phụ lục C = tiến độ + quyết định). Hợp đồng API: `docs/17` mục "Workspace DAG".
+- **FB-D1 xong:** contract `workspace-dag.ts`; migration `0012-workspace-dag.sql` (chỉ cộng, mặc định = hành vi cũ) + `rollback/0012-down.sql`; `core/workspaces/dag.ts` (`wouldCreateCycle`, `criticalPath`, `analyzeWorkspaceGraph`) + vector chung `graph-vectors.json`; repository (điều kiện cạnh, trường node, `graphRevision`, `baseRevision`); backup nhập được snapshot cũ; khóa đồ thị khi run active (409); `POST /graph/validate`, `PATCH dependencies/...`, 409 `WORKSPACE_GRAPH_STALE`.
+- Test xanh: core 65 (workspaces), storage 124 (gồm up→down→up, repo), modules workspaces 24 + backup 35, server workspaces/realtime/backup 41, web workspaces+panels 93. Test workspace cũ chạy không sửa (chỉ cập nhật danh sách migration, `toEqual` có thêm `condition` và fixture web có thêm trường bắt buộc).
+- **FB-D0 bị chặn:** tải tarball npm treo trong sandbox → chưa cài/đo `@xyflow/react` (MIT, 13.0.3). Cần chạy `npm install -w @dwp/web @xyflow/react` ngoài sandbox rồi đo `vite build`.
+- Chưa làm (giao sau): D2 engine, D3 canvas. Run vẫn nằm trong bộ nhớ; bảng `workspace_runs*` đã tạo nhưng chưa dùng.
+
 ## Đối chiếu FR/NFR/SC (T070, 2026-11-28)
 Cơ sở: đọc `spec.md`, `tasks.md` (bảng truy vết), báo cáo UX gate, grep code/test; **không chạy lại** test/Playwright/CI trong lần đối chiếu này (số liệu xanh lấy từ các mục US1–US7/T067 bên dưới). Windows: `.github/workflows/ci.yml` mới có file, **chưa chạy**. Trạng thái: **Đã kiểm chứng** = có test tự động xanh trên Ubuntu · **Một phần** = làm một phần / chỉ mocked / chưa đo đủ · **Chưa làm** · **Chưa kiểm chứng** = chưa có test/số đo.
 Viết tắt bằng chứng: vitest `core/ host/ mod/ stor/` = `packages/{core,host,modules,storage}/test/`, `srv/` = `apps/server/test/`, `web/` = `apps/web/test/`; `X.spec` = Playwright mocked, `X-real.spec` = Playwright server thật (`apps/web/e2e/`). Các báo cáo `ux-reviews/{actions,environments,ports,settings}.md` nhắc `actions/environments/ports/settings.spec.ts` **không tồn tại** trong checkout → không dùng làm bằng chứng.

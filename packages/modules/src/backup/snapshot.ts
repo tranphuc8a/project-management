@@ -123,6 +123,8 @@ function checkColumnType(column: BackupTableSpec['columns'][number], value: unkn
       return typeof value === 'string';
     case 'integer':
       return typeof value === 'number' && Number.isSafeInteger(value);
+    case 'real':
+      return typeof value === 'number' && Number.isFinite(value);
     case 'boolean':
       return value === 0 || value === 1;
     case 'json':
@@ -294,6 +296,7 @@ function checkRow(spec: BackupTableSpec, row: unknown, index: number, out: Colle
   }
   for (const column of spec.columns) {
     if (!(column.name in row)) {
+      if (column.optional) continue;
       out.error(`Table ${spec.name}, row ${index + 1}: column ${column.name} is missing.`);
       ok = false;
     } else if (!checkColumnType(column, row[column.name])) {

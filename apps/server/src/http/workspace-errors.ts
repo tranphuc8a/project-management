@@ -4,6 +4,7 @@ import {
   DependencyCycleError,
   DuplicateDependencyError,
   DuplicateMemberError,
+  InvalidConditionError,
   SelfDependencyError,
   UnknownMemberError,
   WorkspaceGraphError,
@@ -15,6 +16,7 @@ import {
   WorkspaceRunNotFoundError,
 } from '@dwp/modules';
 import {
+  WorkspaceGraphStaleError,
   WorkspaceMemberConflictError,
   WorkspaceMemberNotFoundError,
   WorkspaceNameConflictError,
@@ -57,6 +59,14 @@ function graphDetails(error: WorkspaceGraphError): Record<string, unknown> {
       dependsOnMemberId: error.dependsOnMemberId,
     };
   }
+  if (error instanceof InvalidConditionError) {
+    return {
+      reason: 'invalid_condition',
+      memberId: error.memberId,
+      dependsOnMemberId: error.dependsOnMemberId,
+      condition: error.condition,
+    };
+  }
   return { reason: 'invalid' };
 }
 
@@ -92,6 +102,12 @@ export function sendWorkspaceOperationError(
   }
   if (error instanceof WorkspaceGraphError) {
     return send(reply, request, 422, 'WORKSPACE_GRAPH_INVALID', error.message, graphDetails(error));
+  }
+  if (error instanceof WorkspaceGraphStaleError) {
+    return send(reply, request, 409, 'WORKSPACE_GRAPH_STALE', error.message, {
+      baseRevision: error.baseRevision,
+      currentRevision: error.currentRevision,
+    });
   }
   if (error instanceof WorkspaceBusyError) {
     return send(reply, request, 409, 'WORKSPACE_BUSY', error.message, {

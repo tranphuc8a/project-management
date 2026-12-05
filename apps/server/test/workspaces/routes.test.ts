@@ -785,4 +785,226 @@ describe('workspace API routes', () => {
       );
     });
   });
+
+  describe('DAG contract (docs/design/15-workspace-dag.md)', () => {
+    async function twoMembers() {
+      const workspace = await createWorkspace();
+      const ids: string[] = [];
+      for (const name of ['p1', 'p2']) {
+        const projectId = await helper.addProject(name);
+        const response = await api('POST', `/api/v1/workspaces/${workspace.id}/members`, {
+          projectId,
+        });
+        ids.push(response.json().data.id as string);
+      }
+      return { workspace, a: ids[0] as string, b: ids[1] as string };
+    }
+
+    it('returns the legacy defaults for a workspace, member and edge that set nothing', async () => {
+      const { workspace, a, b } = await twoMembers();
+      await api('POST', `/api/v1/workspaces/${workspace.id}/dependencies`, {
+        memberId: b,
+        dependsOnMemberId: a,
+      });
+
+      const detail = (await api('GET', `/api/v1/workspaces/${workspace.id}`)).json()
+        .data as WorkspaceDetailDto;
+
+      expect(detail.workspace).toMatchObject({
+        maxConcurrency: null,
+        failurePolicy: 'continue',
+      });
+      expect(detail.members[0]).toMatchObject({
+        label: null,
+        timeoutMs: null,
+        retry: null,
+        onError: 'fail',
+        enabled: true,
+        position: null,
+      });
+      expect(detail.dependencies).toMatchObject([{ condition: 'on_ready' }]);
+      const graph = (await api('GET', `/api/v1/workspaces/${workspace.id}/graph`)).json()
+        .data as WorkspaceGraphDto;
+      expect(graph.criticalPath).toEqual([a, b]);
+      expect(graph.dependencies).toEqual([
+        { memberId: b, dependsOnMemberId: a, condition: 'on_ready' },
+      ]);
+    });
+
+    it('stores node policy and edge conditions and rejects invalid ones', async () => {
+      const { workspace, a, b } = await twoMembers();
+      const retry = { maxAttempts: 3, backoff: { kind: 'exponential', delayMs: 500 } };
+
+      const patched = await api('PATCH', `/api/v1/workspaces/${workspace.id}/members/${a}`, {
+        label: 'Database',
+        timeoutMs: 60_000,
+        retry,
+        onError: 'continue',
+        enabled: false,
+        position: { x: 10, y: 20.5 },
+      });
+      expect(patched.statusCode, patched.body).toBe(200);
+      expect(patched.json().data).toMatchObject({
+        label: 'Database',
+        timeoutMs: 60_000,
+        retry,
+        onError: 'continue',
+        enabled: false,
+        position: { x: 10, y: 20.5 },
+      });
+      expectApiError(
+        await api('PATCH', `/api/v1/workspaces/${workspace.id}/members/${a}`, {
+          retry: { maxAttempts: 0 },
+        }),
+        400,
+        'VALIDATION_FAILED',
+      );
+
+      const url = `/api/v1/workspaces/${workspace.id}/dependencies`;
+      const added = await api('POST', url, {
+        memberId: b,
+        dependsOnMemberId: a,
+        condition: 'on_success',
+      });
+      expect(added.json().data).toMatchObject({ condition: 'on_success' });
+      const changed = await api('PATCH', `${url}/${b}/${a}`, { condition: 'on_complete' });
+      expect(changed.statusCode, changed.body).toBe(200);
+      expect(changed.json().data).toMatchObject({ condition: 'on_complete' });
+      expectApiError(
+        await api('PATCH', `${url}/${b}/${a}`, { condition: 'sometimes' }),
+        400,
+        'VALIDATION_FAILED',
+      );
+      expectApiError(
+        await api('PATCH', `${url}/${a}/${b}`, { condition: 'on_success' }),
+        404,
+        'NOT_FOUND',
+      );
+    });
+
+    it('refuses a stale baseRevision with 409 and saves settings with the current one', async () => {
+      const { workspace, a, b } = await twoMembers();
+      const current = (await api('GET', `/api/v1/workspaces/${workspace.id}`)).json()
+        .data as WorkspaceDetailDto;
+      const revision = current.workspace.graphRevision;
+      const members = current.members.map((member) => ({
+        id: member.id,
+        projectId: member.projectId,
+      }));
+      const url = `/api/v1/workspaces/${workspace.id}/graph`;
+      const body = { members, dependencies: [{ memberId: b, dependsOnMemberId: a }] };
+
+      const stale = expectApiError(
+        await api('PUT', url, { ...body, baseRevision: revision - 1 }),
+        409,
+        'CONFLICT',
+        'WORKSPACE_GRAPH_STALE',
+      );
+      expect(stale).toMatchObject({ baseRevision: revision - 1, currentRevision: revision });
+      expect(
+        ((await api('GET', `/api/v1/workspaces/${workspace.id}`)).json().data as WorkspaceDetailDto)
+          .dependencies,
+      ).toEqual([]);
+
+      const saved = await api('PUT', url, {
+        ...body,
+        settings: { maxConcurrency: 2, failurePolicy: 'fail_fast' },
+        baseRevision: revision,
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect((saved.json().data as WorkspaceDetailDto).workspace).toMatchObject({
+        maxConcurrency: 2,
+        failurePolicy: 'fail_fast',
+        graphRevision: revision + 1,
+      });
+    });
+
+    it('validates a proposed graph without saving it', async () => {
+      const { workspace, a, b } = await twoMembers();
+      const detail = (await api('GET', `/api/v1/workspaces/${workspace.id}`)).json()
+        .data as WorkspaceDetailDto;
+      const proposal = detail.members.map((member) => ({
+        id: member.id,
+        projectId: member.projectId,
+      }));
+      const url = `/api/v1/workspaces/${workspace.id}/graph/validate`;
+
+      const ok = await api('POST', url, {
+        members: proposal,
+        dependencies: [{ memberId: b, dependsOnMemberId: a, condition: 'on_success' }],
+      });
+      expect(ok.statusCode, ok.body).toBe(200);
+      expect(ok.json().data).toMatchObject({ valid: true, layers: [[a], [b]] });
+
+      const bad = await api('POST', url, {
+        members: proposal,
+        dependencies: [
+          { memberId: b, dependsOnMemberId: a },
+          { memberId: a, dependsOnMemberId: b },
+        ],
+      });
+      expect(bad.statusCode, bad.body).toBe(200);
+      const data = bad.json().data as {
+        valid: boolean;
+        issues: { code: string; cycle?: string[] }[];
+      };
+      expect(data.valid).toBe(false);
+      expect(data.issues.find((issue) => issue.code === 'cycle')?.cycle).toHaveLength(3);
+      // Nothing was saved.
+      expect(
+        ((await api('GET', `/api/v1/workspaces/${workspace.id}`)).json().data as WorkspaceDetailDto)
+          .dependencies,
+      ).toEqual([]);
+      expectApiError(
+        await api('POST', '/api/v1/workspaces/nope/graph/validate', {
+          members: [],
+          dependencies: [],
+        }),
+        404,
+        'NOT_FOUND',
+        'WORKSPACE_NOT_FOUND',
+      );
+    });
+
+    it('locks the graph with 409 while a run is in progress', async () => {
+      const { workspace, memberId } = await buildStack();
+      const run = await startRun(workspace.id, { settleMs: 1500 });
+      const base = `/api/v1/workspaces/${workspace.id}`;
+
+      for (const response of [
+        await api('PATCH', `${base}/members/${memberId('db')}`, { enabled: false }),
+        await api('POST', `${base}/dependencies`, {
+          memberId: memberId('db'),
+          dependsOnMemberId: memberId('cache'),
+        }),
+        await api('PATCH', `${base}/dependencies/${memberId('api')}/${memberId('db')}`, {
+          condition: 'on_success',
+        }),
+        await api('DELETE', `${base}/members/${memberId('web')}`),
+        await api('PATCH', base, { maxConcurrency: 2 }),
+      ]) {
+        expectApiError(response, 409, 'CONFLICT', 'WORKSPACE_BUSY');
+      }
+      // A name is not part of the graph.
+      expect((await api('PATCH', base, { description: 'busy but fine' })).statusCode).toBe(200);
+
+      const stop = (await api('POST', `${base}/stop`)).json().data as WorkspaceRunDto;
+      await waitForRun(workspace.id, run.id);
+      await waitForRun(workspace.id, stop.id);
+      expect(
+        (await api('PATCH', `${base}/members/${memberId('db')}`, { enabled: false })).statusCode,
+      ).toBe(200);
+    });
+
+    it('does not start scoped runs before the DAG engine exists', async () => {
+      const { workspace, memberId } = await buildStack();
+      expectApiError(
+        await api('POST', `/api/v1/workspaces/${workspace.id}/start`, {
+          scope: { memberIds: [memberId('db')] },
+        }),
+        422,
+        'VALIDATION_FAILED',
+      );
+    });
+  });
 });
