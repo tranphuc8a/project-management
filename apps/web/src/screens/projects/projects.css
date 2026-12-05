@@ -73,7 +73,17 @@
 .dwp-project-tags {
   display: inline-flex;
   flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
   gap: var(--dwp-space-1);
+}
+
+/* A long tag or action name is shortened inside its chip instead of widening the row. */
+.dwp-project-tags .ant-tag {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  margin-inline-end: 0;
 }
 
 .dwp-project-actions {
@@ -218,6 +228,17 @@
   min-width: 0;
 }
 
+.dwp-project-module-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dwp-wrap-code {
+  overflow-wrap: anywhere;
+}
+
 .dwp-projects-select .ant-select-placeholder {
   color: var(--dwp-text-secondary);
 }
@@ -284,8 +305,8 @@
 
 .dwp-project-title-row .dwp-project-name.ant-btn {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -294,20 +315,8 @@
   align-items: center;
 }
 
-.dwp-project-path.ant-typography.is-full {
-  white-space: normal;
-  word-break: break-all;
-}
-
 .dwp-project-desc {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  color: var(--dwp-text-secondary);
   font-size: var(--dwp-lv-font, var(--dwp-font-size-body));
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--dwp-desc-lines, 1);
-  line-clamp: var(--dwp-desc-lines, 1);
 }
 
 .dwp-project-dates {

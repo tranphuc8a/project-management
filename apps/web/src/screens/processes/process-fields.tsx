@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { BorderOutlined, LockOutlined } from '@ant-design/icons';
-import { Button, Tooltip, Typography } from 'antd';
+import { Button, Tooltip } from 'antd';
 import type { ProcessDto } from '@dwp/contracts';
 import {
   FieldDash,
+  TruncatedText,
   VisuallyHidden,
   inTable,
   type FieldContext,
@@ -53,11 +54,15 @@ function Identity({
           type="link"
           className="dwp-pp-link"
           onClick={onOpen}
-          // Until the command line has a field of its own it is the name's tooltip.
-          {...(tier < 4 ? { title: commandLine(process) } : {})}
           aria-label={t('processes.open', { pid: process.pid, title })}
         >
-          {title}
+          {/* Until the command line has a field of its own it is the name's popup. */}
+          <TruncatedText
+            text={title}
+            {...(tier < 4 ? { tip: commandLine(process) } : {})}
+            focusable={false}
+            copyable={false}
+          />
         </Button>
         <span className="dwp-pp-pid">{t('processes.fact.pid', { pid: process.pid })}</span>
       </span>
@@ -132,7 +137,7 @@ function Relation({
       onClick={() => navigateTo(`/projects/${encodeURIComponent(id)}`)}
       aria-label={t('processes.openProject', { name: projectName(id) })}
     >
-      {projectName(id)}
+      <TruncatedText text={projectName(id)} focusable={false} copyable={false} />
     </Button>
   );
 }
@@ -284,10 +289,13 @@ export function useProcessFields(handlers: ProcessHandlers): ListField<ProcessDt
         priority: 1,
         width: 320,
         role: 'block',
-        render: (process) => (
-          <Typography.Text type="secondary" className="dwp-pp-command" title={commandLine(process)}>
-            {commandLine(process)}
-          </Typography.Text>
+        render: (process, context) => (
+          <TruncatedText
+            text={commandLine(process)}
+            lines={inTable(context) ? 1 : 2}
+            mono
+            secondary
+          />
         ),
       },
       {
@@ -354,7 +362,7 @@ export function useProcessFields(handlers: ProcessHandlers): ListField<ProcessDt
         role: 'block',
         render: (process, context) =>
           process.lostReason ? (
-            <Typography.Text type="secondary">{process.lostReason}</Typography.Text>
+            <TruncatedText text={process.lostReason} lines={inTable(context) ? 1 : 2} secondary />
           ) : (
             empty(context)
           ),

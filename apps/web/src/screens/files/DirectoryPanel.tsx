@@ -11,7 +11,7 @@ import { Alert, Button, Checkbox, Input, Select, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import type { FileSearchMode } from '@dwp/contracts';
 import { fileKeys, listDirectory, searchFiles, type FileSearchParams } from '../../api/files';
-import { EmptyState, ErrorState, LoadingState } from '../../design-system';
+import { EmptyState, ErrorState, LoadingState, TruncatedText } from '../../design-system';
 import { useT } from '../../i18n';
 import {
   baseName,
@@ -196,11 +196,20 @@ export function DirectoryPanel({
                               : t('files.dir.hitAria', { target: match.path })
                           }
                         >
-                          {match.path}
-                          {match.line ? `:${match.line}` : ''}
+                          <TruncatedText
+                            text={`${match.path}${match.line ? `:${match.line}` : ''}`}
+                            focusable={false}
+                            copyable={false}
+                          />
                         </Button>
                         {match.preview ? (
-                          <code className="dwp-files-preview">{match.preview}</code>
+                          <TruncatedText
+                            className="dwp-files-preview"
+                            text={match.preview}
+                            lines={2}
+                            mono
+                            secondary
+                          />
                         ) : null}
                       </div>
                     </li>
@@ -271,18 +280,20 @@ export function DirectoryPanel({
                           : onOpenFile(entry.path)
                       }
                     >
-                      <span className="dwp-files-entry-name">
-                        {entry.name}
-                        {access.kind === 'directory' ? '/' : ''}
-                      </span>
+                      <TruncatedText
+                        className="dwp-files-entry-name"
+                        text={`${entry.name}${access.kind === 'directory' ? '/' : ''}`}
+                        focusable={false}
+                        copyable={false}
+                      />
                     </Button>
                   ) : (
                     <span className="dwp-files-entry-blocked">
                       {icon}
-                      <span className="dwp-files-entry-name">
-                        {entry.name}
-                        {entry.linkTarget ? ` → ${entry.linkTarget}` : ''}
-                      </span>
+                      <TruncatedText
+                        className="dwp-files-entry-name"
+                        text={`${entry.name}${entry.linkTarget ? ` → ${entry.linkTarget}` : ''}`}
+                      />
                     </span>
                   )}
                   <span className="dwp-files-entry-meta">

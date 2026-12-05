@@ -2,7 +2,13 @@ import { useMemo } from 'react';
 import { DeleteOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons';
 import { Button, Typography } from 'antd';
 import type { PortBindingDto, PortListenerDto } from '@dwp/contracts';
-import { FieldDash, inTable, type FieldContext, type ListField } from '../../design-system';
+import {
+  FieldDash,
+  inTable,
+  TruncatedText,
+  type FieldContext,
+  type ListField,
+} from '../../design-system';
 import { formatDateTime, formatRelativeTime, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { OwnerBadge, ProcessStatusBadge } from '../processes/ProcessBadges';
@@ -54,9 +60,11 @@ export function useListenerFields(handlers: ListenerHandlers): ListField<PortLis
         render: (listener, context) => {
           if (listener.owner) {
             return (
-              <Typography.Text className="dwp-pp-owner-name" title={describeOwner(listener.owner)}>
-                {ownerName(listener.owner)}
-              </Typography.Text>
+              <TruncatedText
+                className="dwp-pp-owner-name"
+                text={ownerName(listener.owner)}
+                tip={describeOwner(listener.owner)}
+              />
             );
           }
           return listener.pid !== null ? (
@@ -75,7 +83,7 @@ export function useListenerFields(handlers: ListenerHandlers): ListField<PortLis
         role: 'meta',
         render: (listener) => (
           <span className="dwp-pp-cell">
-            <span>{listener.address}</span>
+            <TruncatedText text={listener.address} />
             <span className="dwp-pp-pid">{listener.family}</span>
           </span>
         ),
@@ -113,11 +121,11 @@ export function useListenerFields(handlers: ListenerHandlers): ListField<PortLis
           return inTable(context) ? (
             <span className="dwp-pp-cell">
               {names.map((name, index) => (
-                <span key={listener.bindings[index]?.id ?? index}>{name}</span>
+                <TruncatedText key={listener.bindings[index]?.id ?? index} text={name} />
               ))}
             </span>
           ) : (
-            <span>{t('ports.fact.boundTo', { value: names.join(', ') })}</span>
+            <TruncatedText text={t('ports.fact.boundTo', { value: names.join(', ') })} />
           );
         },
       },
@@ -131,7 +139,7 @@ export function useListenerFields(handlers: ListenerHandlers): ListField<PortLis
         render: (listener, context) => {
           const user = listener.owner?.user;
           if (!user) return empty(context);
-          return <span>{inTable(context) ? user : t('ports.fact.user', { user })}</span>;
+          return <TruncatedText text={inTable(context) ? user : t('ports.fact.user', { user })} />;
         },
       },
       {
@@ -153,13 +161,12 @@ export function useListenerFields(handlers: ListenerHandlers): ListField<PortLis
         role: 'block',
         render: (listener, context) =>
           listener.owner ? (
-            <Typography.Text
-              type="secondary"
-              className="dwp-pp-command"
-              title={describeOwner(listener.owner)}
-            >
-              {describeOwner(listener.owner)}
-            </Typography.Text>
+            <TruncatedText
+              text={describeOwner(listener.owner)}
+              lines={inTable(context) ? 1 : 2}
+              mono
+              secondary
+            />
           ) : (
             empty(context)
           ),
@@ -257,7 +264,7 @@ export function useBindingFields(handlers: BindingHandlers): ListField<PortBindi
         priority: 5,
         width: 240,
         role: 'primary',
-        render: (binding) => <span>{target(binding)}</span>,
+        render: (binding) => <TruncatedText text={target(binding)} />,
       },
       {
         id: 'label',
@@ -267,11 +274,7 @@ export function useBindingFields(handlers: BindingHandlers): ListField<PortBindi
         width: 160,
         role: 'meta',
         render: (binding, context) =>
-          binding.label ? (
-            <Typography.Text type="secondary">{binding.label}</Typography.Text>
-          ) : (
-            empty(context)
-          ),
+          binding.label ? <TruncatedText text={binding.label} secondary /> : empty(context),
       },
       {
         id: 'updatedAt',

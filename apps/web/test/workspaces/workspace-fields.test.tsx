@@ -114,7 +114,7 @@ describe('Workspaces registry: density decides the information (C2)', () => {
 
   it('the description is one line at large and three at huge', () => {
     for (const [size, lines] of [
-      ['large', '1'],
+      ['large', undefined],
       ['huge', '3'],
     ] as const) {
       const { container, unmount } = mount(
@@ -123,7 +123,7 @@ describe('Workspaces registry: density decides the information (C2)', () => {
         </ThemeProvider>,
       );
       const text = container.querySelector('.dwp-ws-description') as HTMLElement;
-      expect(text.style.getPropertyValue('--dwp-ws-lines')).toBe(lines);
+      expect(text.dataset.lines).toBe(lines);
       unmount();
     }
   });

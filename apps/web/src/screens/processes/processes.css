@@ -51,32 +51,24 @@
 .dwp-pp-link.ant-btn {
   height: auto;
   min-height: 24px;
+  max-width: 100%;
+  min-width: 0;
   padding: 0 var(--dwp-space-1);
   font-weight: 600;
   text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   justify-content: flex-start;
+}
+
+/* A long link text is shortened inside the button (TruncatedText), never wrapped or widened. */
+.dwp-pp-link.ant-btn > .dwp-trunc {
+  flex: 0 1 auto;
 }
 
 .dwp-pp-pid {
   font-family: var(--dwp-font-family-code);
   font-size: var(--dwp-font-size-caption);
   color: var(--dwp-text-secondary);
-}
-
-.dwp-pp-command.ant-typography,
-.dwp-pp-command {
-  display: -webkit-box;
-  max-width: 100%;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-family: var(--dwp-font-family-code);
-  font-size: var(--dwp-font-size-caption);
 }
 
 .dwp-pp-meta {

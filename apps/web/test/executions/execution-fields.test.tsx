@@ -146,7 +146,7 @@ describe('Executions registry: density decides the information (C2)', () => {
 
   it('the command is one line at large and two at huge', () => {
     for (const [size, lines] of [
-      ['large', '1'],
+      ['large', undefined],
       ['huge', '2'],
     ] as const) {
       const { container, unmount } = mount(
@@ -155,7 +155,7 @@ describe('Executions registry: density decides the information (C2)', () => {
         </ThemeProvider>,
       );
       const command = container.querySelector('.dwp-exec-cmd') as HTMLElement;
-      expect(command.style.getPropertyValue('--dwp-exec-lines')).toBe(lines);
+      expect(command.dataset.lines).toBe(lines);
       unmount();
     }
   });

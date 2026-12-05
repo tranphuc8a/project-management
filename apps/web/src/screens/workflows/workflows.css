@@ -140,14 +140,6 @@
   min-width: 0;
 }
 
-.dwp-wf-clamp.ant-typography {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--dwp-wf-lines, 1);
-  line-clamp: var(--dwp-wf-lines, 1);
-}
-
 .dwp-wf-filter-group {
   display: flex;
   flex-direction: column;

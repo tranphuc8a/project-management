@@ -7,7 +7,13 @@ import {
 } from '@ant-design/icons';
 import { Button, Tag, Typography } from 'antd';
 import type { WorkflowDto, WorkflowRunDto } from '@dwp/contracts';
-import { FieldDash, inTable, type FieldContext, type ListField } from '../../design-system';
+import {
+  FieldDash,
+  inTable,
+  TruncatedText,
+  type FieldContext,
+  type ListField,
+} from '../../design-system';
 import { formatDateTime, formatRelativeTime, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { formatDuration, formatTimestamp } from '../executions/execution-state';
@@ -76,7 +82,7 @@ export function useWorkflowFields(handlers: WorkflowHandlers): ListField<Workflo
               className="dwp-exec-link"
               onClick={() => navigateTo(workflowPath(workflow.id))}
             >
-              {workflow.name}
+              <TruncatedText text={workflow.name} focusable={false} copyable={false} />
             </Button>
             {workflow.isTemplate ? (
               <Tag icon={<FileTextOutlined aria-hidden="true" />}>{t('workflows.template')}</Tag>
@@ -107,11 +113,13 @@ export function useWorkflowFields(handlers: WorkflowHandlers): ListField<Workflo
         width: 150,
         role: 'meta',
         render: (workflow, context) => (
-          <span>
-            {inTable(context)
-              ? projectLabel(workflow)
-              : t('workflows.fact.project', { value: projectLabel(workflow) })}
-          </span>
+          <TruncatedText
+            text={
+              inTable(context)
+                ? projectLabel(workflow)
+                : t('workflows.fact.project', { value: projectLabel(workflow) })
+            }
+          />
         ),
       },
       {
@@ -123,14 +131,12 @@ export function useWorkflowFields(handlers: WorkflowHandlers): ListField<Workflo
         role: 'block',
         render: (workflow, context) =>
           workflow.description ? (
-            <Typography.Text
-              type="secondary"
+            <TruncatedText
               className="dwp-wf-description dwp-wf-clamp"
-              title={workflow.description}
-              style={{ ['--dwp-wf-lines' as string]: context.tier >= 4 ? 3 : 1 }}
-            >
-              {workflow.description}
-            </Typography.Text>
+              text={workflow.description}
+              lines={context.tier >= 4 && !inTable(context) ? 3 : 1}
+              secondary
+            />
           ) : inTable(context) ? (
             <FieldDash />
           ) : null,
@@ -229,7 +235,7 @@ export function useRunFields(): ListField<WorkflowRunDto>[] {
             className="dwp-exec-link"
             onClick={() => navigateTo(workflowRunPath(run.id))}
           >
-            {run.workflowName}
+            <TruncatedText text={run.workflowName} focusable={false} copyable={false} />
             <span className="dwp-visually-hidden">
               {t('workflows.runfact.view', { id: run.id })}
             </span>
@@ -303,14 +309,12 @@ export function useRunFields(): ListField<WorkflowRunDto>[] {
         role: 'block',
         render: (run, context) =>
           run.error ? (
-            <Typography.Text
-              type="secondary"
+            <TruncatedText
               className="dwp-wf-description dwp-wf-clamp"
-              title={run.error}
-              style={{ ['--dwp-wf-lines' as string]: context.tier >= 4 ? 3 : 1 }}
-            >
-              {run.error}
-            </Typography.Text>
+              text={run.error}
+              lines={context.tier >= 4 && !inTable(context) ? 3 : 1}
+              secondary
+            />
           ) : inTable(context) ? (
             <FieldDash />
           ) : null,

@@ -1,7 +1,13 @@
 import { useMemo } from 'react';
 import { Button, Typography } from 'antd';
 import type { ExecutionDto } from '@dwp/contracts';
-import { FieldDash, inTable, type FieldContext, type ListField } from '../../design-system';
+import {
+  FieldDash,
+  inTable,
+  TruncatedText,
+  type FieldContext,
+  type ListField,
+} from '../../design-system';
 import { formatRelativeTime, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { ExecutionStatus } from '../projects/ExecutionStatus';
@@ -107,7 +113,7 @@ export function useExecutionFields(handlers: ExecutionHandlers): ListField<Execu
               when: formatTimestamp(whenOf(execution)),
             })}
           >
-            {execution.actionName}
+            <TruncatedText text={execution.actionName} focusable={false} copyable={false} />
           </Button>
         ),
       },
@@ -127,7 +133,7 @@ export function useExecutionFields(handlers: ExecutionHandlers): ListField<Execu
         priority: 3,
         width: 140,
         role: 'meta',
-        render: (execution) => <span>{projectName(execution.projectId)}</span>,
+        render: (execution) => <TruncatedText text={projectName(execution.projectId)} />,
       },
       {
         id: 'when',
@@ -190,14 +196,13 @@ export function useExecutionFields(handlers: ExecutionHandlers): ListField<Execu
         width: 260,
         role: 'block',
         render: (execution, context) => (
-          <Typography.Text
-            type="secondary"
+          <TruncatedText
             className="dwp-exec-cmd"
-            title={describeCommand(execution.command)}
-            style={{ ['--dwp-exec-lines' as string]: context.tier >= 4 ? 2 : 1 }}
-          >
-            {describeCommand(execution.command)}
-          </Typography.Text>
+            text={describeCommand(execution.command)}
+            lines={context.tier >= 4 && !inTable(context) ? 2 : 1}
+            mono
+            secondary
+          />
         ),
       },
       {

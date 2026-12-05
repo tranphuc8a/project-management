@@ -12,7 +12,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ExecutionDto, RunActionRequest } from '@dwp/contracts';
 import { deleteAction, executionKeys, type ActionDto } from '../../api/executions';
 import { projectKeys } from '../../api/projects';
-import { EmptyState, InlineError } from '../../design-system';
+import { EmptyState, InlineError, TruncatedText } from '../../design-system';
 import { describeError, useT } from '../../i18n';
 import type { ProjectExecutionControls } from '../projects/executions';
 import { runBlockReason } from '../projects/project-executions';
@@ -221,13 +221,7 @@ export function ActionsPanel({
                         <Tag>{t('actions.panel.tagAttempts', { n: action.maxAttempts ?? 1 })}</Tag>
                       ) : null}
                     </span>
-                    <Typography.Text
-                      type="secondary"
-                      className="dwp-project-path"
-                      title={describeCommand(action)}
-                    >
-                      {describeCommand(action)}
-                    </Typography.Text>
+                    <TruncatedText text={describeCommand(action)} lines={2} mono secondary />
                   </div>
                   <div className="dwp-project-form-row">
                     {activeExecution && blockReason ? (

@@ -70,6 +70,8 @@
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* A command of thousands of characters scrolls inside its box instead of growing the page. */
+  max-height: calc(var(--dwp-space-8) * 8);
 }
 
 .dwp-output-empty {
@@ -103,17 +105,6 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.dwp-exec-cmd.ant-typography {
-  display: -webkit-box;
-  overflow: hidden;
-  font-family: var(--dwp-font-family-code);
-  font-size: var(--dwp-font-size-caption);
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--dwp-exec-lines, 1);
-  line-clamp: var(--dwp-exec-lines, 1);
 }
 
 .dwp-exec-heading.ant-typography {
@@ -163,12 +154,18 @@
 
 .dwp-exec-link.ant-btn {
   height: auto;
+  max-width: 100%;
+  min-width: 0;
   padding: 0;
   font-weight: 600;
   text-align: left;
-  white-space: normal;
+  white-space: nowrap;
   justify-content: flex-start;
   align-self: flex-start;
+}
+
+.dwp-exec-link.ant-btn > .dwp-trunc {
+  flex: 0 1 auto;
 }
 
 .dwp-exec-command {
