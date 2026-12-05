@@ -570,8 +570,10 @@ test.describe('execution detail (mocked API)', () => {
       '/api/v1/executions/exec-fail/log',
     );
     // A finished execution offers Rerun (and says which command it re-runs) and no Cancel.
-    await expect(page.getByRole('button', { name: 'Chạy lại' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Chạy lại' })).toHaveAccessibleDescription(
+    await expect(page.getByRole('button', { name: 'Chạy lại', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Chạy lại', exact: true }),
+    ).toHaveAccessibleDescription(
       /đúng lệnh ở mục “Lệnh đã chạy”, không dùng cấu hình action hiện tại/,
     );
     // The state is shown once (tag) and announced through a status region, not repeated as text.
@@ -694,7 +696,7 @@ test.describe('execution detail (mocked API)', () => {
     stored.endedAt = T0 + 9000;
     stored.durationMs = 8500;
     await expect(page.getByText('Thành công').first()).toBeVisible(slow);
-    await expect(page.getByRole('button', { name: 'Chạy lại' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Chạy lại', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Hủy execution' })).toHaveCount(0);
   });
 
@@ -721,7 +723,7 @@ test.describe('execution detail (mocked API)', () => {
       .toHaveLength(2);
     await expect(page.getByText('Đã hủy').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Hủy execution' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Chạy lại' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Chạy lại', exact: true })).toBeVisible();
     // The status region announces the new state without a reload.
     await expect(
       page.getByRole('status').filter({ hasText: 'Execution kết thúc: đã hủy' }),
@@ -739,20 +741,20 @@ test.describe('execution detail (mocked API)', () => {
       .poll(() => api.calls('POST', /\/executions\/exec-queued\/cancel$/))
       .toHaveLength(1);
     await expect(page.locator('.ant-popconfirm')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Chạy lại' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Chạy lại', exact: true })).toBeVisible();
   });
 
   test('rerun creates a new execution linked to the original and opens it', async ({ page }) => {
     const api = seeded(exOk);
     await installMock(page, api);
     await page.goto('/executions/exec-ok');
-    await page.getByRole('button', { name: 'Chạy lại' }).click();
+    await page.getByRole('button', { name: 'Chạy lại', exact: true }).click();
     await expect.poll(() => api.calls('POST', /\/executions\/exec-ok\/rerun$/)).toHaveLength(1);
     await expect(page).toHaveURL(/\/executions\/exec-rerun-1$/);
     await expect(page.getByRole('button', { name: 'exec-ok' })).toBeVisible();
     await expect(page.getByText('Trong hàng đợi').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Hủy execution' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Chạy lại' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Chạy lại', exact: true })).toHaveCount(0);
   });
 
   test('missing execution and a failing load with retry', async ({ page }) => {

@@ -105,7 +105,7 @@ test.describe('executions (real server)', () => {
     await expect(output).not.toContainText('out-line');
 
     // Rerun creates a new execution; the original stays untouched.
-    await page.getByRole('button', { name: 'Chạy lại' }).click();
+    await page.getByRole('button', { name: 'Chạy lại', exact: true }).click();
     await expect(page).not.toHaveURL(detailUrl);
     await expect(page.getByText('Chạy lại từ')).toBeVisible();
     await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible();
