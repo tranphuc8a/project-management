@@ -265,7 +265,7 @@ export class NotificationsService {
     this.safely(() => {
       const name = this.deps.workspaceName?.(run.workspaceId) ?? null;
       const failed = run.members.filter(
-        (member) => member.state === 'failed' || member.state === 'blocked',
+        (member) => (member.state === 'failed' && !member.tolerated) || member.state === 'blocked',
       );
       const detail = failed
         .map((member) => `${member.projectName}: ${member.reason ?? member.state}`)

@@ -31,6 +31,7 @@ import {
   ReposRepository,
   SecretBox,
   TerminalsRepository,
+  WorkspaceRunsRepository,
   WorkspacesRepository,
   WorkflowsRepository,
 } from '@dwp/storage';
@@ -62,7 +63,7 @@ import { ProfilesService } from '../profiles/service';
 import { TerminalsService, type TerminalServiceEvent } from '../terminals/service';
 import { WorkflowsService, type WorkflowEvent } from '../workflows/service';
 import { WorkspacesService } from '../workspaces/service';
-import type { WorkspaceEvent } from '../workspaces/types';
+import type { WorkspaceDeltaEvent, WorkspaceEvent } from '../workspaces/types';
 import { findForbiddenPathReason } from '../repos/paths';
 import { ProjectDetector } from './detector';
 
@@ -547,6 +548,8 @@ export interface ProjectsRuntimeOptions {
   publish?: (event: ExecutionEvent) => void;
   /** Receives every change of a workspace start/stop run. */
   publishWorkspace?: (event: WorkspaceEvent) => void;
+  /** Receives the fine-grained workspace changes (one member, the run header, live members). */
+  publishWorkspaceDelta?: (event: WorkspaceDeltaEvent) => void;
   /** Receives workflow run and node state changes (the server forwards them to realtime). */
   publishWorkflow?: (event: WorkflowEvent) => void;
   /** Receives created/changed notifications (the server forwards them to realtime). */
@@ -719,6 +722,22 @@ export function createProjectsRuntime(
     repository: workspacesRepository,
     projects: repository,
     executions,
+    runs: new WorkspaceRunsRepository(database),
+    ...(options.publishWorkspaceDelta === undefined
+      ? {}
+      : { publishDelta: options.publishWorkspaceDelta }),
+    audit: (entry) => {
+      eventsRepository.insert({
+        severity: 'info',
+        type: entry.type,
+        title:
+          entry.type === 'workspace.node.skip'
+            ? 'Workspace member skipped by hand'
+            : 'Workspace member marked as succeeded by hand',
+        workspaceId: entry.workspaceId,
+        data: { runId: entry.runId, memberId: entry.memberId, reason: entry.reason },
+      });
+    },
     publish: (event) => {
       notifications.handleWorkspaceEvent(event);
       options.publishWorkspace?.(event);
@@ -726,6 +745,7 @@ export function createProjectsRuntime(
   });
   workspacesRef.current = workspaces;
   executions.recoverOnStartup();
+  workspaces.recoverOnStartup();
 
   const workflowsRepository = new WorkflowsRepository(database);
   const workflows = new WorkflowsService({
