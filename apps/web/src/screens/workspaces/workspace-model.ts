@@ -50,6 +50,8 @@ const memberStates: Record<WorkspaceMemberStateDto, StateEntry> = {
   skipped: { kind: 'service', state: 'Stopped', labelKey: 'ws.member.skipped' },
   stopping: { kind: 'process', state: 'Stopping', labelKey: 'ws.member.stopping' },
   stopped: { kind: 'process', state: 'Stopped', labelKey: 'ws.member.stopped' },
+  queued: { kind: 'execution', state: 'Queued', labelKey: 'ws.member.queued' },
+  retrying: { kind: 'execution', state: 'Starting', labelKey: 'ws.member.retrying' },
 };
 
 function display(entry: StateEntry): StateDisplay {

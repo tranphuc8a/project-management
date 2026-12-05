@@ -57,6 +57,8 @@ export const workspaces = {
   'ws.member.skipped': 'Bỏ qua',
   'ws.member.stopping': 'Đang dừng',
   'ws.member.stopped': 'Đã dừng',
+  'ws.member.queued': 'Chờ lượt chạy',
+  'ws.member.retrying': 'Đang thử lại',
   'ws.runStatus.in_progress': 'Đang thực hiện',
   'ws.runStatus.completed': 'Hoàn tất',
   'ws.runStatus.partial': 'Một phần thành công',

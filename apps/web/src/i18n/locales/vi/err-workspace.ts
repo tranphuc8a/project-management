@@ -35,4 +35,10 @@ export const errWorkspace = {
     'Lịch sử run nằm trong bộ nhớ và mất khi backend khởi động lại.',
   'err.workspace.SHUTTING_DOWN.title': 'Backend đang tắt',
   'err.workspace.SHUTTING_DOWN.desc': 'Thử lại sau khi backend khởi động.',
+  'err.WORKSPACE_GRAPH_STALE.title': 'Đồ thị đã được thay đổi ở nơi khác',
+  'err.WORKSPACE_GRAPH_STALE.desc':
+    'Có người đã lưu phiên bản mới hơn của workspace này. Tải lại rồi áp dụng lại thay đổi của bạn.',
+  'err.WORKSPACE_NODE_ACTION_INVALID.title': 'Không thể thực hiện thao tác này với node',
+  'err.WORKSPACE_NODE_ACTION_INVALID.desc':
+    'Node đang ở trạng thái không cho phép. Làm mới lần chạy để xem trạng thái hiện tại.',
 } as const;

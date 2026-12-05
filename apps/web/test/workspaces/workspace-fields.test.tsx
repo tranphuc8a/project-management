@@ -19,6 +19,9 @@ const workspace: WorkspaceDto = {
   name: 'fullstack',
   description: 'API + web + db',
   sharedEnvProfileId: 'env-shared',
+  maxConcurrency: null,
+  failurePolicy: 'continue',
+  graphRevision: 0,
   createdAt: 1_700_000_000_000,
   updatedAt: 1_700_000_500_000,
 };

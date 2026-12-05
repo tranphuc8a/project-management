@@ -1,3 +1,4 @@
+import type { DagEdgeCondition, GraphIssue, GraphWarning } from '@dwp/core';
 import type { ExecutionStateValue } from '@dwp/storage';
 
 /**
@@ -15,7 +16,11 @@ export type WorkspaceMemberState =
   | 'blocked'
   | 'skipped'
   | 'stopping'
-  | 'stopped';
+  | 'stopped'
+  /** Dependencies satisfied, waiting for a free slot (`maxConcurrency`). */
+  | 'queued'
+  /** A failed attempt waits out its backoff before the next one. */
+  | 'retrying';
 
 export type WorkspaceRunOperation = 'start' | 'stop';
 
@@ -133,7 +138,11 @@ export interface WorkspaceStatus {
 export interface WorkspaceGraphView {
   workspaceId: string;
   members: string[];
-  dependencies: { memberId: string; dependsOnMemberId: string }[];
+  dependencies: { memberId: string; dependsOnMemberId: string; condition: DagEdgeCondition }[];
+  /** Raised by every change of members, dependencies or settings (optimistic locking). */
+  revision: number;
+  /** Longest chain of members from a root dependency to the last dependent, in start order. */
+  criticalPath: string[];
   /** Start layers: dependencies before dependents, each layer may start in parallel. */
   layers: string[][];
   startOrder: string[];
@@ -154,4 +163,21 @@ export interface StartWorkspaceOptions {
   readyTimeoutMs?: number;
   /** Members without an action are skipped instead of refusing the start. */
   skipUnconfigured?: boolean;
+}
+
+/** Result of `WorkspacesService.validateGraph`: the issues of the proposal and its warnings. */
+export interface WorkspaceGraphValidation {
+  valid: boolean;
+  issues: Array<
+    | GraphIssue
+    | {
+        code: 'reference_invalid';
+        memberId: string;
+        projectId: string;
+        actionId: string | null;
+      }
+  >;
+  warnings: GraphWarning[];
+  /** Start layers of the graph as sent; empty when `valid` is false. */
+  layers: string[][];
 }

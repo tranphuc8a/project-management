@@ -382,6 +382,50 @@ describe('previewRestore / restore', () => {
     ).toEqual([]);
   });
 
+  it('restores a snapshot exported before the workspace DAG columns existed, with legacy defaults', () => {
+    const w = world();
+    const snapshot = clone(w.service.exportConfig());
+    const added: Record<string, string[]> = {
+      workspaces: ['max_concurrency', 'failure_policy', 'graph_revision'],
+      workspace_members: [
+        'label',
+        'timeout_ms',
+        'retry_json',
+        'on_error',
+        'enabled',
+        'pos_x',
+        'pos_y',
+      ],
+      workspace_dependencies: ['condition'],
+    };
+    for (const [table, names] of Object.entries(added)) {
+      for (const row of snapshot.data[table] ?? []) {
+        for (const name of names) delete (row as Record<string, unknown>)[name];
+      }
+    }
+    const before = configOf(w);
+    const old = reseal(snapshot);
+
+    expect(w.service.validateSnapshot(old).valid).toBe(true);
+    const preview = w.service.previewRestore(old);
+    w.service.restore(old, { confirm: preview.token });
+
+    const restored = w.repository.readTables({ secrets: 'plaintext' });
+    expect(restored['workspaces']?.[0]).toMatchObject({
+      max_concurrency: null,
+      failure_policy: 'continue',
+      graph_revision: 0,
+    });
+    expect(restored['workspace_members']?.[0]).toMatchObject({
+      label: null,
+      on_error: 'fail',
+      enabled: 1,
+      pos_x: null,
+    });
+    expect(restored['workspace_dependencies']?.[0]).toMatchObject({ condition: 'on_ready' });
+    expect(restored['projects']).toEqual((before as Record<string, unknown>)['projects']);
+  });
+
   it('leaves execution history and project files alone', () => {
     const w = world();
     mkdirSync(w.projectDirectory, { recursive: true });

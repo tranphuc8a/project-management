@@ -59,6 +59,8 @@ export const workspaces: Dictionary<typeof viWorkspaces> = {
   'ws.member.skipped': 'Skipped',
   'ws.member.stopping': 'Stopping',
   'ws.member.stopped': 'Stopped',
+  'ws.member.queued': 'Waiting for a free slot',
+  'ws.member.retrying': 'Retrying',
   'ws.runStatus.in_progress': 'In progress',
   'ws.runStatus.completed': 'Completed',
   'ws.runStatus.partial': 'Partly succeeded',

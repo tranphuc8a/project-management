@@ -4,11 +4,13 @@ import type {
   WorkspaceDto,
   WorkspaceGraphDto,
   WorkspaceMemberDto,
+  WorkspaceGraphValidationDto,
   WorkspaceReadinessDto,
   WorkspaceRunDto,
   WorkspaceStatusDto,
 } from '@dwp/contracts';
 import type {
+  WorkspaceGraphValidation,
   WorkspaceGraphView,
   WorkspaceReadiness,
   WorkspaceRun,
@@ -27,6 +29,9 @@ export function toWorkspaceDto(record: WorkspaceRecord): WorkspaceDto {
     name: record.name,
     description: record.description,
     sharedEnvProfileId: record.sharedEnvProfileId,
+    maxConcurrency: record.maxConcurrency,
+    failurePolicy: record.failurePolicy,
+    graphRevision: record.graphRevision,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
@@ -42,6 +47,12 @@ export function toMemberDto(record: WorkspaceMemberRecord): WorkspaceMemberDto {
     role: record.role,
     readiness: record.readiness,
     envOverrideKeys: Object.keys(record.envOverrides).sort(),
+    label: record.label,
+    timeoutMs: record.timeoutMs,
+    retry: record.retry,
+    onError: record.onError,
+    enabled: record.enabled,
+    position: record.position,
     sortOrder: record.sortOrder,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -53,6 +64,7 @@ export function toDependencyDto(record: WorkspaceDependencyRecord): WorkspaceDep
     workspaceId: record.workspaceId,
     memberId: record.memberId,
     dependsOnMemberId: record.dependsOnMemberId,
+    condition: record.condition,
   };
 }
 
@@ -69,6 +81,8 @@ export function toGraphDto(view: WorkspaceGraphView): WorkspaceGraphDto {
     workspaceId: view.workspaceId,
     members: [...view.members],
     dependencies: view.dependencies.map((edge) => ({ ...edge })),
+    revision: view.revision,
+    criticalPath: [...view.criticalPath],
     layers: view.layers.map((layer) => [...layer]),
     startOrder: [...view.startOrder],
     stopOrder: [...view.stopOrder],
@@ -89,6 +103,23 @@ export function toStatusDto(status: WorkspaceStatus): WorkspaceStatusDto {
     workspaceId: status.workspaceId,
     members: status.members.map((member) => ({ ...member })),
     activeRunId: status.activeRunId,
+  };
+}
+
+export function toGraphValidationDto(
+  result: WorkspaceGraphValidation,
+): WorkspaceGraphValidationDto {
+  return {
+    valid: result.valid,
+    issues: result.issues.map((issue) => ({
+      ...issue,
+      ...('cycle' in issue && issue.cycle ? { cycle: [...issue.cycle] } : {}),
+    })),
+    warnings: result.warnings.map((warning) => ({
+      ...warning,
+      ...(warning.params ? { params: { ...warning.params } } : {}),
+    })),
+    layers: result.layers.map((layer) => [...layer]),
   };
 }
 

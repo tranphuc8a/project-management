@@ -39,4 +39,10 @@ export const errWorkspace: Dictionary<typeof viErrWorkspace> = {
     'The run history is kept in memory and is lost when the backend restarts.',
   'err.workspace.SHUTTING_DOWN.title': 'The backend is shutting down',
   'err.workspace.SHUTTING_DOWN.desc': 'Try again after the backend has started.',
+  'err.WORKSPACE_GRAPH_STALE.title': 'The graph was changed elsewhere',
+  'err.WORKSPACE_GRAPH_STALE.desc':
+    'Someone saved a newer version of this workspace. Reload it, then apply your change again.',
+  'err.WORKSPACE_NODE_ACTION_INVALID.title': 'That action is not available for this node',
+  'err.WORKSPACE_NODE_ACTION_INVALID.desc':
+    'The node is in a state that does not allow it. Refresh the run to see its current state.',
 };

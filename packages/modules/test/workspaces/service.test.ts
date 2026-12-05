@@ -506,4 +506,120 @@ describe('WorkspacesService', { timeout: 30_000 }, () => {
     const run = await workspaces.waitForRun(workspaces.start(workspace.id).id);
     expect(run).toMatchObject({ status: 'completed', members: [] });
   });
+
+  describe('DAG graph (docs/design/15-workspace-dag.md)', () => {
+    it('exposes revision, critical path, edge conditions and a strong-edge stop order', async () => {
+      const { workspace, id } = await build(
+        { db: SERVICE, api: SERVICE, web: SERVICE, audit: SERVICE },
+        [
+          ['api', 'db'],
+          ['web', 'api'],
+        ],
+      );
+      workspaces.addDependency(workspace.id, id('audit'), id('web'), 'on_complete');
+
+      const view = workspaces.graph(workspace.id);
+
+      expect(view.revision).toBe(workspaces.getWorkspace(workspace.id)?.graphRevision);
+      expect(view.criticalPath).toEqual([id('db'), id('api'), id('web'), id('audit')]);
+      expect(view.dependencies).toContainEqual({
+        memberId: id('audit'),
+        dependsOnMemberId: id('web'),
+        condition: 'on_complete',
+      });
+      expect(view.dependencies.filter((edge) => edge.condition === 'on_ready')).toHaveLength(2);
+      // A handler edge does not decide the stop order: audit is not stopped before web.
+      const order = view.stopOrder;
+      expect(order.indexOf(id('web'))).toBeLessThan(order.indexOf(id('api')));
+      expect(order.indexOf(id('api'))).toBeLessThan(order.indexOf(id('db')));
+    });
+
+    it('changes an edge condition and refuses a cycle whatever the condition', async () => {
+      const { workspace, id } = await build({ db: SERVICE, api: SERVICE }, [['api', 'db']]);
+
+      const changed = workspaces.setDependencyCondition(
+        workspace.id,
+        id('api'),
+        id('db'),
+        'on_success',
+      );
+      expect(changed?.condition).toBe('on_success');
+      expect(
+        workspaces.setDependencyCondition(workspace.id, id('db'), id('api'), 'on_success'),
+      ).toBeNull();
+      expect(() =>
+        workspaces.addDependency(workspace.id, id('db'), id('api'), 'on_failure'),
+      ).toThrow(DependencyCycleError);
+    });
+
+    it('locks the graph while a run is in progress and unlocks it afterwards', async () => {
+      const { workspace, id } = await build({ db: ONE_SHOT, api: SERVICE }, [['api', 'db']], {
+        db: 'succeeded',
+      });
+      const run = workspaces.start(workspace.id);
+
+      expect(() => workspaces.addDependency(workspace.id, id('db'), id('api'))).toThrow(
+        WorkspaceBusyError,
+      );
+      expect(() => workspaces.removeDependency(workspace.id, id('api'), id('db'))).toThrow(
+        WorkspaceBusyError,
+      );
+      expect(() => workspaces.updateMember(id('api'), { enabled: false })).toThrow(
+        WorkspaceBusyError,
+      );
+      expect(() => workspaces.removeMember(id('api'))).toThrow(WorkspaceBusyError);
+      expect(() => workspaces.updateWorkspace(workspace.id, { maxConcurrency: 2 })).toThrow(
+        WorkspaceBusyError,
+      );
+      // Renaming is not a graph change.
+      expect(workspaces.updateWorkspace(workspace.id, { description: 'x' }).description).toBe('x');
+
+      await workspaces.waitForRun(run.id);
+      const stopped = workspaces.stop(workspace.id);
+      await workspaces.waitForRun(stopped.id);
+
+      expect(workspaces.updateMember(id('api'), { enabled: false }).enabled).toBe(false);
+    });
+
+    it('validateGraph lists every issue at once and warns without blocking', async () => {
+      const { workspace, id } = await build({ db: SERVICE, api: SERVICE, web: null }, [
+        ['api', 'db'],
+      ]);
+      const projectOf = (name: string) => repository.getMember(id(name))?.projectId as string;
+      const members = ['db', 'api', 'web'].map((name) => ({
+        id: id(name),
+        projectId: projectOf(name),
+      }));
+
+      const ok = workspaces.validateGraph(workspace.id, {
+        members,
+        dependencies: [
+          { memberId: id('api'), dependsOnMemberId: id('db'), condition: 'on_success' },
+        ],
+      });
+      expect(ok.valid).toBe(true);
+      expect(ok.layers).toEqual([[id('db'), id('web')], [id('api')]]);
+      expect(ok.warnings).toEqual(
+        expect.arrayContaining([
+          { code: 'no_action', memberId: id('web') },
+          expect.objectContaining({ code: 'edge_waits_for_exit', memberId: id('api') }),
+        ]),
+      );
+
+      const bad = workspaces.validateGraph(workspace.id, {
+        members: [...members, { id: 'ghost', projectId: 'missing-project' }],
+        dependencies: [
+          { memberId: id('api'), dependsOnMemberId: id('db') },
+          { memberId: id('db'), dependsOnMemberId: id('api') },
+          { memberId: id('web'), dependsOnMemberId: id('web') },
+        ],
+      });
+      expect(bad.valid).toBe(false);
+      expect(bad.layers).toEqual([]);
+      const codes = bad.issues.map((issue) => issue.code);
+      expect(codes).toEqual(
+        expect.arrayContaining(['cycle', 'self_dependency', 'reference_invalid']),
+      );
+    });
+  });
 });

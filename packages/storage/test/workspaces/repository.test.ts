@@ -4,6 +4,7 @@ import { openDatabase } from '../../src/database';
 import { ExecutionsRepository } from '../../src/repositories/executions';
 import { ProjectsRepository } from '../../src/repositories/projects';
 import {
+  WorkspaceGraphStaleError,
   WorkspaceMemberConflictError,
   WorkspaceNameConflictError,
   WorkspaceNotFoundError,
@@ -193,12 +194,17 @@ describe('WorkspacesRepository', () => {
     expect(detail.members.map((m) => m.id)).toEqual(['new-web', api.id]);
     expect(detail.members.map((m) => m.sortOrder)).toEqual([0, 1]);
     expect(detail.dependencies).toEqual([
-      { workspaceId: workspace.id, memberId: 'new-web', dependsOnMemberId: api.id },
+      {
+        workspaceId: workspace.id,
+        memberId: 'new-web',
+        dependsOnMemberId: api.id,
+        condition: 'on_ready',
+      },
     ]);
     expect(workspaces.getMember(db.id)).toBeNull();
     expect(workspaces.getGraph(workspace.id)).toEqual({
       members: ['new-web', api.id],
-      dependencies: [{ memberId: 'new-web', dependsOnMemberId: api.id }],
+      dependencies: [{ memberId: 'new-web', dependsOnMemberId: api.id, condition: 'on_ready' }],
     });
   });
 
@@ -304,5 +310,123 @@ describe('WorkspacesRepository', () => {
       .run(workspace.id);
     workspaces.deleteWorkspace(workspace.id);
     expect(database.prepare('SELECT id FROM env_profiles WHERE id = ?').get('p1')).toBeUndefined();
+  });
+
+  describe('DAG fields (docs/design/15-workspace-dag.md)', () => {
+    it('starts with the legacy defaults and revision 0', () => {
+      const { workspace, db, api } = stack();
+      expect(workspace).toMatchObject({
+        maxConcurrency: null,
+        failurePolicy: 'continue',
+        graphRevision: 0,
+      });
+      expect(db).toMatchObject({
+        label: null,
+        timeoutMs: null,
+        retry: null,
+        onError: 'fail',
+        enabled: true,
+        position: null,
+      });
+      expect(workspaces.addDependency(workspace.id, api.id, db.id)).toMatchObject({
+        condition: 'on_ready',
+      });
+    });
+
+    it('raises the revision on every graph change and on settings, not on a name change', () => {
+      const { workspace, db, api } = stack();
+      const revision = () => workspaces.getWorkspace(workspace.id)?.graphRevision as number;
+      const start = revision();
+      expect(start).toBe(3); // three addMember calls
+
+      workspaces.addDependency(workspace.id, api.id, db.id);
+      expect(revision()).toBe(start + 1);
+      workspaces.setDependencyCondition(workspace.id, api.id, db.id, 'on_success');
+      expect(revision()).toBe(start + 2);
+      workspaces.updateMember(api.id, { enabled: false });
+      expect(revision()).toBe(start + 3);
+      workspaces.updateWorkspace(workspace.id, { maxConcurrency: 2 });
+      expect(revision()).toBe(start + 4);
+      workspaces.updateWorkspace(workspace.id, { description: 'only text' });
+      expect(revision()).toBe(start + 4);
+      workspaces.removeDependency(workspace.id, api.id, db.id);
+      expect(revision()).toBe(start + 5);
+    });
+
+    it('stores edge conditions and node policy, and clears them with null', () => {
+      const { workspace, db, api } = stack();
+      workspaces.addDependency(workspace.id, api.id, db.id, 'on_complete');
+      expect(workspaces.getGraph(workspace.id).dependencies).toEqual([
+        { memberId: api.id, dependsOnMemberId: db.id, condition: 'on_complete' },
+      ]);
+      expect(
+        workspaces.setDependencyCondition(workspace.id, db.id, api.id, 'on_failure'),
+      ).toBeNull();
+
+      const retry = { maxAttempts: 3, backoff: { kind: 'fixed' as const, delayMs: 500 } };
+      workspaces.updateMember(api.id, {
+        label: 'API',
+        timeoutMs: 30_000,
+        retry,
+        onError: 'continue',
+        position: { x: 12.5, y: -3 },
+      });
+      expect(workspaces.getMember(api.id)).toMatchObject({
+        label: 'API',
+        timeoutMs: 30_000,
+        retry,
+        onError: 'continue',
+        position: { x: 12.5, y: -3 },
+      });
+      workspaces.updateMember(api.id, { label: null, retry: null, position: null });
+      expect(workspaces.getMember(api.id)).toMatchObject({
+        label: null,
+        timeoutMs: 30_000,
+        retry: null,
+        position: null,
+      });
+    });
+
+    it('replaceGraph refuses a stale baseRevision and accepts the current one', () => {
+      const { workspace, db, api } = stack();
+      const revision = workspaces.getWorkspace(workspace.id)?.graphRevision as number;
+      const members = [
+        { id: db.id, projectId: projectIds[0] as string },
+        { id: api.id, projectId: projectIds[1] as string },
+      ];
+      const dependencies = [
+        { memberId: api.id, dependsOnMemberId: db.id, condition: 'on_success' as const },
+      ];
+
+      expect(() =>
+        workspaces.replaceGraph(workspace.id, {
+          members,
+          dependencies,
+          baseRevision: revision - 1,
+        }),
+      ).toThrow(WorkspaceGraphStaleError);
+      expect(workspaces.listMembers(workspace.id)).toHaveLength(3);
+
+      const saved = workspaces.replaceGraph(workspace.id, {
+        members,
+        dependencies,
+        settings: { maxConcurrency: 4, failurePolicy: 'fail_fast' },
+        baseRevision: revision,
+      });
+      expect(saved.workspace).toMatchObject({
+        maxConcurrency: 4,
+        failurePolicy: 'fail_fast',
+        graphRevision: revision + 1,
+      });
+      expect(saved.dependencies).toMatchObject([{ condition: 'on_success' }]);
+    });
+
+    it('rejects a cycle regardless of the edge conditions', () => {
+      const { workspace, db, api } = stack();
+      workspaces.addDependency(workspace.id, api.id, db.id, 'on_complete');
+      expect(() => workspaces.addDependency(workspace.id, db.id, api.id, 'on_failure')).toThrow(
+        DependencyCycleError,
+      );
+    });
   });
 });

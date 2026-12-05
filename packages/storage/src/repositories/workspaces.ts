@@ -1,14 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { validateWorkspaceGraph, type WorkspaceGraph } from '@dwp/core';
+import type { CanvasPositionDto, RetryPolicyDto } from '@dwp/contracts';
+import { validateWorkspaceGraph, type DagEdgeCondition, type WorkspaceGraph } from '@dwp/core';
 
 export type WorkspaceMemberReadiness = 'running' | 'succeeded';
+export type WorkspaceFailurePolicy = 'continue' | 'fail_fast';
+export type WorkspaceNodeOnError = 'fail' | 'continue';
 
 export interface WorkspaceRecord {
   id: string;
   name: string;
   description: string;
   sharedEnvProfileId: string | null;
+  /** Nodes in their startup phase at once; null = unlimited. */
+  maxConcurrency: number | null;
+  failurePolicy: WorkspaceFailurePolicy;
+  /** Raised by every change of members, dependencies or settings. */
+  graphRevision: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -23,6 +31,12 @@ export interface WorkspaceMemberRecord {
   /** When dependents may start: the member is `running` (service) or `succeeded` (one-shot). */
   readiness: WorkspaceMemberReadiness;
   envOverrides: Record<string, string>;
+  label: string | null;
+  timeoutMs: number | null;
+  retry: RetryPolicyDto | null;
+  onError: WorkspaceNodeOnError;
+  enabled: boolean;
+  position: CanvasPositionDto | null;
   sortOrder: number;
   createdAt: number;
   updatedAt: number;
@@ -32,6 +46,7 @@ export interface WorkspaceDependencyRecord {
   workspaceId: string;
   memberId: string;
   dependsOnMemberId: string;
+  condition: DagEdgeCondition;
 }
 
 export interface WorkspaceDetailRecord {
@@ -44,6 +59,8 @@ export interface CreateWorkspaceInput {
   name: string;
   description?: string;
   sharedEnvProfileId?: string | null;
+  maxConcurrency?: number | null;
+  failurePolicy?: WorkspaceFailurePolicy;
 }
 
 export type UpdateWorkspaceInput = Partial<CreateWorkspaceInput>;
@@ -59,6 +76,13 @@ export interface WorkspaceMemberInput {
   role?: string;
   readiness?: WorkspaceMemberReadiness;
   envOverrides?: Record<string, string>;
+  /** `null` clears; `undefined` keeps the current value (a new member gets the default). */
+  label?: string | null;
+  timeoutMs?: number | null;
+  retry?: RetryPolicyDto | null;
+  onError?: WorkspaceNodeOnError;
+  enabled?: boolean;
+  position?: CanvasPositionDto | null;
 }
 
 export type UpdateWorkspaceMemberInput = Partial<Omit<WorkspaceMemberInput, 'id' | 'projectId'>>;
@@ -67,13 +91,36 @@ export interface ReplaceWorkspaceGraphInput {
   /** The complete member list in display order; members left out are removed. */
   members: readonly WorkspaceMemberInput[];
   /** The complete dependency list; edges left out are removed. */
-  dependencies: readonly { memberId: string; dependsOnMemberId: string }[];
+  dependencies: readonly {
+    memberId: string;
+    dependsOnMemberId: string;
+    condition?: DagEdgeCondition;
+  }[];
+  /** Replaces these workspace settings when given. */
+  settings?: { maxConcurrency?: number | null; failurePolicy?: WorkspaceFailurePolicy };
+  /** The graph revision the caller edited; a different stored revision refuses the save. */
+  baseRevision?: number;
 }
 
 export class WorkspaceNotFoundError extends Error {
   constructor(workspaceId: string) {
     super(`Workspace not found: ${workspaceId}`);
     this.name = 'WorkspaceNotFoundError';
+  }
+}
+
+/** `replaceGraph` with a `baseRevision` that no longer matches the stored graph. */
+export class WorkspaceGraphStaleError extends Error {
+  readonly currentRevision: number;
+  readonly baseRevision: number;
+
+  constructor(workspaceId: string, baseRevision: number, currentRevision: number) {
+    super(
+      `Workspace ${workspaceId} changed since revision ${baseRevision} (now ${currentRevision}).`,
+    );
+    this.name = 'WorkspaceGraphStaleError';
+    this.baseRevision = baseRevision;
+    this.currentRevision = currentRevision;
   }
 }
 
@@ -137,6 +184,18 @@ function integer(row: Row, key: string): number {
   return value;
 }
 
+function nullableInteger(row: Row, key: string): number | null {
+  return row[key] === null ? null : integer(row, key);
+}
+
+function failurePolicyOf(row: Row): WorkspaceFailurePolicy {
+  const value = text(row, 'failure_policy');
+  if (value !== 'continue' && value !== 'fail_fast') {
+    throw new TypeError('Workspace row: unknown failure policy.');
+  }
+  return value;
+}
+
 function mapWorkspace(value: unknown): WorkspaceRecord {
   const row = asRow(value);
   return {
@@ -144,6 +203,9 @@ function mapWorkspace(value: unknown): WorkspaceRecord {
     name: text(row, 'name'),
     description: text(row, 'description'),
     sharedEnvProfileId: nullableText(row, 'shared_env_profile_id'),
+    maxConcurrency: nullableInteger(row, 'max_concurrency'),
+    failurePolicy: failurePolicyOf(row),
+    graphRevision: integer(row, 'graph_revision'),
     createdAt: integer(row, 'created_at'),
     updatedAt: integer(row, 'updated_at'),
   };
@@ -157,6 +219,19 @@ function parseOverrides(json: string): Record<string, string> {
     if (typeof entry === 'string') result[key] = entry;
   }
   return result;
+}
+
+function parseRetry(json: string | null): RetryPolicyDto | null {
+  if (json === null) return null;
+  const parsed: unknown = JSON.parse(json);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+  return parsed as RetryPolicyDto;
+}
+
+function positionOf(row: Row): CanvasPositionDto | null {
+  const x = row['pos_x'];
+  const y = row['pos_y'];
+  return typeof x === 'number' && typeof y === 'number' ? { x, y } : null;
 }
 
 function mapMember(value: unknown): WorkspaceMemberRecord {
@@ -173,10 +248,29 @@ function mapMember(value: unknown): WorkspaceMemberRecord {
     role: text(row, 'role'),
     readiness,
     envOverrides: parseOverrides(text(row, 'env_override_json')),
+    label: nullableText(row, 'label'),
+    timeoutMs: nullableInteger(row, 'timeout_ms'),
+    retry: parseRetry(nullableText(row, 'retry_json')),
+    onError: text(row, 'on_error') === 'continue' ? 'continue' : 'fail',
+    enabled: integer(row, 'enabled') !== 0,
+    position: positionOf(row),
     sortOrder: integer(row, 'sort_order'),
     createdAt: integer(row, 'created_at'),
     updatedAt: integer(row, 'updated_at'),
   };
+}
+
+function conditionOf(row: Row): DagEdgeCondition {
+  const value = text(row, 'condition');
+  if (
+    value !== 'on_ready' &&
+    value !== 'on_success' &&
+    value !== 'on_complete' &&
+    value !== 'on_failure'
+  ) {
+    throw new TypeError('Workspace row: unknown dependency condition.');
+  }
+  return value;
 }
 
 function mapDependency(value: unknown): WorkspaceDependencyRecord {
@@ -185,6 +279,7 @@ function mapDependency(value: unknown): WorkspaceDependencyRecord {
     workspaceId: text(row, 'workspace_id'),
     memberId: text(row, 'member_id'),
     dependsOnMemberId: text(row, 'depends_on_member_id'),
+    condition: conditionOf(row),
   };
 }
 
@@ -193,6 +288,35 @@ function isConstraint(error: unknown, pattern: RegExp): boolean {
 }
 
 const MEMBER_ORDER = 'ORDER BY sort_order, created_at, id';
+
+/**
+ * Column values of the node policy: an omitted field keeps the current value (a new member gets
+ * the default), `null` clears it.
+ */
+function nodeValues(
+  current: WorkspaceMemberRecord | null,
+  input: Partial<WorkspaceMemberInput>,
+): {
+  label: string | null;
+  timeoutMs: number | null;
+  retryJson: string | null;
+  onError: WorkspaceNodeOnError;
+  enabled: number;
+  posX: number | null;
+  posY: number | null;
+} {
+  const retry = input.retry === undefined ? (current?.retry ?? null) : input.retry;
+  const position = input.position === undefined ? (current?.position ?? null) : input.position;
+  return {
+    label: input.label === undefined ? (current?.label ?? null) : input.label,
+    timeoutMs: input.timeoutMs === undefined ? (current?.timeoutMs ?? null) : input.timeoutMs,
+    retryJson: retry === null ? null : JSON.stringify(retry),
+    onError: input.onError ?? current?.onError ?? 'fail',
+    enabled: (input.enabled ?? current?.enabled ?? true) ? 1 : 0,
+    posX: position?.x ?? null,
+    posY: position?.y ?? null,
+  };
+}
 
 export class WorkspacesRepository {
   private readonly database: DatabaseSync;
@@ -209,14 +333,18 @@ export class WorkspacesRepository {
     try {
       this.database
         .prepare(
-          `INSERT INTO workspaces (id, name, description, shared_env_profile_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO workspaces
+             (id, name, description, shared_env_profile_id, max_concurrency, failure_policy,
+              created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
           input.name.trim(),
           input.description ?? '',
           input.sharedEnvProfileId ?? null,
+          input.maxConcurrency ?? null,
+          input.failurePolicy ?? 'continue',
           now,
           now,
         );
@@ -244,10 +372,15 @@ export class WorkspacesRepository {
   updateWorkspace(id: string, update: UpdateWorkspaceInput): WorkspaceRecord {
     const current = this.requireWorkspace(id);
     const name = (update.name ?? current.name).trim();
+    const maxConcurrency =
+      update.maxConcurrency === undefined ? current.maxConcurrency : update.maxConcurrency;
+    const failurePolicy = update.failurePolicy ?? current.failurePolicy;
     try {
       this.database
         .prepare(
-          `UPDATE workspaces SET name = ?, description = ?, shared_env_profile_id = ?, updated_at = ?
+          `UPDATE workspaces SET name = ?, description = ?, shared_env_profile_id = ?,
+             max_concurrency = ?, failure_policy = ?, graph_revision = graph_revision + ?,
+             updated_at = ?
            WHERE id = ?`,
         )
         .run(
@@ -256,6 +389,12 @@ export class WorkspacesRepository {
           update.sharedEnvProfileId === undefined
             ? current.sharedEnvProfileId
             : update.sharedEnvProfileId,
+          maxConcurrency,
+          failurePolicy,
+          // Settings are part of the graph the editor saves: changing them raises the revision.
+          maxConcurrency !== current.maxConcurrency || failurePolicy !== current.failurePolicy
+            ? 1
+            : 0,
           Date.now(),
           id,
         );
@@ -297,7 +436,9 @@ export class WorkspacesRepository {
         .get(workspaceId);
       const maxOrder = asRow(last).max_order;
       const sortOrder = typeof maxOrder === 'number' ? maxOrder + 1 : 0;
-      return this.insertMember(workspaceId, input, sortOrder);
+      const member = this.insertMember(workspaceId, input, sortOrder);
+      this.bumpRevision(workspaceId);
+      return member;
     });
   }
 
@@ -306,11 +447,14 @@ export class WorkspacesRepository {
     if (!current) throw new WorkspaceMemberNotFoundError(memberId);
     const actionId = update.actionId === undefined ? current.actionId : update.actionId;
     this.assertActionBelongsToProject(current.projectId, actionId);
+    const node = nodeValues(current, update);
     try {
       this.database
         .prepare(
           `UPDATE workspace_members
-           SET action_id = ?, role = ?, readiness = ?, env_override_json = ?, updated_at = ?
+           SET action_id = ?, role = ?, readiness = ?, env_override_json = ?,
+               label = ?, timeout_ms = ?, retry_json = ?, on_error = ?, enabled = ?,
+               pos_x = ?, pos_y = ?, updated_at = ?
            WHERE id = ?`,
         )
         .run(
@@ -318,9 +462,17 @@ export class WorkspacesRepository {
           update.role ?? current.role,
           update.readiness ?? current.readiness,
           JSON.stringify(update.envOverrides ?? current.envOverrides),
+          node.label,
+          node.timeoutMs,
+          node.retryJson,
+          node.onError,
+          node.enabled,
+          node.posX,
+          node.posY,
           Date.now(),
           memberId,
         );
+      this.bumpRevision(current.workspaceId);
     } catch (error) {
       if (isConstraint(error, /UNIQUE constraint failed/i)) {
         throw new WorkspaceMemberConflictError(current.projectId);
@@ -334,9 +486,11 @@ export class WorkspacesRepository {
 
   /** Removes a member and every dependency edge it takes part in. */
   removeMember(memberId: string): boolean {
-    return (
-      this.database.prepare('DELETE FROM workspace_members WHERE id = ?').run(memberId).changes > 0
-    );
+    const current = this.getMember(memberId);
+    const removed =
+      this.database.prepare('DELETE FROM workspace_members WHERE id = ?').run(memberId).changes > 0;
+    if (removed && current) this.bumpRevision(current.workspaceId);
+    return removed;
   }
 
   // --- dependencies --------------------------------------------------------------------------
@@ -360,6 +514,7 @@ export class WorkspacesRepository {
       dependencies: this.listDependencies(workspaceId).map((dependency) => ({
         memberId: dependency.memberId,
         dependsOnMemberId: dependency.dependsOnMemberId,
+        condition: dependency.condition,
       })),
     };
   }
@@ -374,43 +529,91 @@ export class WorkspacesRepository {
     };
   }
 
-  /** Adds one edge; the resulting graph must stay valid (acyclic, no self reference). */
+  /**
+   * Adds one edge (`condition` defaults to `on_ready`); the resulting graph must stay valid
+   * (acyclic, no self reference). An edge that exists keeps its place and only takes the new
+   * condition when one is given.
+   */
   addDependency(
     workspaceId: string,
     memberId: string,
     dependsOnMemberId: string,
+    condition?: DagEdgeCondition,
   ): WorkspaceDependencyRecord {
     this.requireWorkspace(workspaceId);
     return this.transaction(() => {
       const graph = this.getGraph(workspaceId);
-      const exists = graph.dependencies.some(
+      const existing = graph.dependencies.find(
         (edge) => edge.memberId === memberId && edge.dependsOnMemberId === dependsOnMemberId,
       );
-      if (!exists) {
-        validateWorkspaceGraph({
-          members: graph.members,
-          dependencies: [...graph.dependencies, { memberId, dependsOnMemberId }],
-        });
-        this.database
-          .prepare(
-            `INSERT INTO workspace_dependencies (workspace_id, member_id, depends_on_member_id)
-             VALUES (?, ?, ?)`,
-          )
-          .run(workspaceId, memberId, dependsOnMemberId);
+      if (existing) {
+        const current = existing.condition ?? 'on_ready';
+        if (condition !== undefined && condition !== current) {
+          validateWorkspaceGraph({
+            members: graph.members,
+            dependencies: graph.dependencies.map((edge) =>
+              edge === existing ? { ...edge, condition } : edge,
+            ),
+          });
+          this.database
+            .prepare(
+              `UPDATE workspace_dependencies SET condition = ?
+               WHERE workspace_id = ? AND member_id = ? AND depends_on_member_id = ?`,
+            )
+            .run(condition, workspaceId, memberId, dependsOnMemberId);
+          this.bumpRevision(workspaceId);
+          return { workspaceId, memberId, dependsOnMemberId, condition };
+        }
+        return { workspaceId, memberId, dependsOnMemberId, condition: current };
       }
-      return { workspaceId, memberId, dependsOnMemberId };
+      const next = condition ?? 'on_ready';
+      validateWorkspaceGraph({
+        members: graph.members,
+        dependencies: [...graph.dependencies, { memberId, dependsOnMemberId, condition: next }],
+      });
+      this.database
+        .prepare(
+          `INSERT INTO workspace_dependencies
+             (workspace_id, member_id, depends_on_member_id, condition)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .run(workspaceId, memberId, dependsOnMemberId, next);
+      this.bumpRevision(workspaceId);
+      return { workspaceId, memberId, dependsOnMemberId, condition: next };
+    });
+  }
+
+  /** Changes the condition of an existing edge; null when the edge does not exist. */
+  setDependencyCondition(
+    workspaceId: string,
+    memberId: string,
+    dependsOnMemberId: string,
+    condition: DagEdgeCondition,
+  ): WorkspaceDependencyRecord | null {
+    this.requireWorkspace(workspaceId);
+    return this.transaction(() => {
+      const changed = this.database
+        .prepare(
+          `UPDATE workspace_dependencies SET condition = ?
+           WHERE workspace_id = ? AND member_id = ? AND depends_on_member_id = ?`,
+        )
+        .run(condition, workspaceId, memberId, dependsOnMemberId).changes;
+      if (changed === 0) return null;
+      this.bumpRevision(workspaceId);
+      return { workspaceId, memberId, dependsOnMemberId, condition };
     });
   }
 
   removeDependency(workspaceId: string, memberId: string, dependsOnMemberId: string): boolean {
-    return (
+    const removed =
       this.database
         .prepare(
           `DELETE FROM workspace_dependencies
            WHERE workspace_id = ? AND member_id = ? AND depends_on_member_id = ?`,
         )
-        .run(workspaceId, memberId, dependsOnMemberId).changes > 0
-    );
+        .run(workspaceId, memberId, dependsOnMemberId).changes > 0;
+    if (removed) this.bumpRevision(workspaceId);
+    return removed;
   }
 
   /**
@@ -427,10 +630,16 @@ export class WorkspacesRepository {
     });
 
     return this.transaction(() => {
+      const stored = this.requireWorkspace(workspaceId);
+      if (input.baseRevision !== undefined && input.baseRevision !== stored.graphRevision) {
+        throw new WorkspaceGraphStaleError(workspaceId, input.baseRevision, stored.graphRevision);
+      }
       const existing = new Map(this.listMembers(workspaceId).map((member) => [member.id, member]));
       const keep = new Set(members.map((member) => member.id));
       for (const id of existing.keys()) {
-        if (!keep.has(id)) this.removeMember(id);
+        if (!keep.has(id)) {
+          this.database.prepare('DELETE FROM workspace_members WHERE id = ?').run(id);
+        }
       }
       // Edges are rebuilt from scratch; the member rows they hang on are updated or created.
       this.database
@@ -461,15 +670,31 @@ export class WorkspacesRepository {
         }
       });
       const insert = this.database.prepare(
-        `INSERT INTO workspace_dependencies (workspace_id, member_id, depends_on_member_id)
-         VALUES (?, ?, ?)`,
+        `INSERT INTO workspace_dependencies
+           (workspace_id, member_id, depends_on_member_id, condition)
+         VALUES (?, ?, ?, ?)`,
       );
       for (const edge of input.dependencies) {
-        insert.run(workspaceId, edge.memberId, edge.dependsOnMemberId);
+        insert.run(
+          workspaceId,
+          edge.memberId,
+          edge.dependsOnMemberId,
+          edge.condition ?? 'on_ready',
+        );
       }
+      const settings = input.settings;
       this.database
-        .prepare('UPDATE workspaces SET updated_at = ? WHERE id = ?')
-        .run(Date.now(), workspaceId);
+        .prepare(
+          `UPDATE workspaces SET max_concurrency = ?, failure_policy = ?,
+             graph_revision = graph_revision + 1, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(
+          settings?.maxConcurrency === undefined ? stored.maxConcurrency : settings.maxConcurrency,
+          settings?.failurePolicy ?? stored.failurePolicy,
+          Date.now(),
+          workspaceId,
+        );
       const detail = this.getDetail(workspaceId);
       if (!detail) throw new WorkspaceNotFoundError(workspaceId);
       return detail;
@@ -483,12 +708,14 @@ export class WorkspacesRepository {
     next: WorkspaceMemberInput,
     sortOrder: number,
   ): void {
+    const node = nodeValues(current, next);
     try {
       this.database
         .prepare(
           `UPDATE workspace_members
            SET action_id = ?, role = ?, readiness = ?, env_override_json = ?, sort_order = ?,
-               updated_at = ?
+               label = ?, timeout_ms = ?, retry_json = ?, on_error = ?, enabled = ?,
+               pos_x = ?, pos_y = ?, updated_at = ?
            WHERE id = ?`,
         )
         .run(
@@ -497,6 +724,13 @@ export class WorkspacesRepository {
           next.readiness ?? current.readiness,
           JSON.stringify(next.envOverrides ?? current.envOverrides),
           sortOrder,
+          node.label,
+          node.timeoutMs,
+          node.retryJson,
+          node.onError,
+          node.enabled,
+          node.posX,
+          node.posY,
           Date.now(),
           current.id,
         );
@@ -527,13 +761,15 @@ export class WorkspacesRepository {
     }
     this.assertActionBelongsToProject(input.projectId, actionId);
     const now = Date.now();
+    const node = nodeValues(null, input);
     try {
       this.database
         .prepare(
           `INSERT INTO workspace_members
              (id, workspace_id, project_id, action_id, role, readiness, env_override_json,
+              label, timeout_ms, retry_json, on_error, enabled, pos_x, pos_y,
               sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -543,6 +779,13 @@ export class WorkspacesRepository {
           input.role ?? 'service',
           input.readiness ?? 'running',
           JSON.stringify(input.envOverrides ?? {}),
+          node.label,
+          node.timeoutMs,
+          node.retryJson,
+          node.onError,
+          node.enabled,
+          node.posX,
+          node.posY,
           sortOrder,
           now,
           now,
@@ -571,6 +814,15 @@ export class WorkspacesRepository {
         actionId,
       );
     }
+  }
+
+  /** Raises the revision the graph editor compares against (called inside the change). */
+  private bumpRevision(workspaceId: string): void {
+    this.database
+      .prepare(
+        'UPDATE workspaces SET graph_revision = graph_revision + 1, updated_at = ? WHERE id = ?',
+      )
+      .run(Date.now(), workspaceId);
   }
 
   private requireWorkspace(id: string): WorkspaceRecord {

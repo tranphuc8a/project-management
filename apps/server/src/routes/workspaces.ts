@@ -3,8 +3,10 @@ import {
   CreateWorkspaceSchema,
   ReplaceWorkspaceGraphSchema,
   StartWorkspaceRequestSchema,
+  UpdateWorkspaceDependencySchema,
   UpdateWorkspaceMemberSchema,
   UpdateWorkspaceSchema,
+  ValidateWorkspaceGraphSchema,
   WorkspaceDependencySchema,
   WorkspaceRunListQuerySchema,
   WORKSPACE_ERROR_API_CODE,
@@ -29,6 +31,7 @@ import {
   toDependencyDto,
   toDetailDto,
   toGraphDto,
+  toGraphValidationDto,
   toMemberDto,
   toReadinessDto,
   toRunDto,
@@ -172,12 +175,28 @@ export function registerWorkspaceRoutes(server: FastifyInstance): void {
     if (!body) return reply;
     const input: ReplaceWorkspaceGraphInput = {
       members: body.members.map((member) => defined(member) as WorkspaceMemberInput),
-      dependencies: body.dependencies.map((edge) => ({ ...edge })),
+      dependencies: body.dependencies.map((edge) => defined(edge)),
+      ...(body.settings ? { settings: defined(body.settings) } : {}),
+      ...(body.baseRevision === undefined ? {} : { baseRevision: body.baseRevision }),
     };
     const result = guard(request, reply, () => workspaces.replaceGraph(params.id, input));
     if (!result.ok) return reply;
     changed({ id: params.id, change: 'graph' });
     return reply.send({ data: toDetailDto(result.value) });
+  });
+
+  server.post('/api/v1/workspaces/:id/graph/validate', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(ValidateWorkspaceGraphSchema, request.body, reply, request);
+    if (!body) return reply;
+    const input: ReplaceWorkspaceGraphInput = {
+      members: body.members.map((member) => defined(member) as WorkspaceMemberInput),
+      dependencies: body.dependencies.map((edge) => defined(edge)),
+    };
+    const result = guard(request, reply, () => workspaces.validateGraph(params.id, input));
+    if (!result.ok) return reply;
+    return reply.send({ data: toGraphValidationDto(result.value) });
   });
 
   server.get('/api/v1/workspaces/:id/graph', async (request, reply) => {
@@ -233,12 +252,42 @@ export function registerWorkspaceRoutes(server: FastifyInstance): void {
     const body = parseRequest(WorkspaceDependencySchema, request.body, reply, request);
     if (!body) return reply;
     const result = guard(request, reply, () =>
-      workspaces.addDependency(params.id, body.memberId, body.dependsOnMemberId),
+      workspaces.addDependency(params.id, body.memberId, body.dependsOnMemberId, body.condition),
     );
     if (!result.ok) return reply;
     changed({ id: params.id, change: 'graph' });
     return reply.code(201).send({ data: toDependencyDto(result.value) });
   });
+
+  server.patch(
+    '/api/v1/workspaces/:id/dependencies/:memberId/:dependsOnMemberId',
+    async (request, reply) => {
+      const params = parseRequest(DependencyParamsSchema, request.params, reply, request);
+      if (!params) return reply;
+      const body = parseRequest(UpdateWorkspaceDependencySchema, request.body, reply, request);
+      if (!body) return reply;
+      const result = guard(request, reply, () =>
+        workspaces.setDependencyCondition(
+          params.id,
+          params.memberId,
+          params.dependsOnMemberId,
+          body.condition,
+        ),
+      );
+      if (!result.ok) return reply;
+      if (!result.value) {
+        return sendApiError(
+          reply,
+          request,
+          404,
+          'NOT_FOUND',
+          'The dependency was not found in this workspace.',
+        );
+      }
+      changed({ id: params.id, change: 'graph' });
+      return reply.send({ data: toDependencyDto(result.value) });
+    },
+  );
 
   server.delete(
     '/api/v1/workspaces/:id/dependencies/:memberId/:dependsOnMemberId',
@@ -289,6 +338,22 @@ export function registerWorkspaceRoutes(server: FastifyInstance): void {
     if (!params) return reply;
     const body = parseRequest(StartWorkspaceRequestSchema, request.body ?? {}, reply, request);
     if (!body) return reply;
+    // The DAG engine (FB-D2) takes over scoped runs and the per-run settings; until then they must
+    // not silently turn into a start of the whole workspace.
+    if (
+      body.scope !== undefined ||
+      body.maxConcurrency !== undefined ||
+      body.failurePolicy !== undefined
+    ) {
+      return sendApiError(
+        reply,
+        request,
+        422,
+        'VALIDATION_FAILED',
+        'Scoped runs and per-run settings are not available yet.',
+        { errorCode: 'REQUEST_VALIDATION_FAILED' },
+      );
+    }
     const result = guard(request, reply, () => workspaces.start(params.id, defined(body)));
     if (!result.ok) return reply;
     return reply.code(202).send({ data: toRunDto(result.value) });

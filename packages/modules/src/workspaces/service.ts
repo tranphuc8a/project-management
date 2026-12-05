@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import {
+  analyzeWorkspaceGraph,
   blockedBy,
+  criticalPath,
   DuplicateStartError,
   startOrder,
   stopOrder,
+  strongSubgraph,
   topologicalLayers,
   dependenciesOf,
   dependentsOf,
+  type DagEdgeCondition,
+  type GraphAnalysis,
+  type GraphNodeInfo,
   type WorkspaceGraph,
 } from '@dwp/core';
 import type {
@@ -35,6 +41,7 @@ import {
 import type {
   StartWorkspaceOptions,
   WorkspaceEvent,
+  WorkspaceGraphValidation,
   WorkspaceGraphView,
   WorkspaceMemberLiveState,
   WorkspaceMemberReadinessReport,
@@ -186,6 +193,10 @@ export class WorkspacesService {
   }
 
   updateWorkspace(workspaceId: string, update: UpdateWorkspaceInput): WorkspaceRecord {
+    // Settings are part of the graph: locked while a run orchestrates it (name/description are not).
+    if (update.maxConcurrency !== undefined || update.failurePolicy !== undefined) {
+      this.assertGraphEditable(workspaceId);
+    }
     return this.deps.repository.updateWorkspace(workspaceId, update);
   }
 
@@ -202,14 +213,19 @@ export class WorkspacesService {
   }
 
   addMember(workspaceId: string, input: WorkspaceMemberInput): WorkspaceMemberRecord {
+    this.assertGraphEditable(workspaceId);
     return this.deps.repository.addMember(workspaceId, input);
   }
 
   updateMember(memberId: string, update: UpdateWorkspaceMemberInput): WorkspaceMemberRecord {
+    const current = this.deps.repository.getMember(memberId);
+    if (current) this.assertGraphEditable(current.workspaceId);
     return this.deps.repository.updateMember(memberId, update);
   }
 
   removeMember(memberId: string): boolean {
+    const current = this.deps.repository.getMember(memberId);
+    if (current) this.assertGraphEditable(current.workspaceId);
     return this.deps.repository.removeMember(memberId);
   }
 
@@ -217,30 +233,108 @@ export class WorkspacesService {
     workspaceId: string,
     memberId: string,
     dependsOnMemberId: string,
+    condition?: DagEdgeCondition,
   ): WorkspaceDependencyRecord {
-    return this.deps.repository.addDependency(workspaceId, memberId, dependsOnMemberId);
+    this.assertGraphEditable(workspaceId);
+    return this.deps.repository.addDependency(workspaceId, memberId, dependsOnMemberId, condition);
+  }
+
+  /** Changes the condition of an existing edge; null when the edge does not exist. */
+  setDependencyCondition(
+    workspaceId: string,
+    memberId: string,
+    dependsOnMemberId: string,
+    condition: DagEdgeCondition,
+  ): WorkspaceDependencyRecord | null {
+    this.assertGraphEditable(workspaceId);
+    return this.deps.repository.setDependencyCondition(
+      workspaceId,
+      memberId,
+      dependsOnMemberId,
+      condition,
+    );
   }
 
   removeDependency(workspaceId: string, memberId: string, dependsOnMemberId: string): boolean {
+    this.assertGraphEditable(workspaceId);
     return this.deps.repository.removeDependency(workspaceId, memberId, dependsOnMemberId);
   }
 
-  /** Replaces the whole member/dependency graph atomically (validated: acyclic, same workspace). */
+  /**
+   * Replaces the whole member/dependency graph atomically (validated: acyclic, same workspace).
+   * With `baseRevision` the save is refused when the stored graph moved on (`WorkspaceGraphStaleError`).
+   */
   replaceGraph(workspaceId: string, input: ReplaceWorkspaceGraphInput): WorkspaceDetailRecord {
+    this.assertGraphEditable(workspaceId);
     return this.deps.repository.replaceGraph(workspaceId, input);
   }
 
-  /** The dependency graph with its layers and start/stop orders. */
-  graph(workspaceId: string): WorkspaceGraphView {
+  /**
+   * Checks a proposed graph without saving it: every structural problem at once, the references
+   * (project exists, action belongs to the project) and non-blocking warnings. Members with an id
+   * of this workspace keep their stored node policy when the proposal leaves it out.
+   */
+  validateGraph(workspaceId: string, input: ReplaceWorkspaceGraphInput): WorkspaceGraphValidation {
     this.requireWorkspace(workspaceId);
+    const stored = new Map(
+      this.deps.repository.listMembers(workspaceId).map((member) => [member.id, member]),
+    );
+    const references: WorkspaceGraphValidation['issues'] = [];
+    const members: GraphNodeInfo[] = [];
+    input.members.forEach((member, index) => {
+      const id = member.id ?? `#${index}`;
+      const current = stored.get(id);
+      const project = this.deps.projects.getProject(member.projectId);
+      const actionId =
+        member.actionId === undefined ? (current?.actionId ?? null) : member.actionId;
+      const action = actionId === null ? null : this.deps.projects.getAction(actionId);
+      if (!project || (actionId !== null && (!action || action.projectId !== member.projectId))) {
+        references.push({
+          code: 'reference_invalid',
+          memberId: id,
+          projectId: member.projectId,
+          actionId,
+        });
+      }
+      const retry = member.retry === undefined ? current?.retry : member.retry;
+      members.push({
+        id,
+        readiness: member.readiness ?? current?.readiness ?? 'running',
+        enabled: member.enabled ?? current?.enabled ?? true,
+        hasAction: action !== null && action !== undefined,
+        retryMaxAttempts: retry?.maxAttempts ?? null,
+        actionMaxAttempts: action?.maxAttempts ?? null,
+      });
+    });
+    const analysis: GraphAnalysis = analyzeWorkspaceGraph({
+      members,
+      dependencies: input.dependencies,
+    });
+    const issues = [...analysis.issues, ...references];
+    return {
+      valid: issues.length === 0,
+      issues,
+      warnings: analysis.warnings,
+      layers: issues.length === 0 ? analysis.layers : [],
+    };
+  }
+
+  /** The dependency graph with its layers, critical path and start/stop orders. */
+  graph(workspaceId: string): WorkspaceGraphView {
+    const workspace = this.requireWorkspace(workspaceId);
     const graph = this.deps.repository.getGraph(workspaceId);
     return {
       workspaceId,
       members: [...graph.members],
-      dependencies: graph.dependencies.map((edge) => ({ ...edge })),
+      dependencies: graph.dependencies.map((edge) => ({
+        ...edge,
+        condition: edge.condition ?? 'on_ready',
+      })),
+      revision: workspace.graphRevision,
+      criticalPath: criticalPath(graph),
       layers: topologicalLayers(graph),
       startOrder: startOrder(graph),
-      stopOrder: stopOrder(graph),
+      stopOrder: stopOrder(strongSubgraph(graph)),
     };
   }
 
@@ -546,11 +640,13 @@ export class WorkspacesService {
       this.deps.repository.listMembers(run.view.workspaceId).map((member) => [member.id, member]),
     );
     const settled = new Map<string, Promise<void>>();
+    // Only strong edges (`on_ready`, `on_success`) order the stop; handler edges do not hold it up.
+    const stopGraph = strongSubgraph(run.graph);
     // Reverse start order: a member's dependents are always created (and awaited) before it.
-    for (const memberId of stopOrder(run.graph)) {
+    for (const memberId of stopOrder(stopGraph)) {
       const record = members.get(memberId);
       if (!record) continue;
-      const dependents = dependentsOf(run.graph, memberId);
+      const dependents = dependentsOf(stopGraph, memberId);
       settled.set(
         memberId,
         this.stopMember(
@@ -800,6 +896,12 @@ export class WorkspacesService {
       executionId,
       lastState,
     };
+  }
+
+  /** The graph is read-only while a start/stop run orchestrates it (409 `WORKSPACE_BUSY`). */
+  private assertGraphEditable(workspaceId: string): void {
+    const active = this.activeRun(workspaceId);
+    if (active) throw new WorkspaceBusyError(workspaceId, active.view.id, active.view.operation);
   }
 
   private requireWorkspace(workspaceId: string): WorkspaceRecord {
