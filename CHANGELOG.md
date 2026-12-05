@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1] - 2026-12-05
+
 ### Added
 
 - **Workspace timeline and run comparison:** Gantt view with the measured critical path, and a side-by-side comparison of two runs; **per-node notifications** (a failed node after its retries, run completed/cancelled) with a link that opens the run and selects the node.
@@ -36,5 +38,6 @@ First release.
 - Redesigned layout system (Page/Panel/Focus/Fullscreen, ListView v2) and Vietnamese/English UI.
 - CI on Ubuntu and Windows with sharded Playwright e2e.
 
-[Unreleased]: https://github.com/tranphuc8a/project-management/compare/v1.0...HEAD
+[Unreleased]: https://github.com/tranphuc8a/project-management/compare/v1.1...HEAD
+[1.1]: https://github.com/tranphuc8a/project-management/compare/v1.0...v1.1
 [1.0]: https://github.com/tranphuc8a/project-management/releases/tag/v1.0
