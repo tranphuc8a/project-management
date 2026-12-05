@@ -182,7 +182,7 @@ test.describe('workspaces list and CRUD (mocked API)', () => {
   }) => {
     const api = seeded();
     await installWorkspaceMock(page, api);
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
     await startButton(page).click();
     await expect(memberTable(page).getByText('Chờ khởi động')).toHaveCount(5);
 
@@ -192,7 +192,7 @@ test.describe('workspaces list and CRUD (mocked API)', () => {
     await expect(
       dialog.getByRole('alert').filter({ hasText: 'Đợi lần chạy hiện tại' }),
     ).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/workspaces/${WS}$`));
+    await expect(page).toHaveURL(new RegExp(`/workspaces/${WS}(\\?tab=list)?$`));
   });
 
   test('shows loading, error with retry and not-found states', async ({ page }) => {
@@ -365,7 +365,7 @@ test.describe('workspace members and dependencies (mocked API)', () => {
     const api = new WorkspacesWorkflowsApi(allServices);
     api.seedWorkspace('ws-empty', 'small', [], []);
     await installWorkspaceMock(page, api);
-    await page.goto('/workspaces/ws-empty');
+    await page.goto('/workspaces/ws-empty?tab=list');
 
     for (const [project, action] of [
       ['db-service', 'Run'],
@@ -423,7 +423,7 @@ test.describe('workspace members and dependencies (mocked API)', () => {
   test('a dependency that closes a cycle is refused and the chain is shown', async ({ page }) => {
     const api = seeded();
     await installWorkspaceMock(page, api);
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
 
     // web depends on api which depends on db: making db depend on web closes the loop.
     await pick(
@@ -445,7 +445,7 @@ test.describe('workspace members and dependencies (mocked API)', () => {
   test('env override values are write-only: only key names are ever shown', async ({ page }) => {
     const api = seeded();
     await installWorkspaceMock(page, api);
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
 
     await expect(memberItem(page, 'api')).toContainText('DB_URL');
     await expect(memberItem(page, 'api')).toContainText('giá trị không hiển thị');
@@ -478,7 +478,7 @@ test.describe('workspace members and dependencies (mocked API)', () => {
   test('removing a member asks first and names the consequence', async ({ page }) => {
     const api = seeded();
     await installWorkspaceMock(page, api);
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
     await page.getByRole('button', { name: `Xóa member ${memberLabels.cache}` }).click();
     await expect(popconfirm(page)).toContainText('Tiến trình đang chạy của nó không bị dừng');
     await popconfirm(page).getByRole('button', { name: 'Không xóa' }).click();
@@ -502,7 +502,7 @@ test.describe('workspace start and stop (mocked API)', () => {
     const errors = captureRuntimeErrors(page);
     const api = seeded();
     await installWorkspaceMock(page, api, { realtime: true });
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
 
     // One action: a single POST, no per-member calls.
     const run = await startAll(page, api);
@@ -557,7 +557,7 @@ test.describe('workspace start and stop (mocked API)', () => {
   test('falls back to polling when the realtime socket is down', async ({ page }) => {
     const api = seeded();
     await installWorkspaceMock(page, api); // socket closes at once
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
     await startButton(page).click();
     await expect(memberTable(page).getByText('Chờ khởi động')).toHaveCount(5);
     const run = lastRunId(api);
@@ -571,7 +571,7 @@ test.describe('workspace start and stop (mocked API)', () => {
   }) => {
     const api = seeded();
     await installWorkspaceMock(page, api, { realtime: true });
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
     const run = await startAll(page, api);
 
     api.advance(WS, run, 'm-cache', 'running');
@@ -606,7 +606,7 @@ test.describe('workspace start and stop (mocked API)', () => {
   }) => {
     const api = seeded();
     await installWorkspaceMock(page, api, { realtime: true });
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
     const startRun = await startAll(page, api);
     for (const id of ['m-db', 'm-cache', 'm-api', 'm-worker', 'm-web']) {
       api.advance(WS, startRun, id, 'running');
@@ -685,7 +685,7 @@ test.describe('workspace start and stop (mocked API)', () => {
       [],
     );
     await installWorkspaceMock(page, api);
-    await page.goto('/workspaces/ws-half');
+    await page.goto('/workspaces/ws-half?tab=list');
 
     await expect(page.getByText('1 member chưa chạy được')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Member chưa cấu hình' })).toContainText(
@@ -708,7 +708,7 @@ test.describe('workspace start and stop (mocked API)', () => {
     const api = seeded();
     api.startBusy = true;
     await installWorkspaceMock(page, api);
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
     await startButton(page).click();
     await expect(alertWith(page, 'Workspace đang khởi động')).toBeVisible();
     await expect(page.getByText('Chưa có lần khởi động/dừng nào')).toBeVisible();
@@ -723,7 +723,7 @@ test.describe('workspace start and stop (mocked API)', () => {
     workspace.executions.set('m-db', 'exec-live');
     workspace.lastStates.set('m-api', 'failed');
     await installWorkspaceMock(page, api);
-    await page.goto(`/workspaces/${WS}`);
+    await page.goto(`/workspaces/${WS}?tab=list`);
     await expect(page.getByText('Chưa có lần khởi động/dừng nào')).toBeVisible();
     await expect(stateRow(page, 'db').getByText('Đang chạy')).toBeVisible();
     await expect(stateRow(page, 'api').getByText('Chưa chạy')).toBeVisible();
@@ -1284,7 +1284,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       },
       {
         name: 'workspace-detail',
-        path: `/workspaces/${WS}`,
+        path: `/workspaces/${WS}?tab=list`,
         ready: async () => {
           await expect(page.getByRole('list', { name: 'Các lớp khởi động' })).toBeVisible();
           await expect(memberItems(page)).toHaveCount(5);
@@ -1292,7 +1292,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       },
       {
         name: 'workspace-run-partial',
-        path: `/workspaces/${WS}`,
+        path: `/workspaces/${WS}?tab=list`,
         ready: async () => {
           await expect.poll(() => api.isSubscribed(`workspace:${WS}`)).toBe(true);
           if (api.workspace(WS).runs.length === 0) {
@@ -1314,7 +1314,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       },
       {
         name: 'workspace-stop-confirm',
-        path: `/workspaces/${WS}`,
+        path: `/workspaces/${WS}?tab=list`,
         ready: async () => {
           await expect(memberTable(page)).toBeVisible();
           await stopButton(page).click();
@@ -1323,7 +1323,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
       },
       {
         name: 'workspace-member-form',
-        path: `/workspaces/${WS}`,
+        path: `/workspaces/${WS}?tab=list`,
         ready: async () => {
           await expect(memberItems(page)).toHaveCount(5);
           await page.getByRole('button', { name: `Sửa member ${memberLabels.api}` }).click();
