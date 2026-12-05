@@ -38,6 +38,8 @@ export interface ExecutionRecord {
   signal: string | null;
   timeoutMs: number | null;
   command: ExecutionCommandSnapshot;
+  /** Runs in a pseudo-terminal; kept by reruns and retries. Not re-adopted after a restart. */
+  tty: boolean;
   /** Masked environment snapshot; secret values are never stored. */
   environment: Record<string, string>;
   queuedAt: number;
@@ -56,6 +58,7 @@ export interface CreateExecutionInput {
   maxAttempts?: number;
   timeoutMs?: number | null;
   command: ExecutionCommandSnapshot;
+  tty?: boolean;
   environment?: Record<string, string>;
   queuedAt?: number;
 }
@@ -136,6 +139,7 @@ function mapExecution(value: unknown): ExecutionRecord {
     signal: nullableText(row, 'signal'),
     timeoutMs: nullableInteger(row, 'timeout_ms'),
     command: JSON.parse(text(row, 'command_json')) as ExecutionCommandSnapshot,
+    tty: integer(row, 'tty') === 1,
     environment: JSON.parse(text(row, 'env_snapshot_json')) as Record<string, string>,
     queuedAt: integer(row, 'queued_at'),
     startedAt: nullableInteger(row, 'started_at'),
@@ -169,8 +173,8 @@ export class ExecutionsRepository {
     this.database
       .prepare(
         `INSERT INTO executions (id, project_id, action_id, action_name, rerun_of, state,
-           max_attempts, timeout_ms, command_json, env_snapshot_json, queued_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           max_attempts, timeout_ms, command_json, env_snapshot_json, queued_at, tty)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -184,6 +188,7 @@ export class ExecutionsRepository {
         JSON.stringify(input.command),
         JSON.stringify(input.environment ?? {}),
         input.queuedAt ?? Date.now(),
+        input.tty === true ? 1 : 0,
       );
     return this.requireExecution(id);
   }
