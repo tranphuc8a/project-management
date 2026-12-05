@@ -4,6 +4,7 @@ import {
   criticalPath,
   dependenciesOf,
   dependentsOf,
+  plan as planWorkspaceRun,
   startOrder,
   stopOrder,
   strongSubgraph,
@@ -13,8 +14,16 @@ import {
   type EdgeSource,
   type GraphAnalysis,
   type GraphNodeInfo,
+  type PlanNodeInfo,
   type WorkspaceGraph,
 } from '@dwp/core';
+import type {
+  ImportWorkspaceRequest,
+  WorkspaceExportFile,
+  WorkspaceImportReportDto,
+  WorkspacePlanDto,
+  WorkspacePlanRequest,
+} from '@dwp/contracts';
 import type {
   CreateWorkspaceInput,
   ExecutionListOptions,
@@ -50,6 +59,7 @@ import {
   WorkspaceRunNotFoundError,
   WorkspaceRunNotRetryableError,
 } from './errors';
+import { buildExport, planImport } from './portable';
 import { applyReason, errorMessage, reasonOf } from './reasons';
 import { RunScheduler, type CarriedNode, type NodeSpec, type SchedulerOptions } from './scheduler';
 import type {
@@ -422,6 +432,138 @@ export class WorkspacesService {
       startOrder: startOrder(graph),
       stopOrder: stopOrder(strongSubgraph(graph)),
     };
+  }
+
+  // --- plan (dry-run) -------------------------------------------------------------------------
+
+  /**
+   * What a start (or stop) would do, from the stored graph and the durations of past executions;
+   * nothing is started or written (`docs/design/15`, 2.5.6).
+   * @throws WorkspaceMemberNotFoundError when the scope names a member that is not in the workspace
+   */
+  plan(workspaceId: string, request: WorkspacePlanRequest = {}): WorkspacePlanDto {
+    const workspace = this.requireWorkspace(workspaceId);
+    const operation = request.operation ?? 'start';
+    const records = new Map(
+      this.deps.repository.listMembers(workspaceId).map((member) => [member.id, member]),
+    );
+    const graph = this.deps.repository.getGraph(workspaceId);
+    for (const id of request.scope?.memberIds ?? []) {
+      if (!records.has(id)) throw new WorkspaceMemberNotFoundError(id);
+    }
+    const nodes: PlanNodeInfo[] = graph.members.map((id) => {
+      const member = records.get(id) as WorkspaceMemberRecord;
+      const action =
+        member.actionId === null ? null : this.deps.projects.getAction(member.actionId);
+      return {
+        id,
+        actionId: action ? member.actionId : null,
+        readiness: member.readiness,
+        enabled: member.enabled,
+        hasAction: action !== null,
+        retryMaxAttempts: member.retry?.maxAttempts ?? null,
+        actionMaxAttempts: action?.maxAttempts ?? null,
+      };
+    });
+    const history = new Map<string, number[]>();
+    if (operation === 'start') {
+      for (const node of nodes) {
+        if (node.actionId === null || history.has(node.actionId)) continue;
+        const durations = this.deps.executions
+          .list({ actionId: node.actionId, state: 'succeeded', limit: 20 })
+          .map((record) => record.durationMs)
+          .filter((value): value is number => value !== null);
+        history.set(node.actionId, durations);
+      }
+    }
+    const settings = {
+      maxConcurrency:
+        request.maxConcurrency === undefined ? workspace.maxConcurrency : request.maxConcurrency,
+      failurePolicy: request.failurePolicy ?? workspace.failurePolicy,
+    };
+    const result = planWorkspaceRun(
+      { members: nodes, dependencies: graph.dependencies },
+      settings,
+      request.scope ?? null,
+      history,
+      operation,
+    );
+    return {
+      workspaceId,
+      operation,
+      graphRevision: workspace.graphRevision,
+      steps: result.steps,
+      waves: result.waves,
+      skipped: result.skipped,
+      warnings: result.warnings,
+      criticalPath: result.criticalPath,
+      estimatedMs: result.estimatedMs,
+      unknownEstimates: result.unknownEstimates,
+      maxConcurrency: settings.maxConcurrency,
+      failurePolicy: settings.failurePolicy,
+    };
+  }
+
+  // --- export / import (one workspace, JSON) --------------------------------------------------
+
+  /** The graph configuration as a portable file: no history, no environment values. */
+  exportWorkspace(workspaceId: string): WorkspaceExportFile {
+    const detail = this.deps.repository.getDetail(workspaceId);
+    if (!detail) throw new WorkspaceNotFoundError(workspaceId);
+    return buildExport(
+      detail,
+      {
+        project: (id) => {
+          const project = this.deps.projects.getProject(id);
+          return project ? { name: project.name, path: project.path } : null;
+        },
+        actionName: (id) => this.deps.projects.getAction(id)?.name ?? null,
+      },
+      this.now(),
+    );
+  }
+
+  /** Reads a file against this machine and reports what would happen; nothing is written. */
+  checkImport(request: Pick<ImportWorkspaceRequest, 'file' | 'name' | 'resolutions'>): {
+    report: WorkspaceImportReportDto;
+    create: ReturnType<typeof planImport>['create'];
+  } {
+    return planImport({
+      file: request.file,
+      name: request.name,
+      resolutions: request.resolutions,
+      projects: this.deps.projects.listProjects(),
+      getProject: (id) => this.deps.projects.getProject(id),
+      actionsOf: (projectId) => this.deps.projects.listActions(projectId),
+      existingNames: this.deps.repository.listWorkspaces().map((workspace) => workspace.name),
+    });
+  }
+
+  /**
+   * Creates a NEW workspace from the file (never touches an existing one). The report comes back
+   * with `canApply: false` and nothing is created while a problem is left; the workspace is not
+   * left half made if saving its graph fails.
+   */
+  importWorkspace(
+    request: Pick<ImportWorkspaceRequest, 'file' | 'name' | 'resolutions'>,
+  ):
+    | { created: WorkspaceDetailRecord; report: WorkspaceImportReportDto }
+    | { created: null; report: WorkspaceImportReportDto } {
+    const { report, create } = this.checkImport(request);
+    if (!create) return { created: null, report };
+    const workspace = this.deps.repository.createWorkspace({
+      name: create.name,
+      description: create.description,
+      maxConcurrency: create.maxConcurrency,
+      failurePolicy: create.failurePolicy,
+    });
+    try {
+      const created = this.deps.repository.replaceGraph(workspace.id, create.graph);
+      return { created, report };
+    } catch (error) {
+      this.deps.repository.deleteWorkspace(workspace.id);
+      throw error;
+    }
   }
 
   // --- readiness and status ------------------------------------------------------------------
