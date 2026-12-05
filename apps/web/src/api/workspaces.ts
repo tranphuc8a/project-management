@@ -3,6 +3,7 @@ import type {
   ApiDataResponse,
   CancelWorkspaceRunRequest,
   CreateWorkspaceRequest,
+  ImportWorkspaceRequest,
   ReplaceWorkspaceGraphRequest,
   RetryWorkspaceRunRequest,
   RunWorkspaceMemberRequest,
@@ -15,12 +16,16 @@ import type {
   WorkspaceDependencyRequest,
   WorkspaceDetailDto,
   WorkspaceDto,
+  WorkspaceExportFile,
   WorkspaceGraphDto,
   WorkspaceGraphValidationDto,
+  WorkspaceImportReportDto,
   WorkspaceMemberDto,
   WorkspaceMemberRunResultDto,
   WorkspaceNodeActionRequest,
   WorkspaceNodeDetailDto,
+  WorkspacePlanDto,
+  WorkspacePlanRequest,
   WorkspaceReadinessDto,
   WorkspaceRunDto,
   WorkspaceRunMemberDto,
@@ -36,6 +41,7 @@ export const workspaceKeys = {
   all: ['workspaces'] as const,
   list: ['workspaces', 'list'] as const,
   detail: (id: string) => ['workspaces', 'detail', id] as const,
+  plan: (id: string, operation: string) => ['workspaces', 'plan', id, operation] as const,
   graph: (id: string) => ['workspaces', 'graph', id] as const,
   readiness: (id: string) => ['workspaces', 'readiness', id] as const,
   status: (id: string) => ['workspaces', 'status', id] as const,
@@ -223,4 +229,33 @@ export const stopWorkspaceMember = (
       `${base(id)}/members/${seg(memberId)}/stop`,
       json('POST', request),
     ),
+  );
+
+// --- Plan (dry-run) and export/import (docs/design/15 §2.5.6, §2.8; FB-D7a) -----------------------
+
+/** What a start or stop would do. Nothing is started or written. */
+export const planWorkspace = (id: string, request: WorkspacePlanRequest = {}) =>
+  unwrap(apiRequest<ApiDataResponse<WorkspacePlanDto>>(`${base(id)}/plan`, json('POST', request)));
+
+/** The graph configuration as a portable file (no run history, no environment values). */
+export const exportWorkspace = (id: string) =>
+  unwrap(apiRequest<ApiDataResponse<WorkspaceExportFile>>(`${base(id)}/export`));
+
+export type WorkspaceImportInput = Omit<ImportWorkspaceRequest, 'mode'>;
+
+/** Reads a file against this machine; writes nothing. */
+export const checkWorkspaceImport = (request: WorkspaceImportInput) =>
+  unwrap(
+    apiRequest<ApiDataResponse<WorkspaceImportReportDto>>(
+      '/workspaces/import',
+      json('POST', { ...request, mode: 'check' }),
+    ),
+  );
+
+/** Creates a NEW workspace from the file; 422 (`details.report`) while a problem is left. */
+export const applyWorkspaceImport = (request: WorkspaceImportInput) =>
+  unwrap(
+    apiRequest<
+      ApiDataResponse<{ workspace: WorkspaceDetailDto; report: WorkspaceImportReportDto }>
+    >('/workspaces/import', json('POST', { ...request, mode: 'apply' })),
   );

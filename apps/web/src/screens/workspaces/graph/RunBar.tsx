@@ -3,6 +3,8 @@ import { useT } from '../../../i18n';
 import { formatDuration } from '../../executions/execution-state';
 import { StateBadge } from '../StateBadge';
 import { RunControls } from './detail/RunControls';
+import { PlanButton } from './plan/PlanButton';
+import { PortableMenu } from './portable/PortableMenu';
 import { operationLabel, runStatusDisplay } from '../workspace-model';
 import { countStates, type RunNodeStore, type StateCounts } from './run-store';
 import { useRunHeader, useStoreVersion } from './use-run-store';
@@ -22,7 +24,17 @@ const SUMMARY_ORDER = [
 ] as const satisfies readonly (keyof StateCounts)[];
 
 /** The run being watched (or the live state) and how its nodes are spread over the states. */
-export function RunBar({ store }: { store: RunNodeStore }) {
+export function RunBar({
+  store,
+  workspaceId,
+  workspaceName,
+  labelOf,
+}: {
+  store: RunNodeStore;
+  workspaceId: string;
+  workspaceName: string;
+  labelOf: (memberId: string) => string;
+}) {
   const { t } = useT();
   const header = useRunHeader(store);
   const version = useStoreVersion(store);
@@ -95,6 +107,8 @@ export function RunBar({ store }: { store: RunNodeStore }) {
         {parts.length > 0 ? parts.join(' · ') : t('wsdag.run.summary.none')}
       </span>
       <RunControls store={store} />
+      <PlanButton workspaceId={workspaceId} labelOf={labelOf} />
+      <PortableMenu workspaceId={workspaceId} workspaceName={workspaceName} />
     </div>
   );
 }

@@ -167,11 +167,9 @@ export function registerWorkspaceRoutes(server: FastifyInstance): void {
       );
     }
     changed({ id: result.value.created.workspace.id, change: 'created' });
-    return reply
-      .code(201)
-      .send({
-        data: { workspace: toDetailDto(result.value.created), report: result.value.report },
-      });
+    return reply.code(201).send({
+      data: { workspace: toDetailDto(result.value.created), report: result.value.report },
+    });
   });
 
   server.get('/api/v1/workspaces/:id/export', async (request, reply) => {

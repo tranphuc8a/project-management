@@ -172,7 +172,12 @@ export function WorkspaceGraphTab(props: WorkspaceGraphTabProps) {
             <EditTop editor={editor} busy={props.busy} />
           </Suspense>
         ) : (
-          <RunBar store={store} />
+          <RunBar
+            store={store}
+            workspaceId={props.workspaceId}
+            workspaceName={props.workspaceName}
+            labelOf={labelOf}
+          />
         )}
         {narrow && !editor.editing ? (
           <p className="dwp-dag-note" role="note">
