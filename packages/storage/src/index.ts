@@ -9,6 +9,7 @@ export * from './repositories/port-bindings';
 export * from './repositories/projects';
 export * from './repositories/repos';
 export * from './repositories/workspaces';
+export * from './repositories/workspace-runs';
 export * from './repositories/workflows';
 export * from './repositories/events';
 export * from './repositories/notifications';
