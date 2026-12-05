@@ -278,6 +278,7 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
   const projectsRuntime = createProjectsRuntime(join(config.dataDirectory, 'app.db'), {
     logDirectory: join(config.dataDirectory, 'logs'),
     maxConcurrentExecutions: config.maxConcurrentExecutions,
+    ttyEnabled: config.execTty !== false,
     publish: publishExecutionEvent,
     publishWorkspace: publishWorkspaceEvent,
     publishWorkspaceDelta,

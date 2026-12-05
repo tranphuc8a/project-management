@@ -1,6 +1,11 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { RerunNotAllowedError } from '@dwp/core';
-import { ActionNotFoundError, DuplicateStartError, ExecutionNotFoundError } from '@dwp/modules';
+import {
+  ActionNotFoundError,
+  DuplicateStartError,
+  ExecutionNotFoundError,
+  TtyUnavailableError,
+} from '@dwp/modules';
 import { sendEnvironmentOperationError } from './env-errors';
 import { sendApiError } from './errors';
 
@@ -30,6 +35,17 @@ export function sendExecutionOperationError(
       'CONFLICT',
       'The action already has an execution that is queued or running.',
       { errorCode: 'ACTION_ALREADY_ACTIVE' },
+    );
+    return true;
+  }
+  if (error instanceof TtyUnavailableError) {
+    sendApiError(
+      reply,
+      request,
+      409,
+      'CONFLICT',
+      'Running in a terminal is not available on this backend.',
+      { errorCode: 'TTY_UNAVAILABLE' },
     );
     return true;
   }

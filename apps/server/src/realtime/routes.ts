@@ -1,5 +1,6 @@
 import { RealtimeClientMessageSchema } from '@dwp/contracts';
 import type { FastifyInstance } from 'fastify';
+import { ExecutionInputChannel } from './execution-socket';
 import { isTerminalTopic, TerminalSocketChannel } from './terminal-socket';
 
 export function isAllowedTopic(topic: string): boolean {
@@ -23,6 +24,14 @@ export function registerRealtimeRoutes(server: FastifyInstance): void {
     socket.send(JSON.stringify(hello));
 
     const terminalChannel = new TerminalSocketChannel(server.projectsRuntime.terminals, socket);
+
+    // Keystrokes for `tty` executions; follows the same subscriptions as the hub topics above.
+    const executionChannel = new ExecutionInputChannel(
+      server.projectsRuntime.executions,
+      socket,
+      (topic) => unsubscribeByTopic.has(topic),
+      { log: server.log },
+    );
 
     const unsubscribe = (topic: string) => {
       unsubscribeByTopic.get(topic)?.();
@@ -62,6 +71,15 @@ export function registerRealtimeRoutes(server: FastifyInstance): void {
       }
       if (clientMessage.type === 'terminal_resize') {
         terminalChannel.resize(clientMessage.topic, clientMessage.cols, clientMessage.rows);
+        return;
+      }
+
+      if (clientMessage.type === 'execution_input') {
+        executionChannel.input(clientMessage.topic, clientMessage.data);
+        return;
+      }
+      if (clientMessage.type === 'execution_resize') {
+        executionChannel.resize(clientMessage.topic, clientMessage.cols, clientMessage.rows);
         return;
       }
 
@@ -116,6 +134,7 @@ export function registerRealtimeRoutes(server: FastifyInstance): void {
         unsubscribe(topic);
       }
       terminalChannel.dispose();
+      executionChannel.dispose();
     });
     socket.on('error', (error) => {
       server.log.warn({ err: error }, 'Realtime socket closed with an error.');

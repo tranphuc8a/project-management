@@ -46,7 +46,22 @@ export const RunActionRequestSchema = z.object({
   groupKey: z.string().trim().min(1).max(200).optional(),
   /** One-off environment values for this run (highest precedence). Never echoed back. */
   envOverrides: z.record(EnvKeySchema, EnvValueSchema).optional(),
+  /**
+   * Run in a pseudo-terminal (docs/design/14 §2.3): colours, prompts and keystrokes via the
+   * realtime `execution_input`. Default false. stdout and stderr then arrive merged as `stdout`.
+   * Needs the `executions.tty` capability of `GET /health`; otherwise the run is refused (409
+   * `TTY_UNAVAILABLE`).
+   */
+  tty: z.boolean().optional(),
 });
+
+/** Capability announced in `GET /health` `data.features` when `tty` runs are available. */
+export const EXECUTION_TTY_FEATURE = 'executions.tty';
+/** Size of the pseudo-terminal until the client sends `execution_resize`. */
+export const EXECUTION_TTY_DEFAULT_COLS = 120;
+export const EXECUTION_TTY_DEFAULT_ROWS = 30;
+/** Largest `execution_input` message (characters; the server also caps UTF-8 bytes at the same size). */
+export const EXECUTION_MAX_INPUT_CHARS = 64 * 1024;
 
 export const ExecutionListQuerySchema = z.object({
   projectId: z.string().optional(),
@@ -91,6 +106,12 @@ export interface ExecutionDto {
   signal: string | null;
   timeoutMs: number | null;
   command: ExecutionCommandDto;
+  /**
+   * Runs in a pseudo-terminal (accepts `execution_input` while running). The server always sends
+   * it; it is optional in the type because older servers omit it and clients must read a missing
+   * value as `false`.
+   */
+  tty?: boolean;
   queuedAt: number;
   startedAt: number | null;
   endedAt: number | null;
@@ -157,5 +178,22 @@ export const ExecutionErrorCodeSchema = z.enum([
   'EXECUTION_NOT_FOUND',
   'ACTION_ALREADY_ACTIVE',
   'RERUN_NOT_ALLOWED',
+  /** `tty` was requested but pseudo-terminal runs are switched off (`DWP_EXEC_TTY=off`). */
+  'TTY_UNAVAILABLE',
 ]);
 export type ExecutionErrorCode = z.infer<typeof ExecutionErrorCodeSchema>;
+
+/** Reasons an `execution_input` / `execution_resize` message was refused (frame `{type:'error', topic, code}`). */
+export const ExecutionSocketErrorCodeSchema = z.enum([
+  'NOT_SUBSCRIBED',
+  'EXECUTION_NOT_FOUND',
+  /** The execution is not `tty` (it runs over pipes and has no stdin). */
+  'NOT_INTERACTIVE',
+  /** The execution is queued or already finished. */
+  'NOT_RUNNING',
+  'RATE_LIMITED',
+  'INVALID_INPUT',
+  'INVALID_SIZE',
+  'EXECUTION_ERROR',
+]);
+export type ExecutionSocketErrorCode = z.infer<typeof ExecutionSocketErrorCodeSchema>;

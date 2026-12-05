@@ -19,6 +19,12 @@ export interface ServerConfig {
    * screen falls back to the list view; stored graphs and the API keep working either way.
    */
   workspaceDag?: boolean;
+  /**
+   * Run actions in a pseudo-terminal on request (`DWP_EXEC_TTY=on|off`; default on, but off on
+   * Windows where ConPTY is unverified). Off: `tty` runs are refused and `GET /health` does not
+   * announce `executions.tty`.
+   */
+  execTty?: boolean;
 }
 
 function parsePort(name: string, value: string | undefined, fallback?: number): number {
@@ -61,6 +67,18 @@ export function parseWorkspaceDag(value: string | undefined): boolean {
   if (text === '' || ['1', 'true', 'on', 'yes'].includes(text)) return true;
   if (['0', 'false', 'off', 'no'].includes(text)) return false;
   throw new Error('DWP_WORKSPACE_DAG must be one of 1, 0, true, false, on, off, yes, no.');
+}
+
+/** `on`/`off` (also 1/0, true/false, yes/no); empty = on, except `off` on Windows. */
+export function parseExecTty(
+  value: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const text = value?.trim().toLowerCase() ?? '';
+  if (text === '') return platform !== 'win32';
+  if (['1', 'true', 'on', 'yes'].includes(text)) return true;
+  if (['0', 'false', 'off', 'no'].includes(text)) return false;
+  throw new Error('DWP_EXEC_TTY must be one of on, off, 1, 0, true, false, yes, no.');
 }
 
 function parseMetricsIntervalMs(value: string | undefined): number {
@@ -114,5 +132,6 @@ export function loadServerConfig(environment: NodeJS.ProcessEnv = process.env): 
     metricsIntervalMs: parseMetricsIntervalMs(environment.DWP_METRICS_INTERVAL_MS),
     ...(maxTerminalSessions === undefined ? {} : { maxTerminalSessions }),
     workspaceDag: parseWorkspaceDag(environment.DWP_WORKSPACE_DAG),
+    execTty: parseExecTty(environment.DWP_EXEC_TTY),
   };
 }
