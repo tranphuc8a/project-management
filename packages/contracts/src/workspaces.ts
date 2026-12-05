@@ -352,10 +352,6 @@ export const WORKSPACE_RUN_REASON_CODES = [
 ] as const;
 export type WorkspaceRunReasonCodeDto = (typeof WORKSPACE_RUN_REASON_CODES)[number];
 
-/**
- * The attempt, timing and summary fields below are optional until the DAG engine (FB-D2) fills
- * them for every run; a run from before it carries none (they mean: 1 attempt, no retry).
- */
 export interface WorkspaceRunMemberDto {
   memberId: string;
   projectId: string;
@@ -373,18 +369,18 @@ export interface WorkspaceRunMemberDto {
   reasonCode?: WorkspaceRunReasonCodeDto;
   /** Values the wording of `reasonCode` needs: `names`, `code`, `ms` or `detail`. */
   reasonParams?: Record<string, string | number>;
-  /** 0 until the first attempt starts. Present from the DAG engine (FB-D2) on. */
-  attempt?: number;
+  /** 0 until the first attempt starts. */
+  attempt: number;
   /** Total attempts allowed (1 = no retry). */
-  maxAttempts?: number;
+  maxAttempts: number;
   /** When the next attempt starts while the member is `retrying`; null otherwise. */
-  nextRetryAt?: number | null;
-  startedAt?: number | null;
-  endedAt?: number | null;
+  nextRetryAt: number | null;
+  startedAt: number | null;
+  endedAt: number | null;
   /** The member failed but `onError: 'continue'` tolerated it (state stays `failed`). */
-  tolerated?: boolean;
+  tolerated: boolean;
   /** The outcome was set by hand (`mark_success`, `skip`). */
-  overridden?: boolean;
+  overridden: boolean;
   updatedAt: number;
 }
 
@@ -397,14 +393,14 @@ export interface WorkspaceRunDto {
   startedAt: number;
   finishedAt: number | null;
   /** Null for a run of the whole workspace. */
-  scope?: WorkspaceRunScopeDto | null;
+  scope: WorkspaceRunScopeDto | null;
   /** The run this one continues ("retry from the failed nodes"); null otherwise. */
-  resumeOf?: string | null;
-  summary?: WorkspaceRunSummaryDto;
-  /** Settings the run was started with (always present from the DAG engine on). */
-  failurePolicy?: WorkspaceFailurePolicy;
-  maxConcurrency?: number | null;
-  graphRevision?: number;
+  resumeOf: string | null;
+  summary: WorkspaceRunSummaryDto;
+  /** Settings the run was started with (the workspace's, unless the request overrode them). */
+  failurePolicy: WorkspaceFailurePolicy;
+  maxConcurrency: number | null;
+  graphRevision: number;
   members: WorkspaceRunMemberDto[];
 }
 
@@ -420,6 +416,13 @@ export interface WorkspaceNodeStateEventData {
 /** Realtime: topic `workspace:<id>`, type `workspace.run.state`: the run's own state changed. */
 export interface WorkspaceRunStateEventData {
   run: WorkspaceRunHeaderDto;
+}
+
+/** `POST /workspaces/:id/members/:memberId/run`: a scoped run, or an ad hoc execution. */
+export interface WorkspaceMemberRunResultDto {
+  /** Set unless `actionId` asked for an ad hoc execution. */
+  run: WorkspaceRunDto | null;
+  adHoc: WorkspaceAdHocExecutionDto | null;
 }
 
 /** `GET /workspaces/:id/runs/:runId/nodes/:memberId`. */
