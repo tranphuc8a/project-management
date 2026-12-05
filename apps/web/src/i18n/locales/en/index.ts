@@ -26,6 +26,7 @@ import { ports } from './ports';
 import { processes } from './processes';
 import { workflows } from './workflows';
 import { workspaces } from './workspaces';
+import { wsdag } from './wsdag';
 import { list } from './list';
 import { monitoring } from './monitoring';
 import { panels } from './panels';
@@ -47,6 +48,7 @@ export const en: Dictionary<ViDictionary> = {
   ...processes,
   ...workflows,
   ...workspaces,
+  ...wsdag,
   ...list,
   ...monitoring,
   ...panels,
