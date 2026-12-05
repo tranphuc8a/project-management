@@ -327,7 +327,7 @@ export async function buildServer(overrides: Partial<ServerConfig> = {}): Promis
   });
 
   registerLocalSecurity(server, config);
-  registerHealthRoutes(server);
+  registerHealthRoutes(server, config);
   registerProjectRoutes(server);
   registerProjectDetectionRoutes(server);
   registerActionRoutes(server);

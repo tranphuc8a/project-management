@@ -14,6 +14,11 @@ export interface ServerConfig {
   metricsIntervalMs: number;
   /** Terminal sessions running at once (`DWP_MAX_TERMINAL_SESSIONS`); omitted = the module default (16). */
   maxTerminalSessions?: number;
+  /**
+   * Workspace DAG canvas (`DWP_WORKSPACE_DAG`, default on). Off hides the Canvas tab so the Workspace
+   * screen falls back to the list view; stored graphs and the API keep working either way.
+   */
+  workspaceDag?: boolean;
 }
 
 function parsePort(name: string, value: string | undefined, fallback?: number): number {
@@ -48,6 +53,14 @@ function parseMaxTerminalSessions(value: string | undefined): number | undefined
     throw new Error('DWP_MAX_TERMINAL_SESSIONS must be an integer between 1 and 64.');
   }
   return parsed;
+}
+
+/** On unless the variable says otherwise: `0`/`false`/`off`/`no` turn it off, `1`/`true`/`on`/`yes` keep it on. */
+export function parseWorkspaceDag(value: string | undefined): boolean {
+  const text = value?.trim().toLowerCase() ?? '';
+  if (text === '' || ['1', 'true', 'on', 'yes'].includes(text)) return true;
+  if (['0', 'false', 'off', 'no'].includes(text)) return false;
+  throw new Error('DWP_WORKSPACE_DAG must be one of 1, 0, true, false, on, off, yes, no.');
 }
 
 function parseMetricsIntervalMs(value: string | undefined): number {
@@ -100,5 +113,6 @@ export function loadServerConfig(environment: NodeJS.ProcessEnv = process.env): 
     ),
     metricsIntervalMs: parseMetricsIntervalMs(environment.DWP_METRICS_INTERVAL_MS),
     ...(maxTerminalSessions === undefined ? {} : { maxTerminalSessions }),
+    workspaceDag: parseWorkspaceDag(environment.DWP_WORKSPACE_DAG),
   };
 }
