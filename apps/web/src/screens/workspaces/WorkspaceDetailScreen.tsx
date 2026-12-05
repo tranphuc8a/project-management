@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftOutlined,
   BorderOutlined,
@@ -29,7 +29,7 @@ import { navigateTo } from '../../shell/navigation';
 import { NodeActionsProvider } from './graph/detail/use-node-actions';
 import { RunNodeStore } from './graph/run-store';
 import { WorkspaceGraphTab } from './graph/WorkspaceGraphTab';
-import { useGraphTab, isGraphTab } from './graph/use-graph-tab';
+import { useGraphTab, isGraphTab, readRunNodeParams } from './graph/use-graph-tab';
 import { LazyTab, loadCompare, loadTimeline } from './graph/timeline/LazyTab';
 import { StateBadge } from './StateBadge';
 import { DeleteWorkspaceModal } from './DeleteWorkspaceModal';
@@ -65,7 +65,12 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [skipUnconfigured, setSkipUnconfigured] = useState(false);
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  // A notification link (`?run=…&node=…`) opens that run with the node selected.
+  const [linked] = useState(() => readRunNodeParams(window.location.search));
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(linked.runId);
+  useEffect(() => {
+    if (linked.nodeId) store.select(linked.nodeId);
+  }, [linked, store]);
 
   const detail = useQuery({
     queryKey: workspaceKeys.detail(workspaceId),
