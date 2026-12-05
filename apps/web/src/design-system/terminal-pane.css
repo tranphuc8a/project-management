@@ -1,0 +1,223 @@
+/*
+ * One terminal pane (docs/design/10-layout-redesign.md §E1): the xterm host takes every pixel the
+ * grid gives the pane, minus a one-line footer. Everything else (search, the "more" menu,
+ * connection banners) floats over the host, so showing or hiding it never resizes the terminal.
+ */
+.dwp-terminal-pane {
+  --dwp-terminal-footer-height: 20px;
+
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-terminal-pane.is-focused {
+  border-color: var(--dwp-primary);
+  box-shadow: var(--dwp-focus-ring);
+}
+
+/* The bounded area the overlays are positioned in. */
+.dwp-terminal-stage {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+/* The terminal itself: the bounded area xterm fits itself to (no min-height, no clamp). */
+.dwp-terminal-host {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  padding: var(--dwp-space-1);
+  background: var(--dwp-terminal-bg);
+}
+
+.dwp-terminal-host .xterm {
+  height: 100%;
+}
+
+.dwp-terminal-host .xterm-viewport {
+  /* Let the scrollbar follow the theme instead of xterm's fixed dark colour. */
+  scrollbar-color: var(--dwp-control-border) transparent;
+}
+
+/* --- Overlay: search + toolbar, top right ---------------------------------------------------- */
+.dwp-terminal-overlay {
+  position: absolute;
+  z-index: 3;
+  top: var(--dwp-space-1);
+  right: var(--dwp-space-2);
+  left: var(--dwp-space-2);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--dwp-gap-tight);
+  pointer-events: none;
+}
+
+.dwp-terminal-overlay > * {
+  pointer-events: auto;
+}
+
+.dwp-terminal-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+  padding: var(--dwp-space-1);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-elevated);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+/* Visible on hover, as soon as anything inside holds the keyboard focus, and while a menu or the
+   search is open; touch screens have no hover, so they always show it. */
+.dwp-terminal-pane:hover .dwp-terminal-toolbar,
+.dwp-terminal-pane:focus-within .dwp-terminal-toolbar,
+.dwp-terminal-overlay[data-pinned='true'] .dwp-terminal-toolbar {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .dwp-terminal-toolbar {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dwp-terminal-toolbar {
+    transition: none;
+  }
+}
+
+.dwp-terminal-search {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 28rem;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+  padding: var(--dwp-space-1);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-elevated);
+}
+
+/* Buttons keep their 24px target; only the input gives way when the pane is narrow. */
+.dwp-terminal-search .ant-btn,
+.dwp-terminal-toolbar .ant-btn {
+  flex: none;
+}
+
+.dwp-terminal-search .ant-input-affix-wrapper {
+  flex: 1 1 6rem;
+  min-width: 0;
+  width: auto;
+}
+
+.dwp-terminal-search-result {
+  min-width: 6ch;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-meta);
+}
+
+/* --- Banners: one strip over the top of the host --------------------------------------------- */
+.dwp-terminal-banners {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  max-height: 60%;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+  overflow: auto;
+  padding: var(--dwp-space-1) var(--dwp-space-1) 0;
+  /* The overlay toolbar (two buttons) keeps the top-right corner. */
+  padding-right: calc(var(--dwp-space-8) * 2 + var(--dwp-space-2));
+  pointer-events: none;
+}
+
+.dwp-terminal-banners:empty {
+  display: none;
+}
+
+.dwp-terminal-banner.ant-alert {
+  min-width: 0;
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  pointer-events: auto;
+}
+
+/* Buttons live inside the description: an Alert `action` would squeeze the text on narrow panes. */
+.dwp-terminal-alert-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--dwp-gap-tight);
+}
+
+/* --- Footer --------------------------------------------------------------------------------- */
+.dwp-terminal-footer {
+  display: flex;
+  height: var(--dwp-terminal-footer-height);
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+  padding: 0 var(--dwp-space-2);
+  border-top: var(--dwp-border-width) solid var(--dwp-border);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dwp-terminal-footer .ant-tag {
+  margin: 0;
+  padding-block: 0;
+  line-height: calc(var(--dwp-terminal-footer-height) - 2px);
+}
+
+.dwp-terminal-size {
+  margin-left: auto;
+  font-family: var(--dwp-font-family-code);
+}
+
+.dwp-terminal-help {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dwp-text-secondary);
+  cursor: help;
+  font-size: var(--dwp-font-size-meta);
+}
+
+.dwp-terminal-help:hover {
+  color: var(--dwp-text);
+}
+
+.dwp-terminal-help:focus-visible {
+  outline: var(--dwp-focus-width) solid var(--dwp-primary);
+  outline-offset: var(--dwp-focus-offset);
+}
+
+.dwp-terminal-hint-text {
+  max-width: min(360px, 80vw);
+  margin: 0;
+  line-height: 1.4;
+}

@@ -1,0 +1,37 @@
+/* Gallery-only frames for the layout examples. */
+
+.dwp-layout-demo {
+  display: grid;
+  gap: var(--dwp-gap-block);
+}
+
+.dwp-layout-demo-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-layout-demo-frame {
+  height: calc(var(--dwp-row-height) * 8);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-layout-demo-page,
+.dwp-layout-demo-split {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dwp-windowed-total {
+  position: relative;
+}
+
+.dwp-windowed-row {
+  display: flex;
+  align-items: center;
+  padding-inline: var(--dwp-pad-pane);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}

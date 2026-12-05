@@ -1,0 +1,331 @@
+import {
+  AddWorkspaceMemberSchema,
+  CreateWorkspaceSchema,
+  ReplaceWorkspaceGraphSchema,
+  StartWorkspaceRequestSchema,
+  UpdateWorkspaceMemberSchema,
+  UpdateWorkspaceSchema,
+  WorkspaceDependencySchema,
+  WorkspaceRunListQuerySchema,
+  WORKSPACE_ERROR_API_CODE,
+  WORKSPACES_CHANGED_EVENT,
+  WORKSPACES_TOPIC,
+  type WorkspacesChangedEventData,
+} from '@dwp/contracts';
+import { WorkspaceRunNotFoundError } from '@dwp/modules';
+import type {
+  CreateWorkspaceInput,
+  ReplaceWorkspaceGraphInput,
+  UpdateWorkspaceInput,
+  UpdateWorkspaceMemberInput,
+  WorkspaceMemberInput,
+} from '@dwp/storage';
+import { WorkspaceMemberNotFoundError, WorkspaceNotFoundError } from '@dwp/storage';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { sendApiError } from '../http/errors';
+import { parseRequest } from '../http/validation';
+import {
+  toDependencyDto,
+  toDetailDto,
+  toGraphDto,
+  toMemberDto,
+  toReadinessDto,
+  toRunDto,
+  toStatusDto,
+  toWorkspaceDto,
+} from '../http/workspace-dto';
+import { sendWorkspaceOperationError } from '../http/workspace-errors';
+
+const IdParamsSchema = z.object({ id: z.string().min(1).max(200) });
+const MemberParamsSchema = IdParamsSchema.extend({ memberId: z.string().min(1).max(200) });
+const RunParamsSchema = IdParamsSchema.extend({ runId: z.string().min(1).max(200) });
+const DependencyParamsSchema = IdParamsSchema.extend({
+  memberId: z.string().min(1).max(200),
+  dependsOnMemberId: z.string().min(1).max(200),
+});
+
+/** Drops `undefined` members so zod output satisfies `exactOptionalPropertyTypes`. */
+function defined<T extends object>(value: T): { [K in keyof T]: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(value).filter(([, member]) => member !== undefined)) as {
+    [K in keyof T]: Exclude<T[K], undefined>;
+  };
+}
+
+export function registerWorkspaceRoutes(server: FastifyInstance): void {
+  const { workspaces, environmentsRepository } = server.projectsRuntime;
+
+  const changed = (data: WorkspacesChangedEventData): void => {
+    try {
+      server.realtimeHub.publish(WORKSPACES_TOPIC, WORKSPACES_CHANGED_EVENT, data);
+    } catch (error) {
+      server.log.warn(
+        { errorName: error instanceof Error ? error.name : 'UnknownError' },
+        'Publishing a workspace change failed.',
+      );
+    }
+  };
+
+  /** Runs `work`; a workspace-domain error becomes its API error and `ok` is false. */
+  function guard<T>(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    work: () => T,
+  ): { ok: true; value: T } | { ok: false } {
+    try {
+      return { ok: true, value: work() };
+    } catch (error) {
+      if (sendWorkspaceOperationError(reply, request, error)) return { ok: false };
+      throw error;
+    }
+  }
+
+  /** An unknown shared profile would otherwise surface as a database constraint failure. */
+  function sharedProfileExists(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    profileId: string | null | undefined,
+  ): boolean {
+    if (profileId === undefined || profileId === null) return true;
+    if (environmentsRepository.getProfile(profileId)) return true;
+    sendApiError(
+      reply,
+      request,
+      422,
+      WORKSPACE_ERROR_API_CODE.WORKSPACE_REFERENCE_INVALID,
+      `Environment profile not found: ${profileId}`,
+      { errorCode: 'WORKSPACE_REFERENCE_INVALID', sharedEnvProfileId: profileId },
+    );
+    return false;
+  }
+
+  /** The member must belong to the workspace named in the URL. */
+  function requireMember(workspaceId: string, memberId: string): void {
+    const detail = workspaces.getDetail(workspaceId);
+    if (!detail) throw new WorkspaceNotFoundError(workspaceId);
+    if (!detail.members.some((member) => member.id === memberId)) {
+      throw new WorkspaceMemberNotFoundError(memberId);
+    }
+  }
+
+  // --- workspaces (fixed segments are registered before `/:id`) -------------------------------
+
+  server.get('/api/v1/workspaces', async (_request, reply) =>
+    reply.send({ data: workspaces.listWorkspaces().map(toWorkspaceDto) }),
+  );
+
+  server.post('/api/v1/workspaces', async (request, reply) => {
+    const body = parseRequest(CreateWorkspaceSchema, request.body, reply, request);
+    if (!body) return reply;
+    if (!sharedProfileExists(request, reply, body.sharedEnvProfileId)) return reply;
+    const result = guard(request, reply, () =>
+      workspaces.createWorkspace(defined(body) as CreateWorkspaceInput),
+    );
+    if (!result.ok) return reply;
+    changed({ id: result.value.id, change: 'created' });
+    return reply.code(201).send({ data: toWorkspaceDto(result.value) });
+  });
+
+  server.get('/api/v1/workspaces/:id', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => {
+      const detail = workspaces.getDetail(params.id);
+      if (!detail) throw new WorkspaceNotFoundError(params.id);
+      return detail;
+    });
+    if (!result.ok) return reply;
+    return reply.send({ data: toDetailDto(result.value) });
+  });
+
+  server.patch('/api/v1/workspaces/:id', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(UpdateWorkspaceSchema, request.body, reply, request);
+    if (!body) return reply;
+    if (!sharedProfileExists(request, reply, body.sharedEnvProfileId)) return reply;
+    const result = guard(request, reply, () =>
+      workspaces.updateWorkspace(params.id, defined(body) as UpdateWorkspaceInput),
+    );
+    if (!result.ok) return reply;
+    changed({ id: params.id, change: 'updated' });
+    return reply.send({ data: toWorkspaceDto(result.value) });
+  });
+
+  server.delete('/api/v1/workspaces/:id', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => {
+      if (!workspaces.deleteWorkspace(params.id)) throw new WorkspaceNotFoundError(params.id);
+    });
+    if (!result.ok) return reply;
+    changed({ id: params.id, change: 'deleted' });
+    return reply.code(204).send();
+  });
+
+  // --- graph, members, dependencies -----------------------------------------------------------
+
+  server.put('/api/v1/workspaces/:id/graph', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(ReplaceWorkspaceGraphSchema, request.body, reply, request);
+    if (!body) return reply;
+    const input: ReplaceWorkspaceGraphInput = {
+      members: body.members.map((member) => defined(member) as WorkspaceMemberInput),
+      dependencies: body.dependencies.map((edge) => ({ ...edge })),
+    };
+    const result = guard(request, reply, () => workspaces.replaceGraph(params.id, input));
+    if (!result.ok) return reply;
+    changed({ id: params.id, change: 'graph' });
+    return reply.send({ data: toDetailDto(result.value) });
+  });
+
+  server.get('/api/v1/workspaces/:id/graph', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => workspaces.graph(params.id));
+    if (!result.ok) return reply;
+    return reply.send({ data: toGraphDto(result.value) });
+  });
+
+  server.post('/api/v1/workspaces/:id/members', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(AddWorkspaceMemberSchema, request.body, reply, request);
+    if (!body) return reply;
+    const result = guard(request, reply, () =>
+      workspaces.addMember(params.id, defined(body) as WorkspaceMemberInput),
+    );
+    if (!result.ok) return reply;
+    changed({ id: params.id, change: 'graph' });
+    return reply.code(201).send({ data: toMemberDto(result.value) });
+  });
+
+  server.patch('/api/v1/workspaces/:id/members/:memberId', async (request, reply) => {
+    const params = parseRequest(MemberParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(UpdateWorkspaceMemberSchema, request.body, reply, request);
+    if (!body) return reply;
+    const result = guard(request, reply, () => {
+      requireMember(params.id, params.memberId);
+      return workspaces.updateMember(params.memberId, defined(body) as UpdateWorkspaceMemberInput);
+    });
+    if (!result.ok) return reply;
+    changed({ id: params.id, change: 'graph' });
+    return reply.send({ data: toMemberDto(result.value) });
+  });
+
+  server.delete('/api/v1/workspaces/:id/members/:memberId', async (request, reply) => {
+    const params = parseRequest(MemberParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => {
+      requireMember(params.id, params.memberId);
+      workspaces.removeMember(params.memberId);
+    });
+    if (!result.ok) return reply;
+    changed({ id: params.id, change: 'graph' });
+    return reply.code(204).send();
+  });
+
+  server.post('/api/v1/workspaces/:id/dependencies', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(WorkspaceDependencySchema, request.body, reply, request);
+    if (!body) return reply;
+    const result = guard(request, reply, () =>
+      workspaces.addDependency(params.id, body.memberId, body.dependsOnMemberId),
+    );
+    if (!result.ok) return reply;
+    changed({ id: params.id, change: 'graph' });
+    return reply.code(201).send({ data: toDependencyDto(result.value) });
+  });
+
+  server.delete(
+    '/api/v1/workspaces/:id/dependencies/:memberId/:dependsOnMemberId',
+    async (request, reply) => {
+      const params = parseRequest(DependencyParamsSchema, request.params, reply, request);
+      if (!params) return reply;
+      const result = guard(request, reply, () => {
+        if (!workspaces.getWorkspace(params.id)) throw new WorkspaceNotFoundError(params.id);
+        return workspaces.removeDependency(params.id, params.memberId, params.dependsOnMemberId);
+      });
+      if (!result.ok) return reply;
+      if (!result.value) {
+        return sendApiError(
+          reply,
+          request,
+          404,
+          'NOT_FOUND',
+          'The dependency was not found in this workspace.',
+        );
+      }
+      changed({ id: params.id, change: 'graph' });
+      return reply.code(204).send();
+    },
+  );
+
+  // --- readiness, status ----------------------------------------------------------------------
+
+  server.get('/api/v1/workspaces/:id/readiness', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => workspaces.readiness(params.id));
+    if (!result.ok) return reply;
+    return reply.send({ data: toReadinessDto(result.value) });
+  });
+
+  server.get('/api/v1/workspaces/:id/status', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => workspaces.status(params.id));
+    if (!result.ok) return reply;
+    return reply.send({ data: toStatusDto(result.value) });
+  });
+
+  // --- runs: start/stop answer at once (202); progress follows over realtime ------------------
+
+  server.post('/api/v1/workspaces/:id/start', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(StartWorkspaceRequestSchema, request.body ?? {}, reply, request);
+    if (!body) return reply;
+    const result = guard(request, reply, () => workspaces.start(params.id, defined(body)));
+    if (!result.ok) return reply;
+    return reply.code(202).send({ data: toRunDto(result.value) });
+  });
+
+  server.post('/api/v1/workspaces/:id/stop', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => workspaces.stop(params.id));
+    if (!result.ok) return reply;
+    return reply.code(202).send({ data: toRunDto(result.value) });
+  });
+
+  server.get('/api/v1/workspaces/:id/runs', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const query = parseRequest(WorkspaceRunListQuerySchema, request.query, reply, request);
+    if (!query) return reply;
+    const result = guard(request, reply, () => {
+      if (!workspaces.getWorkspace(params.id)) throw new WorkspaceNotFoundError(params.id);
+      return workspaces.listRuns(params.id, query.operation);
+    });
+    if (!result.ok) return reply;
+    return reply.send({ data: result.value.map(toRunDto) });
+  });
+
+  server.get('/api/v1/workspaces/:id/runs/:runId', async (request, reply) => {
+    const params = parseRequest(RunParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => {
+      if (!workspaces.getWorkspace(params.id)) throw new WorkspaceNotFoundError(params.id);
+      const run = workspaces.getRun(params.runId);
+      // A run of another workspace must not be readable through this one.
+      if (run.workspaceId !== params.id) throw new WorkspaceRunNotFoundError(params.runId);
+      return run;
+    });
+    if (!result.ok) return reply;
+    return reply.send({ data: toRunDto(result.value) });
+  });
+}

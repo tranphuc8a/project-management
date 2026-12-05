@@ -1,0 +1,141 @@
+/* Overview dashboard */
+.dwp-ov-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-ov-grid-wide {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+.dwp-ov-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+  min-width: 0;
+}
+
+.dwp-ov-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-ov-card-title {
+  margin: 0;
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-ov-metric-value {
+  margin: 0;
+  font-size: var(--dwp-font-size-heading);
+  font-weight: 600;
+}
+
+.dwp-ov-metric-tag.ant-tag {
+  margin: 0;
+  color: var(--dwp-text);
+  background: var(--dwp-hover);
+  border-color: var(--dwp-border);
+}
+
+.dwp-ov-metric-tag.is-unavailable.ant-tag,
+.dwp-ov-metric-tag.is-last-known.ant-tag {
+  border-style: dashed;
+  border-color: var(--dwp-caution);
+}
+
+.dwp-ov-note {
+  margin: 0;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.dwp-ov-nodata {
+  margin: 0;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-ov-spark {
+  width: 100%;
+  height: 36px;
+  display: block;
+}
+
+.dwp-ov-spark-line {
+  stroke: var(--dwp-primary);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.dwp-ov-spark-area {
+  fill: color-mix(in srgb, var(--dwp-primary) 14%, transparent);
+  stroke: none;
+}
+
+.dwp-ov-spark-base {
+  stroke: var(--dwp-border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.dwp-ov-spark-dot {
+  fill: var(--dwp-primary);
+}
+
+.dwp-ov-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-4);
+  margin: 0;
+}
+
+.dwp-ov-stat dt {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-ov-stat dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dwp-space-1);
+  margin: 0;
+}
+
+.dwp-ov-stat-value {
+  font-size: var(--dwp-font-size-heading);
+  font-weight: 600;
+}
+
+.dwp-ov-stat-hint {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-ov-detail.ant-typography {
+  overflow-wrap: anywhere;
+}
+
+.dwp-ov-alert-title {
+  overflow-wrap: anywhere;
+}
+
+/* Links in running text and rows are underlined so they do not rely on colour alone. */
+.dwp-ov-link {
+  color: var(--dwp-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}

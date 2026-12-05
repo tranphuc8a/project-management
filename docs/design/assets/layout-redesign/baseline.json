@@ -1,0 +1,539 @@
+{
+  "name": "baseline",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "note": "scrollHeight/innerHeight: tài liệu; content: vùng #main-content; panel: hộp Bảng dưới; terminalHost: .dwp-terminal-host",
+  "measuredAt": "2026-11-28T10:02:22.370Z",
+  "rows": [
+    {
+      "route": "overview",
+      "bottomPanel": "closed",
+      "scrollHeight": 1012,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 948,
+        "top": 40,
+        "bottom": 988,
+        "scrollHeight": 948,
+        "clientHeight": 948
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "projects",
+      "bottomPanel": "closed",
+      "scrollHeight": 1613,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 1549,
+        "top": 40,
+        "bottom": 1589,
+        "scrollHeight": 1549,
+        "clientHeight": 1549
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "workspaces",
+      "bottomPanel": "closed",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 656,
+        "top": 40,
+        "bottom": 696,
+        "scrollHeight": 656,
+        "clientHeight": 656
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": false
+    },
+    {
+      "route": "executions",
+      "bottomPanel": "closed",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 656,
+        "top": 40,
+        "bottom": 696,
+        "scrollHeight": 656,
+        "clientHeight": 656
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": false
+    },
+    {
+      "route": "terminals",
+      "bottomPanel": "closed",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 656,
+        "top": 40,
+        "bottom": 696,
+        "scrollHeight": 656,
+        "clientHeight": 656
+      },
+      "panel": null,
+      "terminalHost": {
+        "height": 323,
+        "top": 270,
+        "bottom": 593
+      },
+      "pageScrolls": false
+    },
+    {
+      "route": "processes",
+      "bottomPanel": "closed",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 656,
+        "top": 40,
+        "bottom": 696,
+        "scrollHeight": 656,
+        "clientHeight": 656
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": false
+    },
+    {
+      "route": "ports",
+      "bottomPanel": "closed",
+      "scrollHeight": 894,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 830,
+        "top": 40,
+        "bottom": 870,
+        "scrollHeight": 830,
+        "clientHeight": 830
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "repositories",
+      "bottomPanel": "closed",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 656,
+        "top": 40,
+        "bottom": 696,
+        "scrollHeight": 656,
+        "clientHeight": 656
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": false
+    },
+    {
+      "route": "environments",
+      "bottomPanel": "closed",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 656,
+        "top": 40,
+        "bottom": 696,
+        "scrollHeight": 656,
+        "clientHeight": 656
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": false
+    },
+    {
+      "route": "workflows",
+      "bottomPanel": "closed",
+      "scrollHeight": 765,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 701,
+        "top": 40,
+        "bottom": 741,
+        "scrollHeight": 701,
+        "clientHeight": 701
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "files",
+      "bottomPanel": "closed",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 656,
+        "top": 40,
+        "bottom": 696,
+        "scrollHeight": 656,
+        "clientHeight": 656
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": false
+    },
+    {
+      "route": "notifications",
+      "bottomPanel": "closed",
+      "scrollHeight": 829,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 765,
+        "top": 40,
+        "bottom": 805,
+        "scrollHeight": 765,
+        "clientHeight": 765
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "settings",
+      "bottomPanel": "closed",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 656,
+        "top": 40,
+        "bottom": 696,
+        "scrollHeight": 656,
+        "clientHeight": 656
+      },
+      "panel": null,
+      "terminalHost": null,
+      "pageScrolls": false
+    },
+    {
+      "route": "overview",
+      "bottomPanel": "open",
+      "scrollHeight": 1292,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 948,
+        "top": 40,
+        "bottom": 988,
+        "scrollHeight": 948,
+        "clientHeight": 948
+      },
+      "panel": {
+        "height": 280,
+        "top": 988,
+        "bottom": 1268
+      },
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "projects",
+      "bottomPanel": "open",
+      "scrollHeight": 1893,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 1549,
+        "top": 40,
+        "bottom": 1589,
+        "scrollHeight": 1549,
+        "clientHeight": 1549
+      },
+      "panel": {
+        "height": 280,
+        "top": 1589,
+        "bottom": 1869
+      },
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "workspaces",
+      "bottomPanel": "open",
+      "scrollHeight": 740,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 396,
+        "top": 40,
+        "bottom": 436,
+        "scrollHeight": 396,
+        "clientHeight": 396
+      },
+      "panel": {
+        "height": 280,
+        "top": 436,
+        "bottom": 716
+      },
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "executions",
+      "bottomPanel": "open",
+      "scrollHeight": 939,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 595,
+        "top": 40,
+        "bottom": 635,
+        "scrollHeight": 595,
+        "clientHeight": 595
+      },
+      "panel": {
+        "height": 280,
+        "top": 635,
+        "bottom": 915
+      },
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "terminals",
+      "bottomPanel": "open",
+      "scrollHeight": 946,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 602,
+        "top": 40,
+        "bottom": 642,
+        "scrollHeight": 602,
+        "clientHeight": 602
+      },
+      "panel": {
+        "height": 280,
+        "top": 642,
+        "bottom": 922
+      },
+      "terminalHost": {
+        "height": 323,
+        "top": 270,
+        "bottom": 593
+      },
+      "pageScrolls": true
+    },
+    {
+      "route": "processes",
+      "bottomPanel": "open",
+      "scrollHeight": 930,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 586,
+        "top": 40,
+        "bottom": 626,
+        "scrollHeight": 586,
+        "clientHeight": 586
+      },
+      "panel": {
+        "height": 280,
+        "top": 626,
+        "bottom": 906
+      },
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "ports",
+      "bottomPanel": "open",
+      "scrollHeight": 1174,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 830,
+        "top": 40,
+        "bottom": 870,
+        "scrollHeight": 830,
+        "clientHeight": 830
+      },
+      "panel": {
+        "height": 280,
+        "top": 870,
+        "bottom": 1150
+      },
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "repositories",
+      "bottomPanel": "open",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 376,
+        "top": 40,
+        "bottom": 416,
+        "scrollHeight": 376,
+        "clientHeight": 376
+      },
+      "panel": {
+        "height": 280,
+        "top": 416,
+        "bottom": 696
+      },
+      "terminalHost": null,
+      "pageScrolls": false
+    },
+    {
+      "route": "environments",
+      "bottomPanel": "open",
+      "scrollHeight": 781,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 437,
+        "top": 40,
+        "bottom": 477,
+        "scrollHeight": 437,
+        "clientHeight": 437
+      },
+      "panel": {
+        "height": 280,
+        "top": 477,
+        "bottom": 757
+      },
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "workflows",
+      "bottomPanel": "open",
+      "scrollHeight": 1045,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 701,
+        "top": 40,
+        "bottom": 741,
+        "scrollHeight": 701,
+        "clientHeight": 701
+      },
+      "panel": {
+        "height": 280,
+        "top": 741,
+        "bottom": 1021
+      },
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "files",
+      "bottomPanel": "open",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 376,
+        "top": 40,
+        "bottom": 416,
+        "scrollHeight": 376,
+        "clientHeight": 376
+      },
+      "panel": {
+        "height": 280,
+        "top": 416,
+        "bottom": 696
+      },
+      "terminalHost": null,
+      "pageScrolls": false
+    },
+    {
+      "route": "notifications",
+      "bottomPanel": "open",
+      "scrollHeight": 1109,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 765,
+        "top": 40,
+        "bottom": 805,
+        "scrollHeight": 765,
+        "clientHeight": 765
+      },
+      "panel": {
+        "height": 280,
+        "top": 805,
+        "bottom": 1085
+      },
+      "terminalHost": null,
+      "pageScrolls": true
+    },
+    {
+      "route": "settings",
+      "bottomPanel": "open",
+      "scrollHeight": 720,
+      "innerHeight": 720,
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "content": {
+        "height": 376,
+        "top": 40,
+        "bottom": 416,
+        "scrollHeight": 376,
+        "clientHeight": 376
+      },
+      "panel": {
+        "height": 280,
+        "top": 416,
+        "bottom": 696
+      },
+      "terminalHost": null,
+      "pageScrolls": false
+    }
+  ]
+}

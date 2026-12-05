@@ -1,0 +1,408 @@
+/*
+ * Terminals v2 (docs/design/10-layout-redesign.md §E1): a `workbench` page. The screen is a column
+ * of one 36px TermBar and a grid that takes everything below it; each pane fills its cell, so the
+ * xterm host is as tall as the window allows (AC-8) and refits through its ResizeObserver.
+ */
+.dwp-term-screen {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+}
+
+/* Loading / empty / error: the only part of this screen that scrolls. */
+.dwp-term-state {
+  min-height: 0;
+  flex: 1 1 0;
+  padding: var(--dwp-gutter);
+}
+
+/* --- TermBar ------------------------------------------------------------------------------- */
+.dwp-termbar {
+  display: flex;
+  height: var(--dwp-bar-height);
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+  padding-inline: var(--dwp-gutter);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+  background: var(--dwp-bg);
+}
+
+/* Focus hides the shell chrome and floats the exit pill over the top right corner of the page:
+   keep that corner free so the pill (about 13rem with its key hint, 7rem without) never covers a
+   button. */
+.dwp-app-layout:is([data-view='focus'], [data-view='fullscreen']) .dwp-termbar {
+  padding-right: calc(var(--dwp-gutter) + 13.5rem);
+}
+
+.dwp-termbar-spacer {
+  flex: 1 1 0;
+}
+
+.dwp-termbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-term-split-select {
+  width: 6.5rem;
+}
+
+/* Session tabs: one row, scrolls sideways instead of wrapping (a second row would cost height). */
+.dwp-term-tabs-nav {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dwp-control-border) transparent;
+}
+
+.dwp-term-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--dwp-gap-tight);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-term-tab {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  height: var(--dwp-control-height-sm);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-term-tab.is-active {
+  border-color: var(--dwp-primary);
+  background: var(--dwp-primary-bg);
+}
+
+.dwp-term-tab.is-renaming {
+  padding: 0 var(--dwp-space-1);
+}
+
+.dwp-term-tab-main {
+  display: inline-flex;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+  padding: 0 var(--dwp-space-2);
+  border: 0;
+  border-radius: var(--dwp-radius);
+  background: transparent;
+  color: var(--dwp-text);
+  font: inherit;
+  font-size: var(--dwp-font-size-meta);
+  cursor: pointer;
+}
+
+.dwp-term-tab.is-active .dwp-term-tab-main {
+  font-weight: 600;
+}
+
+.dwp-term-tab-main:focus-visible {
+  outline: var(--dwp-focus-width) solid var(--dwp-primary);
+  outline-offset: var(--dwp-focus-offset);
+}
+
+.dwp-term-dot {
+  flex: 0 0 var(--dwp-status-dot-size);
+  width: var(--dwp-status-dot-size);
+  height: var(--dwp-status-dot-size);
+  border-radius: 50%;
+  background: var(--dwp-status-color);
+}
+
+.dwp-term-tab-name {
+  overflow: hidden;
+  max-width: 20ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-term-tab-state,
+.dwp-term-tab-pane {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  white-space: nowrap;
+}
+
+.dwp-term-tab-state::before {
+  content: '· ';
+}
+
+.dwp-term-tab-action.ant-btn {
+  width: var(--dwp-control-height-sm);
+  min-width: var(--dwp-control-height-sm);
+  height: var(--dwp-control-height-sm);
+}
+
+.dwp-term-rename {
+  display: flex;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-term-tabs-narrow {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-term-session-select {
+  min-width: 0;
+  flex: 1;
+}
+
+/* --- Panes ---------------------------------------------------------------------------------- */
+.dwp-term-grid {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  gap: var(--dwp-gap-tight);
+  /* No vertical padding: every pixel of height goes to the terminals (AC-8). */
+  padding: 0 var(--dwp-gutter);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.dwp-term-grid.is-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dwp-term-grid.is-rows {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.dwp-term-grid.is-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.dwp-term-pane-frame {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-term-pane-head {
+  display: flex;
+  height: var(--dwp-space-6);
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+  font-size: var(--dwp-font-size-meta);
+}
+
+.dwp-term-pane-head > .ant-typography {
+  margin: 0;
+  min-width: 0;
+}
+
+.dwp-term-pane-index,
+.dwp-term-pane-badge {
+  flex: none;
+  padding: 0 var(--dwp-space-2);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-term-pane-badge {
+  border-color: var(--dwp-primary);
+  background: var(--dwp-primary-bg);
+  font-weight: 600;
+}
+
+/* Footer: project and folder of the session; the folder gives way first. */
+.dwp-term-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-term-meta-project {
+  flex: none;
+  color: var(--dwp-text);
+}
+
+.dwp-term-meta-cwd {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--dwp-font-family-code);
+  text-overflow: ellipsis;
+}
+
+.dwp-term-code {
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-term-lost {
+  min-height: 0;
+  overflow: auto;
+  padding: var(--dwp-pad-form);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-term-alert-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-term-lost-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-gap-inline);
+}
+
+/* Display settings popover */
+.dwp-term-settings {
+  display: flex;
+  width: min(340px, 80vw);
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+}
+
+.dwp-term-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-3);
+}
+
+/* Profiles drawer */
+.dwp-term-profiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+}
+
+.dwp-term-profile-list,
+.dwp-term-shell-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-term-profile,
+.dwp-term-shell-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-2) var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius);
+  background: var(--dwp-surface);
+}
+
+.dwp-term-profile-main,
+.dwp-term-shell-main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  overflow-wrap: anywhere;
+}
+
+.dwp-term-profile-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-term-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-term-form-title.ant-typography {
+  margin: 0;
+}
+
+.dwp-term-form-actions {
+  display: flex;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-term-env-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-term-env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-term-env-row .ant-form-item {
+  margin-bottom: 0;
+}
+
+@media (max-width: 768px) {
+  .dwp-term-split-select {
+    display: none;
+  }
+
+  .dwp-app-layout:is([data-view='focus'], [data-view='fullscreen']) .dwp-termbar {
+    padding-right: calc(var(--dwp-gutter) + 8.5rem);
+  }
+}
+
+/* antd's placeholder colour is too faint on both themes; keep it readable (WCAG AA). */
+.dwp-term-dialog .ant-select-placeholder,
+.dwp-term-dialog .ant-select-selection-placeholder {
+  color: var(--dwp-text-secondary);
+}
+
+/* Unavailable shell: warning icon + text on a neutral tag (the stock warning tag fails contrast in light mode). */
+.dwp-term-warn-tag.ant-tag {
+  border-color: var(--dwp-caution);
+  background: transparent;
+  color: var(--dwp-text);
+}
+
+.dwp-term-warn-tag .anticon {
+  color: var(--dwp-caution);
+}
+
+/* Confirmations must never be wider than a phone screen (they would add a horizontal scrollbar). */
+.dwp-term-popconfirm {
+  max-width: min(340px, calc(100vw - 24px));
+}

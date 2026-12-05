@@ -1,0 +1,75 @@
+import type { Dictionary, ViDictionary } from '../../types';
+import { common } from './common';
+import { reposGit } from './repos-git';
+import { reposRepo } from './repos-repo';
+import { reposAdv } from './repos-adv';
+import { errGit } from './err-git';
+import { errRepo } from './err-repo';
+import { errAdv } from './err-adv';
+import { errors } from './errors';
+import { errEnv } from './err-env';
+import { errFiles } from './err-files';
+import { errSettings } from './err-settings';
+import { errWorkspace } from './err-workspace';
+import { errWorkflow } from './err-workflow';
+import { errMisc } from './err-misc';
+import { environments } from './environments';
+import { files } from './files';
+import { projects } from './projects';
+import { actions } from './actions';
+import { overview } from './overview';
+import { apiText } from './api';
+import { ds } from './ds';
+import { executions } from './executions';
+import { notifications } from './notifications';
+import { ports } from './ports';
+import { processes } from './processes';
+import { workflows } from './workflows';
+import { workspaces } from './workspaces';
+import { list } from './list';
+import { monitoring } from './monitoring';
+import { panels } from './panels';
+import { repos } from './repos';
+import { settings } from './settings';
+import { shell } from './shell';
+import { terminals } from './terminals';
+import { viewmode } from './viewmode';
+
+/** Must provide exactly the keys of `vi`: a missing key is a type error. */
+export const en: Dictionary<ViDictionary> = {
+  ...common,
+  ...shell,
+  ...ds,
+  ...executions,
+  ...notifications,
+  ...ports,
+  ...processes,
+  ...workflows,
+  ...workspaces,
+  ...list,
+  ...monitoring,
+  ...panels,
+  ...repos,
+  ...settings,
+  ...terminals,
+  ...viewmode,
+  ...errors,
+  ...errEnv,
+  ...errFiles,
+  ...errSettings,
+  ...errWorkspace,
+  ...errWorkflow,
+  ...errMisc,
+  ...environments,
+  ...files,
+  ...projects,
+  ...actions,
+  ...overview,
+  ...apiText,
+  ...reposGit,
+  ...reposRepo,
+  ...reposAdv,
+  ...errGit,
+  ...errRepo,
+  ...errAdv,
+};

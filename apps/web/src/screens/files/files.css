@@ -1,0 +1,301 @@
+/* Files screen: folder list + text editor */
+.dwp-files-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: var(--dwp-space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+@media (max-width: 1024px) {
+  .dwp-files-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dwp-files-toolbar-label {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-files-project-select {
+  min-width: 220px;
+  max-width: 100%;
+}
+
+.dwp-files-search,
+.dwp-files-newfile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-files-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-files-search-row .ant-input,
+.dwp-files-search-row .ant-input-affix-wrapper {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.dwp-files-newfile-label {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-files-hint {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.dwp-files-preview {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--dwp-text-secondary);
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-files-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--dwp-space-1);
+  overflow-wrap: anywhere;
+}
+
+.dwp-files-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-files-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.dwp-files-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--dwp-space-2);
+  padding: 0 var(--dwp-space-1);
+  border-radius: var(--dwp-radius-sm);
+  min-width: 0;
+}
+
+.dwp-files-entry.is-selected {
+  background: var(--dwp-primary-bg);
+}
+
+.dwp-files-entry-button.ant-btn {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: left;
+}
+
+.dwp-files-entry-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.dwp-files-entry-blocked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-files-entry-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-files-entry-reason {
+  flex: 1 1 100%;
+  padding: 0 var(--dwp-space-2) var(--dwp-space-1);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-files-tag {
+  padding: 0 var(--dwp-space-1);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  color: var(--dwp-text);
+}
+
+/* Editor */
+.dwp-files-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-files-editor-head .ant-typography {
+  overflow-wrap: anywhere;
+}
+
+.dwp-files-editor-meta {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-files-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-files-state {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.dwp-files-code {
+  display: flex;
+  min-width: 0;
+  border: var(--dwp-border-width) solid var(--dwp-control-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+  line-height: 20px;
+}
+
+.dwp-files-gutter,
+.dwp-files-textarea {
+  margin: 0;
+  padding: var(--dwp-space-2);
+  font: inherit;
+  line-height: 20px;
+  height: min(60vh, 480px);
+}
+
+.dwp-files-gutter {
+  flex: 0 0 auto;
+  min-width: 4ch;
+  overflow: hidden;
+  text-align: right;
+  color: var(--dwp-text-secondary);
+  background: var(--dwp-hover);
+  border-right: var(--dwp-border-width) solid var(--dwp-border);
+  user-select: none;
+}
+
+.dwp-files-textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  resize: none;
+  overflow: auto;
+  white-space: pre;
+  border: 0;
+  outline-offset: -2px;
+  color: var(--dwp-text);
+  background: transparent;
+  tab-size: 2;
+}
+
+.dwp-files-editors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-files-editor-select {
+  min-width: 200px;
+  max-width: 100%;
+}
+
+.dwp-files-editor-status {
+  margin: 0;
+  padding-left: var(--dwp-space-4);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.dwp-files-backups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-files-conflict-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--dwp-space-1) var(--dwp-space-3);
+  margin: var(--dwp-space-3) 0;
+}
+
+.dwp-files-conflict-meta dt {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-files-conflict-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dwp-files-conflict-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  margin-bottom: var(--dwp-space-3);
+}
+
+.dwp-files-disk-preview {
+  max-height: 220px;
+  margin: 0;
+  padding: var(--dwp-space-2);
+  overflow: auto;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+  white-space: pre;
+}
+
+.dwp-files-conflict-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  margin-top: var(--dwp-space-3);
+  white-space: normal;
+}
+
+.dwp-files-failure {
+  min-width: 0;
+}
+
+/* Placeholder text keeps AA contrast on both themes. */
+.dwp-files-project-select .ant-select-placeholder,
+.dwp-files-editor-select .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}

@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "baseUrl": ".",
+    "paths": {
+      "@dwp/contracts": ["packages/contracts/src/index.ts"],
+      "@dwp/contracts/*": ["packages/contracts/src/*"],
+      "@dwp/core": ["packages/core/src/index.ts"],
+      "@dwp/core/*": ["packages/core/src/*"],
+      "@dwp/host": ["packages/host/src/index.ts"],
+      "@dwp/host/*": ["packages/host/src/*"],
+      "@dwp/storage": ["packages/storage/src/index.ts"],
+      "@dwp/storage/*": ["packages/storage/src/*"],
+      "@dwp/modules": ["packages/modules/src/index.ts"],
+      "@dwp/modules/*": ["packages/modules/src/*"]
+    }
+  }
+}

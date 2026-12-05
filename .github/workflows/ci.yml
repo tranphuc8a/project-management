@@ -1,0 +1,137 @@
+name: CI
+
+# Developer Workspace Portal (npm workspaces, Node >= 22, Fastify API + React/Vite web).
+#
+# Nền tảng:
+#   - ubuntu-latest  : chạy toàn bộ typecheck / lint / vitest / build + e2e (job `e2e`).
+#   - windows-latest : chạy typecheck / lint / build và các suite vitest KHÔNG phụ thuộc Linux.
+#
+# Vì sao Windows chỉ chạy một phần vitest: tầng host/process/ports chỉ có driver Linux
+# (`packages/host/src/linux`, đọc `/proc/<pid>/stat`, `/proc/net/tcp`; Windows trả
+# UnsupportedPlatformError và route trả 501). Nhiều test trong `packages/host/test`,
+# `packages/modules/test` và `apps/server/test` còn dùng `/proc`, tín hiệu POSIX
+# (SIGTERM/SIGKILL tới process group), `chmod`/mode 0600, `mkfifo`, script `#!/bin/sh`,
+# symlink tới `/etc/passwd`, `GIT_CONFIG_GLOBAL=/dev/null` và hầu hết CHƯA có guard
+# `process.platform` (chỉ `packages/storage/test/environments/repository.test.ts` và
+# `packages/modules/test/profiles/service.test.ts` có guard). Vì vậy:
+#   - Bước "Vitest (Windows, suite độc lập nền tảng)" là cổng chặn: core, storage, web, config.
+#   - Bước "Vitest (Windows, Linux-only, tham khảo)" chạy host/modules/server với
+#     continue-on-error để thu bằng chứng; KHÔNG được coi là bằng chứng hỗ trợ Windows.
+# Terminal PTY (US3, @lydell/node-pty + xterm.js) chưa triển khai nên chưa có job PTY nào.
+# Xem docs/13-ci-and-platform-notes.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: '1'
+  FORCE_COLOR: '0'
+
+jobs:
+  verify:
+    name: verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Tắt chuyển đổi CRLF (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cài dependency
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Vitest (toàn bộ)
+        if: runner.os == 'Linux'
+        run: npm test
+
+      - name: Vitest (Windows, suite độc lập nền tảng)
+        if: runner.os == 'Windows'
+        run: npx vitest run packages/core packages/storage apps/web/test apps/server/test/analytics/config.test.ts
+
+      - name: Vitest (Windows, Linux-only, tham khảo - không chặn)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        run: npx vitest run packages/host packages/modules apps/server/test
+
+      - name: Build
+        run: npm run build
+
+  e2e:
+    # Bộ e2e (~600 test, workers: 1) chạy quá 40 phút trên một runner; chia 4 phần song song.
+    name: e2e (ubuntu-latest, ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cài dependency
+        run: npm ci
+
+      - name: Cache trình duyệt Playwright
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      # Playwright config chỉ dùng channel chrome khi PLAYWRIGHT_CHANNEL=chrome; ở đây dùng Chromium của Playwright.
+      - name: Cài Chromium cho Playwright
+        run: npx playwright install --with-deps chromium
+
+      # Config tự dựng API (7806) + Vite (5186) cô lập với data dir tạm; workers: 1, retries: 1 khi CI.
+      - name: Playwright e2e
+        env:
+          CI: '1'
+          PLAYWRIGHT_HTML_OPEN: never
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/4 --reporter=list,html
+
+      - name: Upload kết quả e2e khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts-${{ matrix.shard }}
+          path: |
+            apps/web/test-results
+            apps/web/playwright-report
+            test-results
+            playwright-report
+          if-no-files-found: ignore
+          retention-days: 7

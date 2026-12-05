@@ -1,0 +1,1284 @@
+/* Repositories screen: changes, diff, commit, history, branches. */
+.dwp-git-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 4fr) minmax(0, 6fr);
+  gap: var(--dwp-space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+.dwp-git-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-git-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--dwp-control-height);
+  font-weight: 600;
+}
+
+.dwp-git-select {
+  min-width: 240px;
+}
+
+.dwp-git-select .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-git-chip.ant-tag {
+  margin-inline-start: var(--dwp-space-2);
+}
+
+.dwp-git-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-git-group-title.ant-typography {
+  margin: 0;
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-git-files,
+.dwp-git-branches,
+.dwp-git-history,
+.dwp-git-danger-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-git-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1) var(--dwp-space-2);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-left: var(--dwp-active-bar-width) solid var(--dwp-border);
+  min-width: 0;
+}
+
+.dwp-git-file.is-selected {
+  border-left-color: var(--dwp-primary);
+  background: var(--dwp-hover);
+}
+
+.dwp-git-file-button {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: baseline;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--dwp-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dwp-git-file-button:focus-visible {
+  outline: none;
+  box-shadow: var(--dwp-focus-ring);
+}
+
+.dwp-git-kind {
+  flex: none;
+  width: 1.4em;
+  font-family: var(--dwp-font-family-code);
+  font-weight: 700;
+  text-align: center;
+}
+
+.dwp-git-path {
+  min-width: 0;
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.dwp-git-kind-label {
+  flex: none;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-diff {
+  max-height: 520px;
+  overflow: auto;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-diff:focus-visible {
+  outline: none;
+  box-shadow: var(--dwp-focus-ring);
+}
+
+.dwp-diff-line {
+  display: grid;
+  grid-template-columns: 4.5ch 4.5ch 2ch max-content;
+  min-width: 100%;
+  width: max-content;
+  color: var(--dwp-text);
+}
+
+.dwp-diff-no,
+.dwp-diff-sym {
+  padding: 0 var(--dwp-space-1);
+  color: var(--dwp-text-secondary);
+  text-align: right;
+  user-select: none;
+}
+
+.dwp-diff-sym {
+  text-align: center;
+  font-weight: 700;
+  color: var(--dwp-text);
+}
+
+.dwp-diff-text {
+  padding-inline-end: var(--dwp-space-3);
+  white-space: pre;
+  font-family: inherit;
+}
+
+.dwp-diff-line.is-add {
+  background: color-mix(in srgb, #3fb950 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-line.is-del {
+  background: color-mix(in srgb, #f85149 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-line.is-hunk {
+  background: var(--dwp-hover);
+  font-weight: 600;
+}
+
+.dwp-diff-line.is-hunk .dwp-diff-text,
+.dwp-diff-line.is-note .dwp-diff-text {
+  font-style: italic;
+}
+
+.dwp-diff-hint {
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-git-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-git-commit {
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-left: var(--dwp-active-bar-width) solid var(--dwp-border);
+}
+
+.dwp-git-commit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dwp-space-1) var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-git-subject {
+  overflow-wrap: anywhere;
+}
+
+.dwp-git-commit-meta {
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-git-branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1) var(--dwp-space-3);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-left: var(--dwp-active-bar-width) solid var(--dwp-border);
+  min-width: 0;
+}
+
+.dwp-git-branch-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1);
+  overflow-wrap: anywhere;
+}
+
+.dwp-git-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-git-create {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-git-danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-2);
+  border: var(--dwp-border-width) dashed var(--dwp-caution);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-git-danger > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.dwp-git-danger-note {
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-git-consequences li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dwp-git-file-list,
+.dwp-git-consequences {
+  margin: var(--dwp-space-1) 0 0;
+  padding-inline-start: var(--dwp-space-4);
+  max-height: 200px;
+  overflow: auto;
+}
+
+.dwp-git-file-list {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.dwp-git-file-list code {
+  overflow-wrap: anywhere;
+}
+
+.dwp-git-dialog-block {
+  margin-bottom: var(--dwp-space-3);
+}
+
+.dwp-git-alert-text {
+  margin: 0 0 var(--dwp-space-1);
+}
+
+.dwp-git-stderr {
+  margin: var(--dwp-space-1) 0 0;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-git-remote-branches summary {
+  cursor: pointer;
+  margin-bottom: var(--dwp-space-1);
+}
+
+@media (max-width: 1024px) {
+  .dwp-git-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tabs must fit a 390px viewport without the overflow menu (it breaks the tablist semantics). */
+.dwp-git-tabs .ant-tabs-tab {
+  padding-inline: var(--dwp-space-2);
+}
+
+.dwp-git-tabs .ant-tabs-tab + .ant-tabs-tab {
+  margin-inline-start: var(--dwp-space-2);
+}
+
+/* --- Independent repositories: forms, tabs, sync, clone ----------------------------------- */
+.dwp-repo-form,
+.dwp-repo-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-repo-tag-filter.ant-input-affix-wrapper {
+  width: 160px;
+  max-width: 100%;
+}
+
+.dwp-repo-tag-missing.ant-tag {
+  border-color: var(--dwp-caution);
+  color: var(--dwp-text);
+  font-weight: 600;
+}
+
+.dwp-repo-missing-note.ant-typography {
+  color: var(--dwp-text);
+  font-weight: 600;
+}
+
+.dwp-repo-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  min-width: 0;
+}
+
+.dwp-repo-help {
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-repo-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-repo-effects {
+  margin: var(--dwp-space-1) 0 0;
+  padding-inline-start: var(--dwp-space-4);
+}
+
+.dwp-repo-inline-editor {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+  padding: var(--dwp-space-2);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-git-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-repo-urls {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dwp-repo-branch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-repo-radios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-repo-sync-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-2) var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  min-width: 0;
+}
+
+/* Clone job */
+.dwp-clone-job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-clone-job + .dwp-clone-job {
+  padding-top: var(--dwp-space-2);
+  border-top: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-clone-job-head {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dwp-clone-job-url {
+  overflow-wrap: anywhere;
+}
+
+/* Git tabs: the strip itself is the shared TabStrip (design-system/layout); only the panel gap is local. */
+.dwp-repo-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-repo-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-repo-tabpanel[hidden] {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .dwp-repo-form-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dwp-git-select {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+/* --- Repository page (LR-5): workbench, bar, strip, tabs, panes --------------------------- */
+
+.dwp-repo-screen,
+.dwp-repo-view {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The one scroll area of a tab that reads top to bottom (branches, advanced, stash...). */
+.dwp-repo-flow {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--dwp-gap-block);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--dwp-pad-pane);
+  overflow: auto;
+}
+
+.dwp-repo-flow > * {
+  flex: 0 0 auto;
+}
+
+.dwp-repo-sections.ant-radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-1);
+
+  /* The switch stays in view while a long section scrolls under it. */
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  padding-block: var(--dwp-space-1);
+  background: var(--dwp-bg);
+}
+
+.dwp-repo-tabs.dwp-tabs {
+  flex: 1 1 0;
+  gap: 0;
+  min-height: 0;
+}
+
+.dwp-repo-tabs .dwp-tabs-strip {
+  padding-inline: var(--dwp-gutter);
+}
+
+.dwp-repo-tabpanel.dwp-tabpanel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dwp-repo-tabpanel.dwp-tabpanel[hidden] {
+  display: none;
+}
+
+/* RepoBar pieces that live in the page bar's slots. */
+.dwp-repobar {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-repobar-name {
+  min-width: 0;
+  max-width: 24ch;
+  overflow: hidden;
+  color: var(--dwp-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.dwp-repobar .ant-tag,
+.dwp-repobar-chip.ant-tag {
+  margin: 0;
+}
+
+.dwp-repobar-branch.ant-btn {
+  min-width: 0;
+  max-width: 24ch;
+}
+
+.dwp-repobar-branch code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dwp-repobar-extra {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dwp-text-secondary);
+  text-overflow: ellipsis;
+}
+
+.dwp-repobar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-space-1);
+}
+
+/* The summary of the bar is hidden on narrow pages; the repository bar keeps its name there. */
+.dwp-page-summary:has(.dwp-repobar) {
+  display: flex;
+  align-items: center;
+}
+
+/* Below 900px the repository bar needs the room: the route title stays for screen readers only. */
+@container dwp-page (max-width: 899px) {
+  .dwp-page-bar:has(.dwp-repobar) .dwp-page-title,
+  .dwp-page-bar:has(.dwp-repobar) .dwp-page-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+@container dwp-page (max-width: 639px) {
+  .dwp-repobar-extra,
+  .dwp-repobar .ant-tag:not(.dwp-repobar-chip) {
+    display: none;
+  }
+
+  .dwp-repobar-name {
+    min-width: 6ch;
+    max-width: 14ch;
+  }
+
+  .dwp-repobar-sync-badge,
+  .dwp-repobar-branch code {
+    display: none;
+  }
+}
+
+.dwp-repo-info {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--dwp-space-1) var(--dwp-space-3);
+  max-width: min(420px, 80vw);
+  margin: 0;
+}
+
+.dwp-repo-info dt {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-repo-info dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dwp-repo-sync-drawer .ant-drawer-content-wrapper {
+  max-width: 100vw;
+}
+
+.dwp-git-output {
+  max-height: none;
+}
+
+/* One-line notices (merge in progress, failed operation, conflicts). */
+.dwp-repo-strip {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-repo-notice {
+  min-width: 0;
+  background: color-mix(in srgb, var(--dwp-caution) 12%, var(--dwp-surface));
+}
+
+.dwp-repo-notice[data-type='error'] {
+  background: color-mix(in srgb, #f85149 12%, var(--dwp-surface));
+}
+
+.dwp-repo-notice-line {
+  display: flex;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  min-height: var(--dwp-row-height, 32px);
+  padding: 0 var(--dwp-gutter);
+}
+
+.dwp-repo-notice-icon {
+  flex: none;
+}
+
+.dwp-repo-notice-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-repo-notice-details {
+  max-height: 30vh;
+  padding: var(--dwp-space-1) var(--dwp-gutter) var(--dwp-space-2);
+}
+
+/* --- Changes tab ----------------------------------------------------------------------------- */
+.dwp-changes-tab {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-changes-files {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-changes-list {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-changes-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-changes-toolbar .ant-input-affix-wrapper {
+  flex: 1 1 0;
+  min-width: 80px;
+}
+
+.dwp-changes-bulk {
+  display: inline-flex;
+  flex: none;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-pane-toggles {
+  display: inline-flex;
+  flex: none;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-changes-empty,
+.dwp-changes-note {
+  display: block;
+  padding: var(--dwp-space-2);
+}
+
+.dwp-vrows {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-vrows-inner {
+  position: relative;
+  min-width: 100%;
+}
+
+.dwp-cgroup,
+.dwp-cfile {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.dwp-cgroup-cell {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  padding-inline: var(--dwp-space-2);
+  background: var(--dwp-hover);
+  height: 100%;
+}
+
+.dwp-cgroup-toggle,
+.dwp-commit-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dwp-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dwp-cgroup-toggle:focus-visible,
+.dwp-commit-toggle:focus-visible,
+.dwp-cfile-select:focus-visible {
+  outline: none;
+  box-shadow: var(--dwp-focus-ring);
+}
+
+.dwp-cfile {
+  border-left: var(--dwp-active-bar-width) solid transparent;
+  padding-inline-end: var(--dwp-space-1);
+}
+
+.dwp-cfile:hover {
+  background: var(--dwp-hover);
+}
+
+.dwp-cfile.is-selected {
+  border-left-color: var(--dwp-primary);
+  background: var(--dwp-primary-bg);
+}
+
+.dwp-cfile-main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.dwp-cfile-select {
+  display: flex;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--dwp-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--dwp-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dwp-cfile-path {
+  display: inline-flex;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+  white-space: nowrap;
+}
+
+.dwp-cfile-dir {
+  overflow: hidden;
+  color: var(--dwp-text-secondary);
+  text-overflow: ellipsis;
+}
+
+.dwp-cfile-name {
+  flex: none;
+}
+
+.dwp-cfile-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dwp-space-1);
+}
+
+/* Row buttons show on hover, focus, selection (and always where there is no hover). */
+.dwp-cfile .dwp-cfile-actions .ant-btn {
+  opacity: 0;
+}
+
+.dwp-cfile:hover .dwp-cfile-actions .ant-btn,
+.dwp-cfile:focus-within .dwp-cfile-actions .ant-btn,
+.dwp-cfile.is-selected .dwp-cfile-actions .ant-btn {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .dwp-cfile .dwp-cfile-actions .ant-btn {
+    opacity: 1;
+  }
+}
+
+.dwp-git-kind.is-added {
+  color: #3fb950;
+}
+
+.dwp-git-kind.is-deleted,
+.dwp-git-kind.is-conflict {
+  color: #f85149;
+}
+
+/* Commit dock. */
+.dwp-commit-dock {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-top: var(--dwp-border-width) solid var(--dwp-border);
+  background: var(--dwp-surface);
+}
+
+.dwp-commit-head,
+.dwp-commit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-commit-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-commit-hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--dwp-font-size-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-commit-reason {
+  font-size: var(--dwp-font-size-caption);
+}
+
+/* --- Diff ----------------------------------------------------------------------------------- */
+.dwp-diff-pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container: dwp-diff / inline-size;
+}
+
+/* A narrow diff header gives the path its own line. */
+@container dwp-diff (max-width: 520px) {
+  .dwp-diff-head {
+    flex-wrap: wrap;
+    padding-block: var(--dwp-space-1);
+  }
+
+  .dwp-diff-title {
+    flex: 1 1 100%;
+  }
+
+  .dwp-diff-tools {
+    margin-left: 0;
+  }
+}
+
+.dwp-diff-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+  min-height: var(--dwp-bar-height);
+  padding: 0 var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-diff-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-diff-detail,
+.dwp-diff-counts {
+  flex: none;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  white-space: nowrap;
+}
+
+.dwp-diff-tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dwp-space-1);
+  margin-left: auto;
+}
+
+.dwp-diff-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-diff-body > .ant-alert {
+  flex: none;
+  margin: var(--dwp-space-1) var(--dwp-space-2) 0;
+}
+
+.dwp-diff-empty {
+  margin: 0;
+  padding: var(--dwp-space-2);
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-diff.dwp-vrows {
+  flex: none;
+  height: clamp(200px, 50vh, 520px);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-diff.dwp-vrows.is-fill {
+  flex: 1 1 0;
+  height: auto;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.dwp-diff-line {
+  --line-bg: var(--dwp-elevated);
+  display: grid;
+  grid-template-columns: 5ch 5ch 2ch minmax(0, 1fr);
+  background: var(--line-bg);
+  color: var(--dwp-text);
+  line-height: 20px;
+}
+
+.dwp-diff-no {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  background: var(--line-bg);
+}
+
+.dwp-diff-no + .dwp-diff-no {
+  left: 5ch;
+}
+
+.dwp-diff-line.is-add {
+  --line-bg: color-mix(in srgb, #3fb950 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-line.is-del {
+  --line-bg: color-mix(in srgb, #f85149 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-line.is-hunk {
+  --line-bg: var(--dwp-hover);
+}
+
+/* --- Commit inspector (History middle pane) ---------------------------------------------- */
+.dwp-inspector {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-inspector-head {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  padding: var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-inspector-title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--dwp-font-size-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.dwp-inspector-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-inspector-actions {
+  margin-left: auto;
+}
+
+.dwp-inspector-info {
+  flex: 0 1 auto;
+  max-height: 40%;
+  padding: var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-inspector-stats {
+  flex: 0 0 auto;
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-commit-files {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.dwp-adv-stat-chip {
+  flex: none;
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  white-space: nowrap;
+}
+
+/* --- History tab ----------------------------------------------------------------------------- */
+.dwp-history-tab {
+  flex: 1 1 0;
+  gap: 0;
+  min-height: 0;
+}
+
+.dwp-history-toolbar {
+  flex: 0 0 auto;
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-history-body {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dwp-history-list {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container: dwp-hist / inline-size;
+}
+
+/* A narrow commit list keeps the subject: author and time go first, then the short hash. */
+@container dwp-hist (max-width: 560px) {
+  .dwp-adv-row .dwp-adv-author,
+  .dwp-adv-row .dwp-adv-cell-meta time {
+    display: none;
+  }
+}
+
+@container dwp-hist (max-width: 420px) {
+  .dwp-adv-row .dwp-adv-sha {
+    display: none;
+  }
+}
+
+@container dwp-hist (max-width: 300px) {
+  .dwp-adv-row .dwp-adv-stat-chip {
+    display: none;
+  }
+}
+
+.dwp-history-toolbar-single {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-history-toolbar-single .dwp-history-toolbar {
+  border-bottom: 0;
+}
+
+.dwp-history-foot {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-top: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-history-compare,
+.dwp-history-single {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--dwp-space-2);
+}
+
+.dwp-history-compare {
+  overflow: hidden;
+}
+
+.dwp-history-single {
+  padding: 0;
+  gap: 0;
+}
+
+.dwp-history-single-head {
+  display: flex;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+/* antd's placeholder grey is below 4.5:1 on the surface; the Git tabs hold many selects. */
+.dwp-repo-flow .ant-select-placeholder,
+.dwp-adv-tab .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}
+
+/* --- Side-by-side diff: two halves per row, each with its own number, symbol and text ------ */
+.dwp-diff-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  line-height: 20px;
+}
+
+.dwp-diff-half {
+  --line-bg: var(--dwp-elevated);
+  display: grid;
+  grid-template-columns: 5ch 2ch minmax(0, 1fr);
+  min-width: 0;
+  background: var(--line-bg);
+  color: var(--dwp-text);
+}
+
+.dwp-diff-half + .dwp-diff-half {
+  border-inline-start: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-diff-half.is-add {
+  --line-bg: color-mix(in srgb, #3fb950 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-half.is-del {
+  --line-bg: color-mix(in srgb, #f85149 18%, var(--dwp-elevated));
+}
+
+.dwp-diff-half.is-empty {
+  --line-bg: var(--dwp-hover);
+}
+
+.dwp-diff-line.is-meta {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline-start: var(--dwp-space-2);
+}
+
+.dwp-diff-half .dwp-diff-no {
+  position: static;
+}
+
+.dwp-diff-half .dwp-diff-text {
+  overflow: hidden;
+}
+
+/* --- Marked files in the Changes list ---------------------------------------------------- */
+.dwp-cfile.is-marked {
+  background: color-mix(in srgb, var(--dwp-primary) 10%, transparent);
+}
+
+.dwp-cfile-mark {
+  flex: none;
+  color: var(--dwp-primary);
+}
+
+.dwp-changes-marked {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+  font-size: var(--dwp-font-size-caption);
+}

@@ -1,0 +1,164 @@
+/* Workflows screens (list, editor, run page) */
+.dwp-wf-description.ant-typography {
+  overflow-wrap: anywhere;
+}
+
+.dwp-wf-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+}
+
+.dwp-wf-node-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+}
+
+.dwp-wf-node-editor legend {
+  padding: 0 var(--dwp-space-1);
+  font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.dwp-wf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--dwp-space-3);
+  min-width: 0;
+}
+
+.dwp-wf-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  min-width: 0;
+}
+
+.dwp-wf-field label {
+  font-size: var(--dwp-font-size-caption);
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-wf-wide {
+  grid-column: 1 / -1;
+}
+
+.dwp-wf-node-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-wf-issues {
+  margin: 0;
+  padding-left: var(--dwp-space-4);
+  overflow-wrap: anywhere;
+}
+
+.dwp-wf-remote {
+  margin: 0 0 var(--dwp-space-1);
+  font-weight: 600;
+}
+
+.dwp-wf-json.ant-input {
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-wf-validation {
+  min-width: 0;
+}
+
+/* Run page */
+.dwp-wf-node-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  margin-top: var(--dwp-space-1);
+}
+
+.dwp-wf-reason.ant-typography {
+  overflow-wrap: anywhere;
+}
+
+.dwp-wf-output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  margin-top: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-wf-output-log {
+  padding: var(--dwp-space-2) var(--dwp-space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dwp-wf-select .ant-select-placeholder,
+.dwp-wf-select.ant-select-disabled .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}
+
+/* Error text keeps full text contrast; the icon and the "Lỗi:" label carry the meaning. */
+.dwp-wf-error.ant-typography {
+  color: var(--dwp-text);
+}
+
+.dwp-wf-error .anticon {
+  color: var(--dwp-danger, currentColor);
+}
+
+/* List screen on the list frame v2 */
+.dwp-wf-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-block);
+  min-width: 0;
+}
+
+.dwp-wf-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+  min-width: 0;
+}
+
+.dwp-wf-stackcell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dwp-wf-clamp.ant-typography {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--dwp-wf-lines, 1);
+  line-clamp: var(--dwp-wf-lines, 1);
+}
+
+.dwp-wf-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+  padding-top: var(--dwp-gap-inline);
+  border-top: var(--dwp-border-width) solid var(--dwp-border);
+}
+
+.dwp-wf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}

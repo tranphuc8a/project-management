@@ -1,0 +1,198 @@
+/* Workspaces screens (list, detail, run state table, dependency layers) */
+.dwp-ws-description.ant-typography {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--dwp-ws-lines, 1);
+  line-clamp: var(--dwp-ws-lines, 1);
+}
+
+.dwp-ws-stackcell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dwp-ws-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-ws-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-ws-confirm {
+  display: block;
+  max-width: 340px;
+}
+
+.dwp-ws-issues {
+  margin: 0 0 var(--dwp-space-2);
+  padding-left: var(--dwp-space-4);
+}
+
+/* Dependency layers: each start layer is a labelled step; dependencies are spelled out in text. */
+.dwp-ws-layers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--dwp-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-ws-layer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  padding: var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+  min-width: 0;
+}
+
+.dwp-ws-layer-title.ant-typography {
+  margin: 0;
+  font-size: var(--dwp-font-size-caption);
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-ws-layer-members {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-ws-layer-member {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  padding: var(--dwp-space-2);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-surface);
+  overflow-wrap: anywhere;
+}
+
+.dwp-ws-deps {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+/* Member editor */
+.dwp-ws-member {
+  align-items: flex-start;
+}
+
+.dwp-ws-deps-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+  margin-top: var(--dwp-space-2);
+  max-width: 520px;
+}
+
+.dwp-ws-deps-label {
+  font-size: var(--dwp-font-size-caption);
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-ws-deps-select {
+  width: 100%;
+}
+
+.dwp-ws-select .ant-select-placeholder,
+.dwp-ws-select.ant-select-disabled .ant-select-placeholder,
+.dwp-ws-deps-select .ant-select-placeholder,
+.dwp-ws-deps-select.ant-select-disabled .ant-select-placeholder {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-ws-override-line,
+.dwp-ws-override-keys {
+  font-size: var(--dwp-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.dwp-ws-override-keys {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-1);
+}
+
+/* Per-member state table: stacked rows with labels on narrow screens (no horizontal scroll). */
+.dwp-ws-table-wrap {
+  min-width: 0;
+}
+
+.dwp-ws-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-ws-table th,
+.dwp-ws-table td {
+  padding: var(--dwp-space-2);
+  border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.dwp-ws-table thead th {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+  font-weight: 600;
+}
+
+.dwp-ws-table tbody th {
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .dwp-ws-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .dwp-ws-table,
+  .dwp-ws-table tbody,
+  .dwp-ws-table tr,
+  .dwp-ws-table th,
+  .dwp-ws-table td {
+    display: block;
+  }
+
+  .dwp-ws-table tr {
+    padding: var(--dwp-space-2) 0;
+    border-bottom: var(--dwp-border-width) solid var(--dwp-border);
+  }
+
+  .dwp-ws-table th,
+  .dwp-ws-table td {
+    border-bottom: 0;
+    padding: var(--dwp-space-1) 0;
+  }
+
+  .dwp-ws-table td::before {
+    content: attr(data-label) ': ';
+    color: var(--dwp-text-secondary);
+    font-size: var(--dwp-font-size-caption);
+  }
+}

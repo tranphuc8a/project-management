@@ -1,0 +1,5 @@
+{
+  "note": "Lines with hard-coded Vietnamese text per file; may only decrease (npm run check:i18n -- --update).",
+  "total": 0,
+  "files": {}
+}
