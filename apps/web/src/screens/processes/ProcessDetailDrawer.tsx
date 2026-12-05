@@ -180,7 +180,14 @@ export function ProcessDetailDrawer({
           ) : null}
           <div>
             <Typography.Text strong>{t('pp.d.command')}</Typography.Text>
-            <pre className="dwp-exec-command">{commandLine(process)}</pre>
+            <pre
+              className="dwp-exec-command"
+              role="region"
+              tabIndex={0}
+              aria-label={t('pp.d.command')}
+            >
+              {commandLine(process)}
+            </pre>
           </div>
           <Facts process={process} projectName={projectName} />
           <section aria-labelledby="process-tree-heading">

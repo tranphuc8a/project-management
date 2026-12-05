@@ -22,6 +22,7 @@ import {
   ListView,
   LoadingState,
   showsRichDetails,
+  TruncatedText,
   useListView,
   type ListSize,
 } from '../../design-system';
@@ -98,7 +99,9 @@ function RepoTags({ tags }: { tags: string[] }) {
   return (
     <span className="dwp-project-tags">
       {tags.map((tag) => (
-        <Tag key={tag}>{tag}</Tag>
+        <Tag key={tag}>
+          <TruncatedText text={tag} copyable={false} />
+        </Tag>
       ))}
     </span>
   );
@@ -113,15 +116,11 @@ function RepoIdentity({ repo, showPath = true }: { repo: RepoDto; showPath?: boo
           className="dwp-project-name"
           onClick={() => navigateTo(repoPath(repo.id))}
         >
-          {repo.name}
+          <TruncatedText text={repo.name} focusable={false} copyable={false} />
         </Button>
         <KindTag repo={repo} />
       </div>
-      {showPath ? (
-        <Typography.Text type="secondary" className="dwp-project-path" title={repo.path}>
-          {repo.path}
-        </Typography.Text>
-      ) : null}
+      {showPath ? <TruncatedText text={repo.path} mono secondary /> : null}
     </div>
   );
 }

@@ -2,7 +2,13 @@ import { useMemo } from 'react';
 import { ArrowRightOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import { Button, Typography } from 'antd';
 import type { WorkspaceDto, WorkspaceStatusDto } from '@dwp/contracts';
-import { FieldDash, inTable, type FieldContext, type ListField } from '../../design-system';
+import {
+  FieldDash,
+  inTable,
+  TruncatedText,
+  type FieldContext,
+  type ListField,
+} from '../../design-system';
 import { formatDateTime, formatRelativeTime, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { StateBadge } from './StateBadge';
@@ -92,7 +98,7 @@ export function useWorkspaceFields(handlers: WorkspaceHandlers): ListField<Works
             className="dwp-exec-link"
             onClick={() => navigateTo(workspacePath(workspace.id))}
           >
-            {workspace.name}
+            <TruncatedText text={workspace.name} focusable={false} copyable={false} />
           </Button>
         ),
       },
@@ -123,14 +129,12 @@ export function useWorkspaceFields(handlers: WorkspaceHandlers): ListField<Works
         role: 'block',
         render: (workspace, context) =>
           workspace.description ? (
-            <Typography.Text
-              type="secondary"
+            <TruncatedText
               className="dwp-ws-description"
-              title={workspace.description}
-              style={{ ['--dwp-ws-lines' as string]: context.tier >= 4 ? 3 : 1 }}
-            >
-              {workspace.description}
-            </Typography.Text>
+              text={workspace.description}
+              lines={context.tier >= 4 && !inTable(context) ? 3 : 1}
+              secondary
+            />
           ) : inTable(context) ? (
             <FieldDash />
           ) : null,
@@ -154,7 +158,9 @@ export function useWorkspaceFields(handlers: WorkspaceHandlers): ListField<Works
         role: 'fact',
         render: (workspace, context) =>
           workspace.sharedEnvProfileId ? (
-            <code>{workspace.sharedEnvProfileId}</code>
+            <code className="dwp-ws-code">
+              <TruncatedText text={workspace.sharedEnvProfileId} />
+            </code>
           ) : inTable(context) ? (
             <FieldDash />
           ) : null,

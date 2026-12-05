@@ -9,6 +9,11 @@
   line-clamp: var(--dwp-ws-lines, 1);
 }
 
+.dwp-ws-code {
+  display: block;
+  min-width: 0;
+}
+
 .dwp-ws-stackcell {
   display: flex;
   flex-direction: column;

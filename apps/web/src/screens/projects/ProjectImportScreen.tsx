@@ -4,7 +4,7 @@ import { App as AntdApp, Alert, Button, Checkbox, Descriptions, Input, Typograph
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ProjectDetectionDto } from '@dwp/contracts';
 import { createProject, detectProject, importProject, projectKeys } from '../../api/projects';
-import { InlineError, LoadingState } from '../../design-system';
+import { InlineError, LoadingState, TruncatedText } from '../../design-system';
 import { describeError, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import './projects.css';
@@ -28,7 +28,11 @@ function DetectionSummary({ detection }: { detection: ProjectDetectionDto }) {
       column={{ xs: 1, md: 2 }}
       items={[
         { key: 'name', label: t('projects.import.suggestedName'), children: detection.name },
-        { key: 'path', label: t('projects.label.path'), children: <code>{detection.path}</code> },
+        {
+          key: 'path',
+          label: t('projects.label.path'),
+          children: <TruncatedText text={detection.path} lines={2} mono />,
+        },
         {
           key: 'language',
           label: t('projects.label.language'),
@@ -146,7 +150,7 @@ function ReadyReview({ detection }: { detection: ProjectDetectionDto }) {
               >
                 <strong>{module.name}</strong>{' '}
                 <Typography.Text type="secondary">({module.kind})</Typography.Text>{' '}
-                <code>{module.path}</code>
+                <code className="dwp-wrap-code">{module.path}</code>
               </Checkbox>
             </div>
           ))}

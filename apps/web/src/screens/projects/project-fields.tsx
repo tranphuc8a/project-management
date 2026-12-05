@@ -12,7 +12,7 @@ import {
 import { Button, Dropdown, Tag, Tooltip, Typography } from 'antd';
 import type { ProjectListItemDto } from '@dwp/contracts';
 import type { ProjectFlag } from '../../api/projects';
-import type { FieldContext, ListField } from '../../design-system';
+import { TruncatedText, type FieldContext, type ListField } from '../../design-system';
 import { formatDateTime, formatRelativeTime, useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { ProjectQuickActions } from './ProjectQuickActions';
@@ -107,7 +107,9 @@ function TagList({ tags, limit }: { tags: string[]; limit: number }) {
   return (
     <span className="dwp-project-tags">
       {shown.map((tag) => (
-        <Tag key={tag}>{tag}</Tag>
+        <Tag key={tag}>
+          <TruncatedText text={tag} copyable={false} />
+        </Tag>
       ))}
       {rest > 0 ? (
         <Typography.Text type="secondary" title={tags.slice(limit).join(', ')}>
@@ -203,7 +205,9 @@ function ActionNames({ project, tier }: { project: ProjectListItemDto; tier: num
   return (
     <span className="dwp-project-tags">
       {shown.map((action) => (
-        <Tag key={action.id}>{action.name}</Tag>
+        <Tag key={action.id}>
+          <TruncatedText text={action.name} copyable={false} />
+        </Tag>
       ))}
       {rest > 0 ? (
         <Typography.Text type="secondary">
@@ -238,11 +242,15 @@ export function useProjectFields(handlers: ItemHandlers): ListField<ProjectListI
             <Button
               type="link"
               className="dwp-project-name"
-              // Until the path has a line of its own it is the name's tooltip.
-              {...(context.tier < 3 ? { title: project.path } : {})}
               onClick={() => navigateTo(detailPath(project))}
             >
-              {project.name}
+              {/* Until the path has a line of its own it is the name's popup. */}
+              <TruncatedText
+                text={project.name}
+                {...(context.tier < 3 ? { tip: project.path } : {})}
+                focusable={false}
+                copyable={false}
+              />
             </Button>
             {project.archived ? <Tag>{t('projects.archivedTag')}</Tag> : null}
           </span>
@@ -301,13 +309,14 @@ export function useProjectFields(handlers: ItemHandlers): ListField<ProjectListI
         width: 190,
         role: 'block',
         render: (project, context) => (
-          <Typography.Text
-            type="secondary"
-            className={`dwp-project-path${context.tier >= 4 ? ' is-full' : ''}`}
-            title={project.path}
-          >
-            {context.tier >= 4 ? project.path : shortenMiddle(project.path, SHORT_PATH_LENGTH)}
-          </Typography.Text>
+          <TruncatedText
+            className="dwp-project-path"
+            text={context.tier >= 4 ? project.path : shortenMiddle(project.path, SHORT_PATH_LENGTH)}
+            tip={project.path}
+            lines={context.tier >= 4 && !table(context) ? 2 : 1}
+            mono
+            secondary
+          />
         ),
       },
       {
@@ -319,13 +328,12 @@ export function useProjectFields(handlers: ItemHandlers): ListField<ProjectListI
         role: 'block',
         render: (project, context) =>
           project.description ? (
-            <p
+            <TruncatedText
               className="dwp-project-desc"
-              style={{ ['--dwp-desc-lines' as string]: context.tier >= 4 ? 3 : 1 }}
-              title={project.description}
-            >
-              {project.description}
-            </p>
+              text={project.description}
+              lines={context.tier >= 4 && !table(context) ? 3 : 1}
+              secondary
+            />
           ) : table(context) ? (
             <Dash />
           ) : null,

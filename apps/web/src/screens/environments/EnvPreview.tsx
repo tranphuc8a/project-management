@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Alert, Table, Tag, Typography, type TableColumnsType } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { envKeys, previewActionEnv } from '../../api/environments';
-import { EmptyState, ErrorState, LoadingState } from '../../design-system';
+import { EmptyState, ErrorState, LoadingState, TruncatedText } from '../../design-system';
 import { useNarrowViewport } from '../../hooks/useNarrowViewport';
 import { useT } from '../../i18n';
 import { describeEnvError, MASK, precedenceText, previewRows, type PreviewRow } from './env-model';
@@ -19,12 +19,19 @@ function Flags({ row }: { row: PreviewRow }) {
   );
 }
 
-function ValueText({ row }: { row: PreviewRow }) {
+function ValueText({ row, narrow = false }: { row: PreviewRow; narrow?: boolean }) {
   const { t } = useT();
   if (row.missing) {
     return <Typography.Text type="secondary">{t('env.preview.noValue')}</Typography.Text>;
   }
-  return <code className="dwp-env-preview-value">{row.secret ? MASK : row.value}</code>;
+  return (
+    <TruncatedText
+      className="dwp-env-preview-value"
+      text={row.secret ? MASK : row.value}
+      lines={narrow ? 2 : 1}
+      mono
+    />
+  );
 }
 
 /** Masked resolved variables of one action, each with the layer that won, and what is missing. */
@@ -53,7 +60,7 @@ export function EnvPreview({ actionId, actionLabel }: { actionId: string; action
       title: t('env.preview.colVar'),
       key: 'key',
       width: '24%',
-      render: (_v, row) => <code>{row.key}</code>,
+      render: (_v, row) => <TruncatedText text={row.key} mono />,
     },
     {
       title: t('env.preview.colValue'),
@@ -119,7 +126,7 @@ export function EnvPreview({ actionId, actionLabel }: { actionId: string; action
               className={`dwp-project-card${row.missing ? ' dwp-env-row-missing' : ''}`}
             >
               <code>{row.key}</code>
-              <ValueText row={row} />
+              <ValueText row={row} narrow />
               <span className="dwp-pp-meta">
                 {t('env.preview.source', { text: row.sourceText })}
               </span>

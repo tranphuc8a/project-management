@@ -10,7 +10,7 @@ import {
   projectKeys,
   updateModule,
 } from '../../api/projects';
-import { EmptyState, InlineError, LoadingState } from '../../design-system';
+import { EmptyState, InlineError, LoadingState, TruncatedText } from '../../design-system';
 import { describeError, useT } from '../../i18n';
 import {
   describeProjectError,
@@ -233,8 +233,11 @@ export function ProjectModulesPanel({ project }: { project: ProjectDto }) {
         <ul className="dwp-project-action-list" aria-label={t('projects.modules.listAria')}>
           {modules.data.map((module) => (
             <li key={module.id} className="dwp-project-action-item">
-              <span>
-                <strong>{module.name}</strong> <Tag>{module.kind}</Tag> <code>{module.path}</code>
+              <span className="dwp-project-module-main">
+                <span>
+                  <strong>{module.name}</strong> <Tag>{module.kind}</Tag>
+                </span>
+                <TruncatedText text={module.path} mono secondary />
                 {module.defaultPort !== null ? (
                   <span>{t('projects.modules.port', { port: module.defaultPort })}</span>
                 ) : null}

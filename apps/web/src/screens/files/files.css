@@ -54,13 +54,7 @@
 }
 
 .dwp-files-preview {
-  display: block;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  color: var(--dwp-text-secondary);
-  font-family: var(--dwp-font-family-code);
-  font-size: var(--dwp-font-size-caption);
 }
 
 .dwp-files-crumbs {
@@ -110,8 +104,8 @@
 }
 
 .dwp-files-entry-name {
-  overflow-wrap: anywhere;
-  white-space: normal;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .dwp-files-entry-blocked {

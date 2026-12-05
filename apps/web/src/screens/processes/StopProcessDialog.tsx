@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, App as AntdApp, Checkbox, Modal, Typography } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ProcessDto } from '@dwp/contracts';
+import { TruncatedText } from '../../design-system';
 import { useT } from '../../i18n';
 import { executionKeys } from '../../api/executions';
 import { portKeys } from '../../api/ports';
@@ -87,7 +88,7 @@ export function StopProcessDialog({ process, onClose, onStopped }: Props) {
         <dd>{processTitle(process)}</dd>
         <dt>{t('pp.stop.fCommand')}</dt>
         <dd>
-          <code>{commandLine(process)}</code>
+          <TruncatedText text={commandLine(process)} lines={3} mono />
         </dd>
         <dt>{t('pp.stop.fStatus')}</dt>
         <dd>

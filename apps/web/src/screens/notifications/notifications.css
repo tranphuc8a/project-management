@@ -5,7 +5,8 @@
 }
 
 .dwp-notif-title {
-  overflow-wrap: anywhere;
+  flex: 0 1 auto;
+  font-weight: 600;
 }
 
 .dwp-notif-unread-tag {
@@ -16,17 +17,10 @@
   font-size: var(--dwp-font-size-caption);
 }
 
-.dwp-notif-body.ant-typography {
-  display: -webkit-box;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--dwp-notif-lines, 1);
-  line-clamp: var(--dwp-notif-lines, 1);
-}
-
 .dwp-notif-titlecell {
-  display: inline-flex;
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--dwp-gap-tight);

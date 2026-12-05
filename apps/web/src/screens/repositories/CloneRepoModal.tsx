@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, Input, Modal, Popconfirm, Progress, Typography
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CloneJobDto } from '@dwp/contracts';
 import { cancelCloneJob, getCloneJob, listCloneJobs, repoKeys, startClone } from '../../api/repos';
+import { TruncatedText } from '../../design-system';
 import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { Field, RepoFailureAlert } from './RepoField';
@@ -45,14 +46,12 @@ export function CloneJobCard({
   return (
     <div className="dwp-clone-job" role="group" aria-label={t('rr.cl.job.label', { url: job.url })}>
       <div className="dwp-clone-job-head">
-        <Typography.Text strong className="dwp-clone-job-url">
-          {job.url}
-        </Typography.Text>
-        <Typography.Text type="secondary" className="dwp-project-path">
-          → {job.targetPath}
-          {job.branch ? t('rr.cl.job.branch', { branch: job.branch }) : ''}
-          {job.depth ? t('rr.cl.job.depth', { depth: job.depth }) : ''}
-        </Typography.Text>
+        <TruncatedText className="dwp-clone-job-url" text={job.url} />
+        <TruncatedText
+          text={`→ ${job.targetPath}${job.branch ? t('rr.cl.job.branch', { branch: job.branch }) : ''}${job.depth ? t('rr.cl.job.depth', { depth: job.depth }) : ''}`}
+          lines={2}
+          secondary
+        />
       </div>
       {isCloneActive(job) || job.state === 'succeeded' ? (
         <Progress
@@ -394,11 +393,7 @@ export function CloneRepoModal({ onClose }: { onClose: () => void }) {
         >
           {t('rr.cl.asProject')}
         </Checkbox>
-        {target ? (
-          <Typography.Text type="secondary" className="dwp-project-path">
-            {t('rr.cl.target', { target })}
-          </Typography.Text>
-        ) : null}
+        {target ? <TruncatedText text={t('rr.cl.target', { target })} lines={2} secondary /> : null}
         <Alert
           type="info"
           showIcon

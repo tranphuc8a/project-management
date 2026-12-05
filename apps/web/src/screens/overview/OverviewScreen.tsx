@@ -11,7 +11,13 @@ import type {
 import { analyticsKeys, getDashboard, getMetricSeries, sampleMetrics } from '../../api/analytics';
 import { listProjects, projectKeys } from '../../api/projects';
 import { useRealtimeStatus } from '../../api/useRealtime';
-import { EmptyState, ErrorState, InlineError, LoadingState } from '../../design-system';
+import {
+  EmptyState,
+  ErrorState,
+  InlineError,
+  LoadingState,
+  TruncatedText,
+} from '../../design-system';
 import { describeError, useT } from '../../i18n';
 import { AppLink } from '../../shell/AppLink';
 import { formatTimestamp } from '../environments/env-model';
@@ -155,9 +161,12 @@ function AlertsPanel({
                     <SeverityTag severity={alert.severity} />
                     <strong className="dwp-ov-alert-title">{alertTitle(alert)}</strong>
                   </div>
-                  <Typography.Text type="secondary" className="dwp-ov-detail">
-                    {alertDetail(alert)}
-                  </Typography.Text>
+                  <TruncatedText
+                    className="dwp-ov-detail"
+                    text={alertDetail(alert)}
+                    lines={3}
+                    secondary
+                  />
                   <span className="dwp-exec-row-meta">
                     {project ? `${project} · ` : ''}
                     {formatTimestamp(alert.at)}

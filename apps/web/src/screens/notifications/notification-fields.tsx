@@ -1,8 +1,14 @@
 import { useMemo } from 'react';
 import { CheckOutlined, ExportOutlined } from '@ant-design/icons';
-import { Button, Typography } from 'antd';
+import { Button } from 'antd';
 import type { FirstErrorLocationDto, NotificationDto } from '@dwp/contracts';
-import { FieldDash, inTable, type FieldContext, type ListField } from '../../design-system';
+import {
+  FieldDash,
+  inTable,
+  TruncatedText,
+  type FieldContext,
+  type ListField,
+} from '../../design-system';
 import { formatDateTime, formatRelativeTime, useT } from '../../i18n';
 import { AppLink } from '../../shell/AppLink';
 import { formatTimestamp } from '../environments/env-model';
@@ -118,10 +124,10 @@ export function useNotificationFields(
               {notification.read ? null : (
                 <span className="dwp-notif-unread-tag">{t('notifications.unread')}</span>
               )}
-              <strong className="dwp-notif-title">{eventTitle(notification)}</strong>
+              <TruncatedText className="dwp-notif-title" text={eventTitle(notification)} />
               {note === null ? null : (
                 <span className="dwp-notif-delivery-note" data-delivered="false">
-                  {note}
+                  <TruncatedText text={note} lines={2} />
                 </span>
               )}
             </span>
@@ -146,7 +152,7 @@ export function useNotificationFields(
         role: 'meta',
         render: (notification, context) => {
           const name = projectName(notification.projectId);
-          if (name) return <span>{name}</span>;
+          if (name) return <TruncatedText text={name} />;
           return inTable(context) ? <FieldDash /> : null;
         },
       },
@@ -157,7 +163,7 @@ export function useNotificationFields(
         priority: 3,
         width: 170,
         role: 'meta',
-        render: (notification) => <span>{describeDelivery(notification).label}</span>,
+        render: (notification) => <TruncatedText text={describeDelivery(notification).label} />,
       },
       {
         id: 'body',
@@ -168,14 +174,12 @@ export function useNotificationFields(
         role: 'block',
         render: (notification, context) =>
           eventBody(notification) ? (
-            <Typography.Text
-              type="secondary"
+            <TruncatedText
               className="dwp-notif-body"
-              title={eventBody(notification)}
-              style={{ ['--dwp-notif-lines' as string]: context.tier >= 4 ? 3 : 1 }}
-            >
-              {eventBody(notification)}
-            </Typography.Text>
+              text={eventBody(notification)}
+              lines={context.tier >= 4 && !inTable(context) ? 3 : 1}
+              secondary
+            />
           ) : inTable(context) ? (
             <FieldDash />
           ) : null,

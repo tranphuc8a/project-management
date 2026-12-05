@@ -3,6 +3,7 @@ import { Alert, App as AntdApp, Button, Input, Modal, Typography } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import type { RepoDto } from '@dwp/contracts';
 import { initRepo, registerRepo } from '../../api/repos';
+import { TruncatedText } from '../../design-system';
 import { useT } from '../../i18n';
 import { navigateTo } from '../../shell/navigation';
 import { Field, RepoFailureAlert } from './RepoField';
@@ -221,9 +222,7 @@ export function AddRepositoryModal({ onClose }: { onClose: () => void }) {
       >
         <div className="dwp-repo-confirm">
           <Typography.Text strong>{repo.name}</Typography.Text>
-          <Typography.Text type="secondary" className="dwp-project-path">
-            {repo.path}
-          </Typography.Text>
+          <TruncatedText text={repo.path} lines={2} mono secondary />
           {repo.isGit ? (
             <Alert
               type="success"
