@@ -156,6 +156,7 @@ export function registerActionRoutes(server: FastifyInstance): void {
         ...(body.mode === undefined ? {} : { mode: body.mode }),
         ...(body.groupKey === undefined ? {} : { groupKey: body.groupKey }),
         ...(body.envOverrides === undefined ? {} : { envOverrides: body.envOverrides }),
+        ...(body.tty === undefined ? {} : { tty: body.tty }),
       });
       return reply.code(202).send({ data: toExecutionDto(record) });
     } catch (error) {

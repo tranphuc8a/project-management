@@ -14,6 +14,7 @@ import {
   type TerminalsService,
 } from '@dwp/modules';
 import { TerminalSessionNotFoundError } from '@dwp/storage';
+import { InputRateLimiter } from './rate-limit';
 
 /** Terminals one socket may follow at the same time. */
 export const MAX_TERMINALS_PER_SOCKET = 32;
@@ -23,14 +24,14 @@ export const MAX_TERMINALS_PER_SOCKET = 32;
  * scrollback is the source of truth).
  */
 export const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
-/** `terminal_input` / `terminal_resize` messages: burst, then sustained rate per second. */
-export const MESSAGE_BURST = 400;
-export const MESSAGES_PER_SECOND = 200;
-/** Characters of input: burst, then sustained rate per second. */
-export const INPUT_CHARS_BURST = 1024 * 1024;
-export const INPUT_CHARS_PER_SECOND = 1024 * 1024;
-/** This many refused messages in a row close the socket (a flooding or broken client). */
-export const MAX_LIMITED_STREAK = 50;
+// Re-exported: the limits live in `rate-limit.ts`, shared with the execution input channel.
+export {
+  INPUT_CHARS_BURST,
+  INPUT_CHARS_PER_SECOND,
+  MAX_LIMITED_STREAK,
+  MESSAGE_BURST,
+  MESSAGES_PER_SECOND,
+} from './rate-limit';
 
 const TOPIC_PREFIX = 'terminal:';
 
@@ -44,30 +45,6 @@ export interface TerminalSocketPeer {
   readonly bufferedAmount: number;
   send(data: string): void;
   close(code?: number, reason?: string): void;
-}
-
-class TokenBucket {
-  private tokens: number;
-  private updatedAt: number;
-  private readonly capacity: number;
-  private readonly perSecond: number;
-
-  constructor(capacity: number, perSecond: number, now: number) {
-    this.capacity = capacity;
-    this.perSecond = perSecond;
-    this.tokens = capacity;
-    this.updatedAt = now;
-  }
-
-  /** Takes `cost` tokens when available; refuses (taking nothing) otherwise. */
-  take(cost: number, now: number): boolean {
-    const elapsed = Math.max(0, now - this.updatedAt);
-    this.updatedAt = now;
-    this.tokens = Math.min(this.capacity, this.tokens + (elapsed / 1000) * this.perSecond);
-    if (this.tokens < cost) return false;
-    this.tokens -= cost;
-    return true;
-  }
 }
 
 interface Attachment {
@@ -86,20 +63,15 @@ interface Attachment {
  */
 export class TerminalSocketChannel {
   private readonly attachments = new Map<string, Attachment>();
-  private readonly messages: TokenBucket;
-  private readonly inputChars: TokenBucket;
-  private limitedStreak = 0;
+  private readonly limiter: InputRateLimiter;
   private disposed = false;
   private readonly terminals: TerminalsService;
   private readonly peer: TerminalSocketPeer;
-  private readonly now: () => number;
 
   constructor(terminals: TerminalsService, peer: TerminalSocketPeer, now: () => number = Date.now) {
     this.terminals = terminals;
     this.peer = peer;
-    this.now = now;
-    this.messages = new TokenBucket(MESSAGE_BURST, MESSAGES_PER_SECOND, now());
-    this.inputChars = new TokenBucket(INPUT_CHARS_BURST, INPUT_CHARS_PER_SECOND, now());
+    this.limiter = new InputRateLimiter(now);
   }
 
   /** `subscribe` and `resume` of a `terminal:<id>` topic: snapshot first, then live events. */
@@ -177,13 +149,9 @@ export class TerminalSocketChannel {
   }
 
   private allow(topic: string, chars: number): boolean {
-    const now = this.now();
-    if (this.messages.take(1, now) && (chars === 0 || this.inputChars.take(chars, now))) {
-      this.limitedStreak = 0;
-      return true;
-    }
-    this.limitedStreak += 1;
-    if (this.limitedStreak >= MAX_LIMITED_STREAK) {
+    const verdict = this.limiter.check(chars);
+    if (verdict === 'allowed') return true;
+    if (verdict === 'close') {
       this.peer.close(1008, 'Too many terminal messages.');
       this.dispose();
       return false;

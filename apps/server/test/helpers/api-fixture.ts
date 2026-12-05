@@ -49,6 +49,8 @@ export async function createApiFixture(
     maxConcurrentExecutions?: number;
     metricsIntervalMs?: number;
     maxTerminalSessions?: number;
+    /** `DWP_EXEC_TTY` of the backend (default: the platform default). */
+    execTty?: boolean;
   } = {},
 ): Promise<ApiFixture> {
   const dataDirectory = await mkdtemp(join(tmpdir(), 'dwp-server-exec-data-'));

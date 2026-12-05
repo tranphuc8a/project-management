@@ -29,6 +29,7 @@ export function toExecutionDto(record: ExecutionRecord): ExecutionDto {
       cwd: record.command.cwd,
       useShell: record.command.useShell,
     },
+    tty: record.tty === true,
     queuedAt: record.queuedAt,
     startedAt: record.startedAt,
     endedAt: record.endedAt,
