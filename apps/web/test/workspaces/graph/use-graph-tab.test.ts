@@ -4,6 +4,7 @@ import {
   DEFAULT_GRAPH_TAB,
   NARROW_GRAPH_TAB,
   initialGraphTab,
+  readRunNodeParams,
 } from '../../../src/screens/workspaces/graph/use-graph-tab';
 
 describe('initialGraphTab', () => {
@@ -37,5 +38,20 @@ describe('initialGraphTab', () => {
     expect(initialGraphTab('?tab=canvas', null, 390)).toBe('canvas');
     expect(initialGraphTab('', 'canvas', 390)).toBe('canvas');
     expect(initialGraphTab('', 'list', 1600)).toBe('list');
+  });
+});
+
+describe('readRunNodeParams', () => {
+  it('reads the run and node a notification link points at', () => {
+    expect(readRunNodeParams('?tab=canvas&run=run-1&node=m-2')).toEqual({
+      runId: 'run-1',
+      nodeId: 'm-2',
+    });
+  });
+
+  it('gives null for what is absent or empty', () => {
+    expect(readRunNodeParams('?tab=canvas')).toEqual({ runId: null, nodeId: null });
+    expect(readRunNodeParams('?run=&node=')).toEqual({ runId: null, nodeId: null });
+    expect(readRunNodeParams('')).toEqual({ runId: null, nodeId: null });
   });
 });

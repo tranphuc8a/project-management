@@ -58,3 +58,12 @@ export function useGraphTab(): [GraphTab, (tab: GraphTab) => void] {
   }, []);
   return [tab, change];
 }
+
+/**
+ * The run and node a link points at (`?run=<runId>&node=<memberId>`, used by the notification
+ * "Open run/node" button). Either is `null` when absent or empty.
+ */
+export function readRunNodeParams(search: string): { runId: string | null; nodeId: string | null } {
+  const params = new URLSearchParams(search);
+  return { runId: params.get('run') || null, nodeId: params.get('node') || null };
+}
