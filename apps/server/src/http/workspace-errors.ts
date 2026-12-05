@@ -10,10 +10,14 @@ import {
   WorkspaceGraphError,
 } from '@dwp/core';
 import {
+  DuplicateStartError,
   WorkspaceBusyError,
   WorkspaceClosedError,
+  WorkspaceNodeActionInvalidError,
   WorkspaceNotReadyError,
+  WorkspaceRunMemberNotFoundError,
   WorkspaceRunNotFoundError,
+  WorkspaceRunNotRetryableError,
 } from '@dwp/modules';
 import {
   WorkspaceGraphStaleError,
@@ -88,6 +92,23 @@ export function sendWorkspaceOperationError(
   if (error instanceof WorkspaceRunNotFoundError) {
     return send(reply, request, 404, 'WORKSPACE_RUN_NOT_FOUND', error.message);
   }
+  if (error instanceof WorkspaceRunMemberNotFoundError) {
+    return send(reply, request, 404, 'WORKSPACE_MEMBER_NOT_FOUND', error.message);
+  }
+  if (error instanceof WorkspaceNodeActionInvalidError) {
+    return send(reply, request, 409, 'WORKSPACE_NODE_ACTION_INVALID', error.message, {
+      runId: error.runId,
+      memberId: error.memberId,
+      action: error.action,
+      state: error.state,
+      allowed: [...error.allowed],
+    });
+  }
+  if (error instanceof WorkspaceRunNotRetryableError) {
+    return send(reply, request, 409, 'WORKSPACE_NODE_ACTION_INVALID', error.message, {
+      runId: error.runId,
+    });
+  }
   if (error instanceof WorkspaceNameConflictError) {
     return send(reply, request, 409, 'WORKSPACE_NAME_CONFLICT', error.message);
   }
@@ -124,6 +145,17 @@ export function sendWorkspaceOperationError(
       'Some members cannot be started yet (choose an action for each member).',
       { issues: error.issues.map((issue) => ({ ...issue })) },
     );
+  }
+  if (error instanceof DuplicateStartError) {
+    sendApiError(
+      reply,
+      request,
+      409,
+      'CONFLICT',
+      'The action already has an execution that is queued or running.',
+      { errorCode: 'ACTION_ALREADY_ACTIVE' },
+    );
+    return true;
   }
   if (error instanceof WorkspaceClosedError) {
     sendApiError(reply, request, 503, 'INTERNAL_ERROR', 'The backend is shutting down.', {

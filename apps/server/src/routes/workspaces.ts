@@ -1,13 +1,19 @@
 import {
   AddWorkspaceMemberSchema,
+  CancelWorkspaceRunRequestSchema,
   CreateWorkspaceSchema,
   ReplaceWorkspaceGraphSchema,
+  RetryWorkspaceRunRequestSchema,
+  RunWorkspaceMemberRequestSchema,
   StartWorkspaceRequestSchema,
+  StopWorkspaceMemberRequestSchema,
+  StopWorkspaceRequestSchema,
   UpdateWorkspaceDependencySchema,
   UpdateWorkspaceMemberSchema,
   UpdateWorkspaceSchema,
   ValidateWorkspaceGraphSchema,
   WorkspaceDependencySchema,
+  WorkspaceNodeActionRequestSchema,
   WorkspaceRunListQuerySchema,
   WORKSPACE_ERROR_API_CODE,
   WORKSPACES_CHANGED_EVENT,
@@ -33,8 +39,10 @@ import {
   toGraphDto,
   toGraphValidationDto,
   toMemberDto,
+  toNodeDetailDto,
   toReadinessDto,
   toRunDto,
+  toRunMemberDto,
   toStatusDto,
   toWorkspaceDto,
 } from '../http/workspace-dto';
@@ -43,6 +51,7 @@ import { sendWorkspaceOperationError } from '../http/workspace-errors';
 const IdParamsSchema = z.object({ id: z.string().min(1).max(200) });
 const MemberParamsSchema = IdParamsSchema.extend({ memberId: z.string().min(1).max(200) });
 const RunParamsSchema = IdParamsSchema.extend({ runId: z.string().min(1).max(200) });
+const RunMemberParamsSchema = RunParamsSchema.extend({ memberId: z.string().min(1).max(200) });
 const DependencyParamsSchema = IdParamsSchema.extend({
   memberId: z.string().min(1).max(200),
   dependsOnMemberId: z.string().min(1).max(200),
@@ -338,22 +347,6 @@ export function registerWorkspaceRoutes(server: FastifyInstance): void {
     if (!params) return reply;
     const body = parseRequest(StartWorkspaceRequestSchema, request.body ?? {}, reply, request);
     if (!body) return reply;
-    // The DAG engine (FB-D2) takes over scoped runs and the per-run settings; until then they must
-    // not silently turn into a start of the whole workspace.
-    if (
-      body.scope !== undefined ||
-      body.maxConcurrency !== undefined ||
-      body.failurePolicy !== undefined
-    ) {
-      return sendApiError(
-        reply,
-        request,
-        422,
-        'VALIDATION_FAILED',
-        'Scoped runs and per-run settings are not available yet.',
-        { errorCode: 'REQUEST_VALIDATION_FAILED' },
-      );
-    }
     const result = guard(request, reply, () => workspaces.start(params.id, defined(body)));
     if (!result.ok) return reply;
     return reply.code(202).send({ data: toRunDto(result.value) });
@@ -362,7 +355,9 @@ export function registerWorkspaceRoutes(server: FastifyInstance): void {
   server.post('/api/v1/workspaces/:id/stop', async (request, reply) => {
     const params = parseRequest(IdParamsSchema, request.params, reply, request);
     if (!params) return reply;
-    const result = guard(request, reply, () => workspaces.stop(params.id));
+    const body = parseRequest(StopWorkspaceRequestSchema, request.body ?? {}, reply, request);
+    if (!body) return reply;
+    const result = guard(request, reply, () => workspaces.stop(params.id, defined(body)));
     if (!result.ok) return reply;
     return reply.code(202).send({ data: toRunDto(result.value) });
   });
@@ -374,23 +369,114 @@ export function registerWorkspaceRoutes(server: FastifyInstance): void {
     if (!query) return reply;
     const result = guard(request, reply, () => {
       if (!workspaces.getWorkspace(params.id)) throw new WorkspaceNotFoundError(params.id);
-      return workspaces.listRuns(params.id, query.operation);
+      return workspaces.listRuns(params.id, defined(query));
     });
     if (!result.ok) return reply;
     return reply.send({ data: result.value.map(toRunDto) });
   });
 
+  /** The run must belong to the workspace named in the URL (another one's is "not found"). */
+  function requireRun(workspaceId: string, runId: string): void {
+    if (!workspaces.getWorkspace(workspaceId)) throw new WorkspaceNotFoundError(workspaceId);
+    if (workspaces.getRun(runId).workspaceId !== workspaceId) {
+      throw new WorkspaceRunNotFoundError(runId);
+    }
+  }
+
   server.get('/api/v1/workspaces/:id/runs/:runId', async (request, reply) => {
     const params = parseRequest(RunParamsSchema, request.params, reply, request);
     if (!params) return reply;
     const result = guard(request, reply, () => {
-      if (!workspaces.getWorkspace(params.id)) throw new WorkspaceNotFoundError(params.id);
-      const run = workspaces.getRun(params.runId);
-      // A run of another workspace must not be readable through this one.
-      if (run.workspaceId !== params.id) throw new WorkspaceRunNotFoundError(params.runId);
-      return run;
+      requireRun(params.id, params.runId);
+      return workspaces.getRun(params.runId);
     });
     if (!result.ok) return reply;
     return reply.send({ data: toRunDto(result.value) });
+  });
+
+  server.post('/api/v1/workspaces/:id/runs/:runId/cancel', async (request, reply) => {
+    const params = parseRequest(RunParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(CancelWorkspaceRunRequestSchema, request.body ?? {}, reply, request);
+    if (!body) return reply;
+    try {
+      requireRun(params.id, params.runId);
+      const run = await workspaces.cancelRun(params.runId, defined(body));
+      return reply.send({ data: toRunDto(run) });
+    } catch (error) {
+      if (sendWorkspaceOperationError(reply, request, error)) return reply;
+      throw error;
+    }
+  });
+
+  server.post('/api/v1/workspaces/:id/runs/:runId/retry', async (request, reply) => {
+    const params = parseRequest(RunParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(RetryWorkspaceRunRequestSchema, request.body ?? {}, reply, request);
+    if (!body) return reply;
+    const result = guard(request, reply, () => {
+      requireRun(params.id, params.runId);
+      return workspaces.retryRun(params.runId, defined(body));
+    });
+    if (!result.ok) return reply;
+    return reply.code(202).send({ data: toRunDto(result.value) });
+  });
+
+  server.get('/api/v1/workspaces/:id/runs/:runId/nodes/:memberId', async (request, reply) => {
+    const params = parseRequest(RunMemberParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => {
+      requireRun(params.id, params.runId);
+      return workspaces.getNode(params.runId, params.memberId);
+    });
+    if (!result.ok) return reply;
+    return reply.send({ data: toNodeDetailDto(result.value) });
+  });
+
+  server.post(
+    '/api/v1/workspaces/:id/runs/:runId/nodes/:memberId/actions',
+    async (request, reply) => {
+      const params = parseRequest(RunMemberParamsSchema, request.params, reply, request);
+      if (!params) return reply;
+      const body = parseRequest(WorkspaceNodeActionRequestSchema, request.body, reply, request);
+      if (!body) return reply;
+      const result = guard(request, reply, () => {
+        requireRun(params.id, params.runId);
+        return workspaces.nodeAction(params.runId, params.memberId, body.action, body.reason);
+      });
+      if (!result.ok) return reply;
+      return reply.send({ data: toRunMemberDto(result.value) });
+    },
+  );
+
+  // --- one member: run it (alone or with its neighbours), stop it ------------------------------
+
+  server.post('/api/v1/workspaces/:id/members/:memberId/run', async (request, reply) => {
+    const params = parseRequest(MemberParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(RunWorkspaceMemberRequestSchema, request.body ?? {}, reply, request);
+    if (!body) return reply;
+    const result = guard(request, reply, () => {
+      requireMember(params.id, params.memberId);
+      return workspaces.runMember(params.id, params.memberId, defined(body));
+    });
+    if (!result.ok) return reply;
+    const { run, adHoc } = result.value;
+    return reply
+      .code(202)
+      .send({ data: { run: run ? toRunDto(run) : null, adHoc: adHoc ? { ...adHoc } : null } });
+  });
+
+  server.post('/api/v1/workspaces/:id/members/:memberId/stop', async (request, reply) => {
+    const params = parseRequest(MemberParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(StopWorkspaceMemberRequestSchema, request.body ?? {}, reply, request);
+    if (!body) return reply;
+    const result = guard(request, reply, () => {
+      requireMember(params.id, params.memberId);
+      return workspaces.stopMember(params.id, params.memberId, defined(body));
+    });
+    if (!result.ok) return reply;
+    return reply.code(202).send({ data: toRunDto(result.value) });
   });
 }

@@ -5,15 +5,24 @@ import type {
   WorkspaceGraphDto,
   WorkspaceMemberDto,
   WorkspaceGraphValidationDto,
+  WorkspaceMemberLiveDto,
+  WorkspaceNodeDetailDto,
   WorkspaceReadinessDto,
+  WorkspaceRunAttemptDto,
   WorkspaceRunDto,
+  WorkspaceRunHeaderDto,
+  WorkspaceRunMemberDto,
   WorkspaceStatusDto,
 } from '@dwp/contracts';
 import type {
   WorkspaceGraphValidation,
   WorkspaceGraphView,
+  WorkspaceMemberLive,
+  WorkspaceNodeDetail,
   WorkspaceReadiness,
   WorkspaceRun,
+  WorkspaceRunHeader,
+  WorkspaceRunMember,
   WorkspaceStatus,
 } from '@dwp/modules';
 import type {
@@ -123,7 +132,15 @@ export function toGraphValidationDto(
   };
 }
 
-export function toRunDto(run: WorkspaceRun): WorkspaceRunDto {
+export function toRunMemberDto(member: WorkspaceRunMember): WorkspaceRunMemberDto {
+  return {
+    ...member,
+    blockedBy: [...member.blockedBy],
+    ...(member.reasonParams ? { reasonParams: { ...member.reasonParams } } : {}),
+  };
+}
+
+export function toRunHeaderDto(run: WorkspaceRunHeader): WorkspaceRunHeaderDto {
   return {
     id: run.id,
     workspaceId: run.workspaceId,
@@ -131,6 +148,41 @@ export function toRunDto(run: WorkspaceRun): WorkspaceRunDto {
     status: run.status,
     startedAt: run.startedAt,
     finishedAt: run.finishedAt,
-    members: run.members.map((member) => ({ ...member, blockedBy: [...member.blockedBy] })),
+    scope: run.scope ? { ...run.scope, memberIds: [...run.scope.memberIds] } : null,
+    resumeOf: run.resumeOf,
+    summary: { ...run.summary },
+    failurePolicy: run.failurePolicy,
+    maxConcurrency: run.maxConcurrency,
+    graphRevision: run.graphRevision,
+  };
+}
+
+export function toRunDto(run: WorkspaceRun): WorkspaceRunDto {
+  return { ...toRunHeaderDto(run), members: run.members.map(toRunMemberDto) };
+}
+
+export function toNodeDetailDto(detail: WorkspaceNodeDetail): WorkspaceNodeDetailDto {
+  return {
+    runId: detail.runId,
+    member: toRunMemberDto(detail.member),
+    attempts: detail.attempts.map((attempt): WorkspaceRunAttemptDto => ({
+      attempt: attempt.attempt,
+      executionId: attempt.executionId,
+      state: attempt.state,
+      exitCode: attempt.exitCode,
+      ...(attempt.reasonCode ? { reasonCode: attempt.reasonCode } : {}),
+      startedAt: attempt.startedAt,
+      endedAt: attempt.endedAt,
+    })),
+    adHoc: detail.adHoc.map((entry) => ({ ...entry })),
+  };
+}
+
+export function toMemberLiveDto(member: WorkspaceMemberLive): WorkspaceMemberLiveDto {
+  return {
+    memberId: member.memberId,
+    state: member.state,
+    executionId: member.executionId,
+    lastState: member.lastState,
   };
 }
