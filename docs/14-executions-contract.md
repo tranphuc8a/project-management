@@ -39,4 +39,19 @@ Thay thế hợp đồng US1: `POST /actions/:id/run` không còn trả output; 
 - Xóa project/action không xóa lịch sử execution.
 
 ## Ghi chú FB-C (Pha 1, không đổi contract)
-Web dựng "dòng" từ các `OutputEntryDto` (chunk) ở phía client (`screens/executions/output-lines.ts`); `GET /executions/:id/output`, `execution.output` và `seq` không đổi. Nút "Mở" đối chiếu `GET /ports` theo `owner.executionId` (module ports, xem `15-processes-ports-contract.md`). Pha 2 (PTY: cờ `tty`, `execution_input`/`execution_resize`) chưa có trong contract — xem `docs/design/14-project-terminal-output.md` mục 2.3.
+Web dựng "dòng" từ các `OutputEntryDto` (chunk) ở phía client (`screens/executions/output-lines.ts`); `GET /executions/:id/output`, `execution.output` và `seq` không đổi. Nút "Mở" đối chiếu `GET /ports` theo `owner.executionId` (module ports, xem `15-processes-ports-contract.md`). Pha 2 (PTY) xem mục dưới.
+
+## Chạy trong Terminal tương tác (`tty`, FB-C5/C6, Pha 2 — backend)
+Thiết kế: `docs/design/14-project-terminal-output.md` §2.3. Chỉ thêm, tương thích ngược; mặc định mọi thứ chạy pipe như cũ.
+
+- **Chạy:** `POST /actions/:id/run {tty: true}` (mặc định `false`). `ExecutionDto.tty: boolean` (server luôn gửi; thiếu = `false`). `POST /executions/:id/rerun` và các lần retry **giữ** `tty`. Cột `executions.tty` (migration `0013-execution-tty.sql`, rollback tay `rollback/0013-down.sql`); bản ghi cũ = `false`. Backup chỉ chứa bảng cấu hình nên không bị ảnh hưởng.
+- **Khả dụng:** cờ `DWP_EXEC_TTY=on|off` (mặc định `on` trên Linux, `off` trên Windows vì ConPTY chưa kiểm chứng). `GET /health` `data.features` có `'executions.tty'` chỉ khi bật. Tắt mà vẫn gửi `tty:true`/rerun execution tty → **409** `details.errorCode = 'TTY_UNAVAILABLE'` (không tạo execution).
+- **Hành vi:** chương trình có TTY thật (`TERM=xterm-256color`, `COLORTERM=truecolor`, mặc định 120×30 tới khi client `execution_resize`). stdout và stderr **gộp**, mọi chunk ghi vào log với `stream: 'stdout'` (`OutputStreamSchema` giữ nguyên) → LogStore, `execution.output`, `GET /output`, tải log không đổi. `useShell` ghép như Node `shell:true` (`/bin/sh -c`, Windows `cmd.exe /d /s /c`). Dừng: SIGTERM nhóm tiến trình → (ân hạn) → SIGKILL + kill cả cây; nút Dừng/timeout như pipe.
+- **Không sống sau restart:** PTY chết theo backend và không được adopt; execution `tty` dở dang → `failed`, `signal = 'INTERRUPTED'` như execution pipe (bản thân execution pipe hiện cũng không được adopt trong slice này).
+- **WS client → server** (topic `execution:<id>`, socket phải `subscribe` trước):
+  - `execution_input {topic, data}` — `data` 1..65 536 ký tự (và ≤ 64 KiB UTF-8); Ctrl+C là `\x03`.
+  - `execution_resize {topic, cols, rows}` — cùng giới hạn với `terminal_resize`.
+  - Sai schema/quá cỡ → đóng socket `1008` (như terminal). Từ chối theo ngữ cảnh → frame `{type:'error', topic, code, message}`: `NOT_SUBSCRIBED`, `EXECUTION_NOT_FOUND`, `NOT_INTERACTIVE` (execution pipe), `NOT_RUNNING` (queued/starting/đã kết thúc), `RATE_LIMITED`, `INVALID_INPUT`, `INVALID_SIZE`, `EXECUTION_ERROR`.
+  - Rate limit dùng chung với terminal (`apps/server/src/realtime/rate-limit.ts`: 400 msg burst / 200 msg/s, 1 MiB ký tự burst & /s; 50 lần bị từ chối liên tiếp → đóng `1008`). Mỗi tin đều bị tính, kể cả tin bị từ chối.
+- **Bảo mật:** cùng cookie phiên + Origin/Host loopback như mọi WS; nội dung phím **không bao giờ** vào log backend (chỉ `executionId`, số byte, tên lỗi), không vào LogStore (chỉ output của PTY, gồm echo nếu chương trình có echo — prompt mật khẩu không echo thì không lưu), không lặp lại trong frame lỗi. Không có vai trò/quyền mới.
+- **Chưa làm (WP sau):** UI (FB-C7), HTTP route nhập, kiểm tay Windows/ConPTY.
