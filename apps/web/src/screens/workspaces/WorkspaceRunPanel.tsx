@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Button, Typography } from 'antd';
 import type { WorkspaceRunDto, WorkspaceStatusDto } from '@dwp/contracts';
 import { EmptyState } from '../../design-system';
@@ -27,6 +28,55 @@ export function runAnnouncement(run: WorkspaceRunDto | null): string {
   });
 }
 
+/** One row. Memoised by what it shows: a delta for one member re-renders one row, not all of them. */
+const StateTableRow = memo(
+  function StateTableRow({ row, byRun }: { row: StateRow; byRun: boolean }) {
+    const { t } = useT();
+    return (
+      <tr data-member-id={row.memberId}>
+        <th scope="row" data-label={t('ws.run.col.member')}>
+          {row.label}
+        </th>
+        {byRun ? (
+          <td data-label={t('ws.run.col.layer')}>
+            {row.layer === null ? '—' : t('ws.layer.label', { n: row.layer + 1 })}
+          </td>
+        ) : null}
+        <td data-label={t('ws.run.col.state')}>
+          <StateBadge display={row.display} />
+        </td>
+        <td data-label={t('ws.run.col.detail')}>{row.reason ?? '—'}</td>
+        <td data-label={t('ws.run.col.execution')}>
+          {row.executionId ? (
+            <Button
+              type="link"
+              className="dwp-exec-link"
+              onClick={() => navigateTo(executionPath(row.executionId as string))}
+            >
+              {t('ws.run.viewExecution')}
+              <span className="dwp-visually-hidden">
+                {t('ws.run.viewExecutionOf', { label: row.label })}
+              </span>
+            </Button>
+          ) : (
+            '—'
+          )}
+        </td>
+      </tr>
+    );
+  },
+  (before, after) =>
+    before.byRun === after.byRun &&
+    before.row.memberId === after.row.memberId &&
+    before.row.label === after.row.label &&
+    before.row.layer === after.row.layer &&
+    before.row.reason === after.row.reason &&
+    before.row.executionId === after.row.executionId &&
+    before.row.display.kind === after.row.display.kind &&
+    before.row.display.state === after.row.display.state &&
+    before.row.display.label === after.row.display.label,
+);
+
 function StateTable({ rows, byRun }: { rows: StateRow[]; byRun: boolean }) {
   const { t } = useT();
   return (
@@ -41,40 +91,9 @@ function StateTable({ rows, byRun }: { rows: StateRow[]; byRun: boolean }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((row) => {
-          return (
-            <tr key={row.memberId} data-member-id={row.memberId}>
-              <th scope="row" data-label={t('ws.run.col.member')}>
-                {row.label}
-              </th>
-              {byRun ? (
-                <td data-label={t('ws.run.col.layer')}>
-                  {row.layer === null ? '—' : t('ws.layer.label', { n: row.layer + 1 })}
-                </td>
-              ) : null}
-              <td data-label={t('ws.run.col.state')}>
-                <StateBadge display={row.display} />
-              </td>
-              <td data-label={t('ws.run.col.detail')}>{row.reason ?? '—'}</td>
-              <td data-label={t('ws.run.col.execution')}>
-                {row.executionId ? (
-                  <Button
-                    type="link"
-                    className="dwp-exec-link"
-                    onClick={() => navigateTo(executionPath(row.executionId as string))}
-                  >
-                    {t('ws.run.viewExecution')}
-                    <span className="dwp-visually-hidden">
-                      {t('ws.run.viewExecutionOf', { label: row.label })}
-                    </span>
-                  </Button>
-                ) : (
-                  '—'
-                )}
-              </td>
-            </tr>
-          );
-        })}
+        {rows.map((row) => (
+          <StateTableRow key={row.memberId} row={row} byRun={byRun} />
+        ))}
       </tbody>
     </table>
   );

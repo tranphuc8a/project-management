@@ -1,0 +1,208 @@
+/* Workspace DAG canvas (React Flow, loaded lazily with the canvas chunk): theme through tokens. */
+
+.dwp-dag-stage .react-flow,
+.dwp-dag-stage .react-flow.dark,
+.dwp-dag-stage .react-flow.light {
+  --xy-background-color: var(--dwp-bg);
+  --xy-background-pattern-dots-color: var(--dwp-border);
+  --xy-edge-stroke: var(--dwp-text-secondary);
+  --xy-edge-stroke-width: 1.5;
+  --xy-minimap-background-color: var(--dwp-surface);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--dwp-bg) 70%, transparent);
+  --xy-minimap-node-background-color: var(--dwp-text-tertiary);
+  --xy-minimap-mask-stroke-color: var(--dwp-primary);
+  --xy-attribution-background-color: var(--dwp-surface);
+  font-family: var(--dwp-font-family);
+}
+
+.dwp-dag-stage .react-flow__attribution a {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-dag-stage .react-flow__minimap {
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+/* Edges: the condition is a line style (and a chip), never colour alone. */
+.dwp-dag-edge .react-flow__edge-path {
+  stroke: var(--dwp-text-secondary);
+  stroke-width: 1.5;
+}
+
+.dwp-dag-edge--on_complete .react-flow__edge-path {
+  stroke-dasharray: 8 5;
+}
+
+.dwp-dag-edge--on_failure .react-flow__edge-path {
+  stroke: var(--dwp-dag-failure);
+  stroke-dasharray: 2 4;
+}
+
+.dwp-dag-edge.is-critical .react-flow__edge-path {
+  stroke: var(--dwp-primary);
+  stroke-width: 3;
+}
+
+.dwp-dag-edge .react-flow__edge-text {
+  font-size: var(--dwp-font-size-caption);
+  fill: var(--dwp-text);
+}
+
+.dwp-dag-edge .react-flow__edge-textbg {
+  fill: var(--dwp-surface);
+  stroke: var(--dwp-border);
+}
+
+/* Node card */
+.dwp-dag-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--dwp-space-1);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-left: var(--dwp-space-1) solid var(--dwp-dag-state, var(--dwp-border));
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-surface);
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-caption);
+  line-height: 1.3;
+  cursor: pointer;
+  pointer-events: all;
+  overflow: hidden;
+}
+
+.dwp-dag-node[data-critical='true'] {
+  border-color: var(--dwp-primary);
+  border-left-color: var(--dwp-dag-state, var(--dwp-primary));
+}
+
+.dwp-dag-node[data-disabled='true'] {
+  opacity: 0.65;
+}
+
+.dwp-dag-node[data-state='skipped'] .dwp-dag-title,
+.dwp-dag-node[data-disabled='true'] .dwp-dag-title {
+  text-decoration: line-through;
+}
+
+.dwp-dag-node[data-selected='true'] {
+  background: var(--dwp-primary-bg);
+  border-color: var(--dwp-primary);
+  border-left-color: var(--dwp-dag-state, var(--dwp-primary));
+}
+
+.dwp-dag-node[data-compact='true'] {
+  align-items: center;
+  padding: 0;
+}
+
+.dwp-dag-dot {
+  display: block;
+  width: var(--dwp-space-4);
+  height: var(--dwp-space-4);
+  border-radius: 50%;
+  background: var(--dwp-dag-state);
+}
+
+.dwp-dag-title {
+  display: block;
+  overflow: hidden;
+  font-size: var(--dwp-font-size-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-dag-state {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.dwp-dag-meta {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  min-height: var(--dwp-space-4);
+  overflow: hidden;
+  color: var(--dwp-text-secondary);
+  white-space: nowrap;
+}
+
+.dwp-dag-chip {
+  padding: 0 var(--dwp-space-1);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-xs);
+}
+
+/* Handles exist so edges can attach; nothing to connect in the run/view mode. */
+.dwp-dag-handle.react-flow__handle {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .dwp-dag-node {
+    border-color: CanvasText;
+    border-left-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    forced-color-adjust: auto;
+  }
+
+  .dwp-dag-node[data-selected='true'],
+  .dwp-dag-node[data-focused='true'] {
+    outline: var(--dwp-focus-width) solid Highlight;
+  }
+
+  .dwp-dag-edge .react-flow__edge-path,
+  .dwp-dag-edge--on_failure .react-flow__edge-path,
+  .dwp-dag-edge.is-critical .react-flow__edge-path {
+    stroke: LinkText;
+  }
+
+  .dwp-dag-edge .react-flow__edge-text {
+    fill: CanvasText;
+  }
+}
+
+.dwp-dag-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+  margin-bottom: var(--dwp-gap-inline);
+}
+
+.dwp-dag-stage {
+  position: relative;
+  height: var(--dwp-dag-height);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-bg);
+  overflow: hidden;
+}
+
+.dwp-dag-stage:focus-visible {
+  outline: var(--dwp-focus-width) solid var(--dwp-primary);
+  outline-offset: var(--dwp-focus-offset);
+}
+
+/* The node the keyboard is on (the stage keeps DOM focus; the card is its active descendant). */
+.dwp-dag-stage:focus .dwp-dag-node[data-focused='true'] {
+  outline: var(--dwp-focus-width) solid var(--dwp-primary);
+  outline-offset: var(--dwp-focus-offset);
+}
