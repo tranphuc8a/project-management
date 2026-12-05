@@ -18,6 +18,13 @@
 - **FB-D0 bị chặn:** tải tarball npm treo trong sandbox → chưa cài/đo `@xyflow/react` (MIT, 13.0.3). Cần chạy `npm install -w @dwp/web @xyflow/react` ngoài sandbox rồi đo `vite build`.
 - Chưa làm (giao sau): D2 engine, D3 canvas. Run vẫn nằm trong bộ nhớ; bảng `workspace_runs*` đã tạo nhưng chưa dùng.
 
+## Phase 11 — FB-C: Output dạng Terminal cho Execution (Pha 1, 2026-12-05)
+
+- Nhánh `feat/portal-feedback-r3`. Thiết kế: `docs/design/14-project-terminal-output.md` (mục 8: điểm lệch); bàn giao: `docs/handoff-fb-c.md`; UX: `docs/ux-reviews/execution-output.md`. Không đổi server/contract, không thêm thư viện. **Pha 2 (FB-C5..C7: PTY/stdin) chưa làm, chờ duyệt.**
+- Text view: mô hình dòng + lọc (kênh/mức/chữ/regex), tìm, copy, Xóa màn hình phía client (có "Hiện lại"), wrap, tải; Terminal view chỉ đọc (xterm lazy) với chuyển Text|Terminal nhớ lựa chọn; nút "Mở" web/Swagger/app (URL/cổng từ output + `GET /ports` theo `executionId`, `parseSafeUrl`, host ngoài localhost cần xác nhận, không tự mở).
+- Dùng ở Project detail, `/executions/:id`, tab Output của Bảng dưới (compact). i18n vi/en (ratchet 0), nhóm phím "Output" trong bảng `?`.
+- Test: vitest `apps/web/test/executions/*` (đơn vị + mount xterm giả); e2e mock `e2e/execution-output.spec.ts` (13) và `e2e/execution-terminal.spec.ts` (8, xterm thật, axe). Số đo 50.000 dòng: dựng ≈370 ms một lần, mỗi lô 200 dòng ≈2,2 ms, lọc chữ ≈28 ms, regex ≈18 ms, quét URL <500 ms.
+
 ## Đối chiếu FR/NFR/SC (T070, 2026-11-28)
 Cơ sở: đọc `spec.md`, `tasks.md` (bảng truy vết), báo cáo UX gate, grep code/test; **không chạy lại** test/Playwright/CI trong lần đối chiếu này (số liệu xanh lấy từ các mục US1–US7/T067 bên dưới). Windows: `.github/workflows/ci.yml` mới có file, **chưa chạy**. Trạng thái: **Đã kiểm chứng** = có test tự động xanh trên Ubuntu · **Một phần** = làm một phần / chỉ mocked / chưa đo đủ · **Chưa làm** · **Chưa kiểm chứng** = chưa có test/số đo.
 Viết tắt bằng chứng: vitest `core/ host/ mod/ stor/` = `packages/{core,host,modules,storage}/test/`, `srv/` = `apps/server/test/`, `web/` = `apps/web/test/`; `X.spec` = Playwright mocked, `X-real.spec` = Playwright server thật (`apps/web/e2e/`). Các báo cáo `ux-reviews/{actions,environments,ports,settings}.md` nhắc `actions/environments/ports/settings.spec.ts` **không tồn tại** trong checkout → không dùng làm bằng chứng.
