@@ -26,7 +26,7 @@ import {
 } from '@dwp/storage';
 import type { ExecutionEvent } from '../executions/service';
 import type { WorkflowEvent } from '../workflows/service';
-import type { WorkspaceEvent } from '../workspaces/types';
+import type { WorkspaceEvent, WorkspaceRun, WorkspaceRunMember } from '../workspaces/types';
 import { findFirstError, type OutputLine } from './first-error';
 
 export class NotificationServiceError extends Error {
@@ -125,6 +125,35 @@ export interface ReportDeliveryInput {
 
 const DAY_MS = 86_400_000;
 const MAX_BODY = 1000;
+/** Most `workspace.node_failed` notifications per run; the rest fold into the run's notification. */
+export const MAX_NODE_NOTIFICATIONS = 3;
+const MAX_SEEN_KEYS = 5000;
+
+function nodeLabel(member: WorkspaceRunMember): string {
+  return member.actionName ? `${member.projectName} · ${member.actionName}` : member.projectName;
+}
+
+/** The stable wording of why a node failed; unknown reasons keep the English `body` only. */
+function describeNodeReason(member: WorkspaceRunMember): {
+  bodyKey?: EventBodyKeyDto;
+  params: EventParamsDto;
+} {
+  const params = member.reasonParams ?? {};
+  switch (member.reasonCode) {
+    case 'process_exit_code':
+      return params.code !== undefined
+        ? { bodyKey: 'workspace_node_exit_code', params: { code: params.code } }
+        : { params: {} };
+    case 'process_timed_out':
+      return { bodyKey: 'workspace_node_timeout', params: {} };
+    case 'retries_exhausted':
+      return params.attempts !== undefined
+        ? { bodyKey: 'workspace_node_retries_exhausted', params: { attempts: params.attempts } }
+        : { params: {} };
+    default:
+      return { params: {} };
+  }
+}
 
 function clip(text: string, max = MAX_BODY): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -193,6 +222,8 @@ function toNotificationDto(event: EventRecord): NotificationDto {
 export class NotificationsService {
   private readonly deps: NotificationsServiceDeps;
   private sinceLastPrune = 0;
+  /** Keys already handled, so repeated snapshots of a run cost no query. Bounded. */
+  private readonly seenKeys = new Set<string>();
 
   constructor(deps: NotificationsServiceDeps) {
     this.deps = deps;
@@ -258,40 +289,162 @@ export class NotificationsService {
     });
   }
 
-  /** A failed workspace run is an error, a partial one a warning; once per run. */
+  /**
+   * Workspace runs (docs/design/15 §6.6, FB-D7b). Fed with every run snapshot, so it must be cheap
+   * and idempotent:
+   *  - a node that failed for good (`failed` after its retries; never `retrying`, never a tolerated
+   *    failure) is one `workspace.node_failed` error, once per `runId + memberId + attempt`, and at
+   *    most `MAX_NODE_NOTIFICATIONS` per run: further failing nodes are folded into the run's own
+   *    notification ("+N more"), so a run with 30 failing nodes is not 30 bells;
+   *  - a finished run is one notification (`workspace-run:<id>`): failed (error) and partial
+   *    (warning) name the first failed node; a start run that completed, and a cancelled run, are
+   *    informational.
+   */
   handleWorkspaceEvent(event: WorkspaceEvent): void {
     const run = event.run;
-    if (run.status !== 'failed' && run.status !== 'partial') return;
-    this.safely(() => {
-      const name = this.deps.workspaceName?.(run.workspaceId) ?? null;
-      const failed = run.members.filter(
-        (member) => (member.state === 'failed' && !member.tolerated) || member.state === 'blocked',
-      );
-      const detail = failed
-        .map((member) => `${member.projectName}: ${member.reason ?? member.state}`)
-        .join('; ');
+    this.safely(() => this.notifyFailedNodes(run));
+    if (run.status === 'in_progress') return;
+    this.safely(() => this.notifyFinishedRun(run));
+  }
+
+  private notifyFailedNodes(run: WorkspaceRun): void {
+    const name = this.deps.workspaceName?.(run.workspaceId) ?? null;
+    for (const member of run.members) {
+      if (member.state !== 'failed' || member.tolerated) continue;
+      const key = `workspace-node:${run.id}:${member.memberId}:${member.attempt}`;
+      if (this.seenKeys.has(key)) continue;
+      this.rememberKey(key);
+      if (this.nodeNotificationCount(run.workspaceId, run.id) >= MAX_NODE_NOTIFICATIONS) continue;
+      const timedOut = member.reasonCode === 'process_timed_out';
+      const node = nodeLabel(member);
+      const reason = describeNodeReason(member);
       this.notify({
-        severity: run.status === 'failed' ? 'error' : 'warning',
-        type:
-          run.status === 'failed'
-            ? EVENT_TYPES.workspaceRunFailed
-            : EVENT_TYPES.workspaceRunPartial,
-        title: `Workspace ${name === null ? '' : `${name} `}${run.operation} ${run.status === 'failed' ? 'failed' : 'finished with problems'}`,
-        body: clip(detail),
+        severity: 'error',
+        type: EVENT_TYPES.workspaceNodeFailed,
+        title: `Workspace ${name === null ? '' : `${name} `}node ${node} ${timedOut ? 'timed out' : 'failed'}`,
+        body: clip(member.reason ?? ''),
+        projectId: member.projectId,
         workspaceId: run.workspaceId,
         i18n: {
-          titleKey: `workspace_run_${run.status === 'failed' ? 'failed' : 'partial'}${name === null ? '_unnamed' : ''}`,
-          params: { operation: run.operation, ...(name === null ? {} : { name }) },
+          titleKey: `workspace_node_${timedOut ? 'timed_out' : 'failed'}${name === null ? '_unnamed' : ''}`,
+          ...(reason.bodyKey ? { bodyKey: reason.bodyKey } : {}),
+          params: { node, ...(name === null ? {} : { name }), ...reason.params },
         },
-        dedupeKey: `workspace-run:${run.id}`,
+        dedupeKey: key,
         data: {
           runId: run.id,
-          operation: run.operation,
-          status: run.status,
-          failedMembers: failed.map((member) => member.memberId),
+          memberId: member.memberId,
+          attempt: member.attempt,
+          maxAttempts: member.maxAttempts,
+          state: member.state,
+          ...(member.reasonCode ? { reasonCode: member.reasonCode } : {}),
+          executionId: member.executionId,
         },
       });
+    }
+  }
+
+  private notifyFinishedRun(run: WorkspaceRun): void {
+    const key = `workspace-run:${run.id}`;
+    if (this.seenKeys.has(key)) return;
+    const failed = run.members.filter(
+      (member) => (member.state === 'failed' && !member.tolerated) || member.state === 'blocked',
+    );
+    const first =
+      failed
+        .filter((member) => member.state === 'failed')
+        .sort((a, b) => (a.endedAt ?? Infinity) - (b.endedAt ?? Infinity))[0] ?? failed[0];
+    const name = this.deps.workspaceName?.(run.workspaceId) ?? null;
+    const prefix = `Workspace ${name === null ? '' : `${name} `}`;
+    let type: string;
+    let severity: EventSeverity;
+    let titleBase: string;
+    let title: string;
+    switch (run.status) {
+      case 'failed':
+        type = EVENT_TYPES.workspaceRunFailed;
+        severity = 'error';
+        titleBase = 'workspace_run_failed';
+        title = `${prefix}${run.operation} failed`;
+        break;
+      case 'partial':
+        type = EVENT_TYPES.workspaceRunPartial;
+        severity = 'warning';
+        titleBase = 'workspace_run_partial';
+        title = `${prefix}${run.operation} finished with problems`;
+        break;
+      case 'cancelled':
+        type = EVENT_TYPES.workspaceRunCancelled;
+        severity = 'info';
+        titleBase = 'workspace_run_cancelled';
+        title = `${prefix}${run.operation} was cancelled`;
+        break;
+      case 'completed':
+        // A stop run that went well is routine; only a finished start run is worth a line.
+        if (run.operation !== 'start') return;
+        type = EVENT_TYPES.workspaceRunCompleted;
+        severity = 'info';
+        titleBase = 'workspace_run_completed';
+        title = `${prefix}${run.operation} finished`;
+        break;
+      default:
+        return;
+    }
+    this.rememberKey(key);
+    const detail = failed
+      .map((member) => `${member.projectName}: ${member.reason ?? member.state}`)
+      .join('; ');
+    const more = Math.max(failed.length - 1, 0);
+    this.notify({
+      severity,
+      type,
+      title,
+      body: clip(detail),
+      workspaceId: run.workspaceId,
+      i18n: {
+        titleKey: `${titleBase}${name === null ? '_unnamed' : ''}` as EventTitleKeyDto,
+        ...(first
+          ? { bodyKey: more > 0 ? 'workspace_run_first_node_more' : 'workspace_run_first_node' }
+          : {}),
+        params: {
+          operation: run.operation,
+          ...(name === null ? {} : { name }),
+          ...(first
+            ? {
+                node: nodeLabel(first),
+                reason: clip(first.reason ?? first.state, 200),
+                ...(more > 0 ? { more } : {}),
+              }
+            : {}),
+        },
+      },
+      dedupeKey: key,
+      data: {
+        runId: run.id,
+        operation: run.operation,
+        status: run.status,
+        failedMembers: failed.map((member) => member.memberId),
+        ...(first ? { firstFailedMemberId: first.memberId } : {}),
+      },
     });
+  }
+
+  /** How many node notifications this run already has (muted ones count: they are events). */
+  private nodeNotificationCount(workspaceId: string, runId: string): number {
+    const page = this.deps.events.list({
+      type: EVENT_TYPES.workspaceNodeFailed,
+      workspaceId,
+      limit: 200,
+    });
+    return page.items.filter((item) => item.data.runId === runId).length;
+  }
+
+  private rememberKey(key: string): void {
+    this.seenKeys.add(key);
+    if (this.seenKeys.size > MAX_SEEN_KEYS) {
+      const oldest = this.seenKeys.values().next().value;
+      if (oldest !== undefined) this.seenKeys.delete(oldest);
+    }
   }
 
   /** A workflow run that failed is an error; one that succeeded is informational. */

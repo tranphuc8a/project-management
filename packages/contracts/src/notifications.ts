@@ -11,6 +11,11 @@ export const EVENT_TYPES = {
   executionTimedOut: 'execution.timed_out',
   workspaceRunFailed: 'workspace.run_failed',
   workspaceRunPartial: 'workspace.run_partial',
+  /** FB-D7b: one node of a workspace run failed for good (after its retries). */
+  workspaceNodeFailed: 'workspace.node_failed',
+  /** FB-D7b: a workspace start run ended well / was cancelled. */
+  workspaceRunCompleted: 'workspace.run_completed',
+  workspaceRunCancelled: 'workspace.run_cancelled',
   workflowRunFailed: 'workflow.run_failed',
   workflowRunSucceeded: 'workflow.run_succeeded',
   processOrphan: 'process.orphan',
@@ -91,7 +96,8 @@ export const NOTIFICATION_ERROR_API_CODE: Record<NotificationErrorCode, ApiError
 /**
  * Stable codes of `EventDto.titleKey` / `bodyKey`: the web app words them in the language in use.
  * `params` carries the values the wording needs (`action`, `name`, `operation`, `workflow`, `pid`,
- * `port`, `command`, `project`, `code`, `signal`, `ms`). Events recorded before these codes existed
+ * `port`, `command`, `project`, `code`, `signal`, `ms`; workspace node events add `node`, `reason`,
+ * `attempts`, `more`). Events recorded before these codes existed
  * have none; their `title` / `body` (English) are shown as they are.
  */
 export const EVENT_TITLE_KEYS = [
@@ -101,6 +107,14 @@ export const EVENT_TITLE_KEYS = [
   'workspace_run_failed_unnamed',
   'workspace_run_partial',
   'workspace_run_partial_unnamed',
+  'workspace_run_completed',
+  'workspace_run_completed_unnamed',
+  'workspace_run_cancelled',
+  'workspace_run_cancelled_unnamed',
+  'workspace_node_failed',
+  'workspace_node_failed_unnamed',
+  'workspace_node_timed_out',
+  'workspace_node_timed_out_unnamed',
   'workflow_run_failed',
   'workflow_run_succeeded',
   'process_orphan',
@@ -114,6 +128,11 @@ export const EVENT_BODY_KEYS = [
   'execution_failed_to_run',
   'execution_timeout_ms',
   'execution_timeout',
+  'workspace_node_exit_code',
+  'workspace_node_timeout',
+  'workspace_node_retries_exhausted',
+  'workspace_run_first_node',
+  'workspace_run_first_node_more',
   'process_orphan',
   'port_owner',
   'port_owner_unknown_pid',
