@@ -194,13 +194,12 @@ test('design-system gallery has no critical or serious accessibility violations'
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('heading', { name: 'Design System' })).toBeVisible();
-  // The dark theme switch fades colors; axe must not read them mid-transition.
-  await waitForMotionToSettle(page);
-
   const galleryScreenshot = testInfo.outputPath('screenshots/gallery-dark-1280.png');
   await mkdir(dirname(galleryScreenshot), { recursive: true });
   await page.screenshot({ path: galleryScreenshot, fullPage: true });
 
+  // Colors fade on theme switch and after the full-page screenshot; axe must not read them mid-transition.
+  await waitForMotionToSettle(page);
   const results = await new AxeBuilder({ page }).withTags(axeTags).analyze();
   const axeReportPath = testInfo.outputPath('axe/design-system-gallery.json');
   await mkdir(dirname(axeReportPath), { recursive: true });
