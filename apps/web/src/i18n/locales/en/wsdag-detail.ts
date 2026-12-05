@@ -144,4 +144,15 @@ export const wsdagDetail: Dictionary<typeof viWsdagDetail> = {
     'The node is now “{state}”; the only things possible are: {allowed}. The state was refreshed, pick the action again.',
   'err.wsnode.WORKSPACE_BUSY.desc':
     'The workspace has another {operation} running. Wait for it to end (or cancel the run) and try again.',
+
+  'wsdag.detail.tab.config': 'Config',
+  'wsdag.detail.config.hint':
+    'Read-only in the Run / View mode. To change it, open this node in the Edit mode.',
+  'wsdag.detail.config.label': 'Display name',
+  'wsdag.detail.config.labelDefault': 'default (project · action)',
+  'wsdag.detail.config.readiness': 'Counts as ready when',
+  'wsdag.detail.config.state': 'On / off',
+  'wsdag.detail.config.enabledOn': 'On',
+  'wsdag.detail.config.enabledOff': 'Off: skipped when running',
+  'wsdag.detail.config.edit': 'Edit this node',
 };

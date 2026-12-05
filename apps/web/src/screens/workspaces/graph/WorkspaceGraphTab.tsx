@@ -221,6 +221,17 @@ export function WorkspaceGraphTab(props: WorkspaceGraphTabProps) {
               model={model}
               nodeId={selectedId}
               onClose={() => store.select(null)}
+              onEditNode={{
+                reason: editor.lockReason,
+                open: (id) => {
+                  editor.requestMode('edit');
+                  // Entering the Edit mode clears the selection: pick the node again once it is drawn.
+                  requestAnimationFrame(() => {
+                    store.focus(id);
+                    store.select(id);
+                  });
+                },
+              }}
             />
           )}
         </div>

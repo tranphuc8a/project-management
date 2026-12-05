@@ -21,7 +21,6 @@ export const wsdagEdit: Dictionary<typeof viWsdagEdit> = {
   'wsdag.edit.toolbar.dirty': 'Unsaved changes',
   'wsdag.edit.toolbar.clean': 'No changes',
   'wsdag.edit.toolbar.checking': 'Checking the graph',
-  'wsdag.edit.toolbar.valid': 'Graph is valid',
   'wsdag.edit.toolbar.issues': '{n} problems to fix',
   'wsdag.edit.toolbar.warnings': '{n} warnings',
   'wsdag.edit.toolbar.saveBusy': 'Cannot save while the workspace is running',
@@ -33,7 +32,7 @@ export const wsdagEdit: Dictionary<typeof viWsdagEdit> = {
   'wsdag.edit.palette.actionPlaceholder': 'Choose an action (may stay empty)',
   'wsdag.edit.palette.add': 'Add to canvas',
   'wsdag.edit.palette.hint':
-    'Choose a project (and an action), then press Add; the new node lands below the graph. A project can be added several times with different actions.',
+    'Choose a project (and an action), then press Add, or drag the "Drag onto the canvas" chip to where you want it. A project can be added several times with different actions.',
 
   'wsdag.edit.inspector.region': 'Properties being edited',
   'wsdag.edit.inspector.empty':
@@ -78,7 +77,6 @@ export const wsdagEdit: Dictionary<typeof viWsdagEdit> = {
   'wsdag.edit.edge.remove': 'Delete edge',
   'wsdag.edit.edge.removeNamed': 'Remove the dependency on {name}',
   'wsdag.edit.edge.removeDependent': 'Remove: {name} no longer depends on this node',
-  'wsdag.edit.edge.open': 'Edit edge',
 
   'wsdag.edit.settings.title': 'Workspace settings',
   'wsdag.edit.settings.maxConcurrency': 'Nodes starting at once',
@@ -86,7 +84,6 @@ export const wsdagEdit: Dictionary<typeof viWsdagEdit> = {
   'wsdag.edit.settings.failurePolicy': 'When a node fails',
   'wsdag.edit.settings.continue': 'Keep running unrelated branches',
   'wsdag.edit.settings.fail_fast': 'Fail fast: drop the rest',
-  'wsdag.edit.settings.back': 'Back',
 
   'wsdag.edit.notice.busy.title': 'The workspace is running',
   'wsdag.edit.notice.busy.desc':
@@ -151,6 +148,13 @@ export const wsdagEdit: Dictionary<typeof viWsdagEdit> = {
   'wsdag.edit.canvas.node': '{name}. Depends on: {deps}. Used by: {users}.',
   'wsdag.edit.canvas.nodeDisabled': 'disabled',
   'wsdag.edit.canvas.nodeSource': 'connecting from this node',
-  'wsdag.edit.canvas.edge':
-    '{dependent} depends on {dependency}, condition: {condition}. Click to edit.',
+
+  'wsdag.edit.palette.drag': 'Drag onto the canvas',
+  'wsdag.edit.notice.narrow.title': 'The window got narrow, editing is paused',
+  'wsdag.edit.notice.narrow.desc':
+    'Editing the graph needs a screen of at least 768 px. Your unsaved changes are kept: widen the window to keep editing, or Save / Discard in the bar above.',
+  'wsdag.edit.notice.runOnly.title': 'Run actions only exist in the Run / View mode',
+  'wsdag.edit.live.runOnly':
+    'Run, retry, skip and mark success are not available while editing the graph. Save or discard your changes, then switch to the Run / View mode.',
+  'wsdag.edit.live.narrowLeft': 'The window is too narrow to edit: back to the Run / View mode.',
 };

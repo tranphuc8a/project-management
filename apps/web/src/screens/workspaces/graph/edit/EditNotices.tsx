@@ -20,6 +20,26 @@ export function EditNotices({ editor, busy }: { editor: GraphEditor; busy: boole
           description={t('wsdag.edit.notice.busy.desc')}
         />
       ) : null}
+      {editor.narrowHeld ? (
+        <Alert
+          type="warning"
+          showIcon
+          role="alert"
+          title={t('wsdag.edit.notice.narrow.title')}
+          description={t('wsdag.edit.notice.narrow.desc')}
+          data-testid="dag-edit-narrow"
+        />
+      ) : null}
+      {editor.runOnlyNote ? (
+        <Alert
+          type="info"
+          showIcon
+          role="note"
+          title={t('wsdag.edit.notice.runOnly.title')}
+          description={editor.runOnlyNote}
+          data-testid="dag-edit-runonly"
+        />
+      ) : null}
       {editor.stale ? (
         <Alert
           type="warning"

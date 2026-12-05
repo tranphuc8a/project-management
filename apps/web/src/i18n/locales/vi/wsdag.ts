@@ -5,21 +5,18 @@ export const wsdag = {
   'wsdag.tab.canvas': 'Canvas',
   'wsdag.tab.list': 'Danh sách',
 
-  'wsdag.canvas.title': 'Canvas đồ thị phụ thuộc',
   'wsdag.canvas.aria': 'Đồ thị phụ thuộc của workspace',
   'wsdag.canvas.roleDescription': 'đồ thị phụ thuộc',
   'wsdag.canvas.nodeRole': 'nút của đồ thị',
   'wsdag.canvas.loading': 'Đang dựng canvas',
   'wsdag.canvas.loadError': 'Không tải được canvas',
   'wsdag.canvas.loadErrorHint': 'Dùng tab Danh sách để xem và sửa đồ thị, rồi thử mở lại canvas.',
-  'wsdag.canvas.retry': 'Thử lại',
   'wsdag.canvas.empty': 'Workspace chưa có member nào',
   'wsdag.canvas.emptyHint': 'Thêm member ở tab Danh sách; đồ thị sẽ hiện ở đây.',
   'wsdag.canvas.readonlyNarrow':
     'Màn hình hẹp: canvas chỉ để xem. Kéo để di chuyển, chụm hai ngón để thu phóng; sửa đồ thị ở tab Danh sách.',
   'wsdag.canvas.keys':
     'Mũi tên: đi theo phụ thuộc (trái: phụ thuộc vào, phải: được dùng bởi, lên xuống: cùng tầng). Enter: chi tiết. Shift+F10 hoặc dấu chấm: menu thao tác. R: thử lại node lỗi. F: vừa khung. +, -, 0: thu phóng. M: minimap. Esc: bỏ chọn.',
-  'wsdag.canvas.attributionNote': 'Canvas dùng React Flow.',
 
   'wsdag.toolbar.label': 'Công cụ canvas',
   'wsdag.toolbar.zoomIn': 'Phóng to',
@@ -27,14 +24,11 @@ export const wsdag = {
   'wsdag.toolbar.fit': 'Vừa khung',
   'wsdag.toolbar.minimap': 'Minimap',
   'wsdag.toolbar.critical': 'Đường găng',
-  'wsdag.toolbar.legend': 'Chú giải',
   'wsdag.minimap.aria': 'Bản đồ thu nhỏ của đồ thị',
 
   'wsdag.run.region': 'Trạng thái chạy của đồ thị',
   'wsdag.run.title': 'Run {id} · {status}',
-  'wsdag.run.operation': '{operation}',
   'wsdag.run.live': 'Trạng thái hiện tại',
-  'wsdag.run.liveHint': 'Chưa có run đang xem: canvas hiện trạng thái thật của từng member.',
   'wsdag.run.elapsed': 'đã {time}',
   'wsdag.run.summary.succeeded': 'Thành công {n}',
   'wsdag.run.summary.running': 'Đang chạy {n}',
@@ -47,8 +41,6 @@ export const wsdag = {
   'wsdag.run.summary.stopped': 'Đã dừng {n}',
   'wsdag.run.summary.idle': 'Chưa chạy {n}',
   'wsdag.run.summary.none': 'Chưa có member',
-  'wsdag.run.mode.run': 'Đang xem trạng thái trong run này',
-  'wsdag.run.mode.live': 'Đang xem trạng thái thật',
 
   'wsdag.legend.title': 'Chú giải trạng thái và cạnh',
   'wsdag.legend.states': 'Trạng thái',
@@ -72,7 +64,6 @@ export const wsdag = {
   'wsdag.node.disabled': 'đã tắt',
   'wsdag.node.tolerated': 'bỏ qua lỗi',
   'wsdag.node.overridden': 'đặt tay',
-  'wsdag.node.critical': 'đường găng',
   'wsdag.node.noAction': 'chưa chọn action',
 
   'wsdag.retry.attempt': 'lần {n}/{max}',
@@ -84,8 +75,6 @@ export const wsdag = {
   'wsdag.detail.close': 'Đóng chi tiết',
   'wsdag.detail.state': 'Trạng thái',
   'wsdag.detail.reason': 'Lý do',
-  'wsdag.detail.project': 'Project',
-  'wsdag.detail.action': 'Action',
   'wsdag.detail.attempts': 'Lần thử',
   'wsdag.detail.started': 'Bắt đầu',
   'wsdag.detail.ended': 'Kết thúc',
@@ -114,8 +103,6 @@ export const wsdag = {
   'wsdag.a11y.none': 'không có',
   'wsdag.a11y.edge': '{dependent} phụ thuộc {dependency}, điều kiện: {condition}.',
   'wsdag.a11y.edgeCritical': 'Thuộc đường găng.',
-  'wsdag.a11y.focused': 'Đang ở {name}',
-  'wsdag.a11y.selected': 'Đã chọn {name}',
 
   'wsdag.live.changed_one': '{n} node đổi trạng thái: {items}.',
   'wsdag.live.changed_other': '{n} node đổi trạng thái: {items}.',
@@ -133,7 +120,4 @@ export const wsdag = {
   'wsdag.reason.retry_scheduled': 'Sẽ thử lại lần {attempt} sau {seconds} giây.',
   'wsdag.reason.interrupted': 'Run bị gián đoạn do backend khởi động lại.',
   'wsdag.reason.slot_wait': 'Chờ có lượt chạy (giới hạn chạy song song).',
-
-  'wsdag.aria.live.polite': 'Thay đổi trạng thái của đồ thị',
-  'wsdag.aria.live.assertive': 'Cảnh báo lỗi của đồ thị',
 } as const;

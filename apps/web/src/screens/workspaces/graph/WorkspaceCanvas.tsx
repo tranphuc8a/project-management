@@ -8,6 +8,7 @@ import {
   useState,
   type CSSProperties,
   type FocusEvent,
+  type DragEvent,
   type KeyboardEvent,
 } from 'react';
 import {
@@ -27,7 +28,7 @@ import { Button } from 'antd';
 import { statusTokens, useDwpTheme } from '../../../design-system';
 import { useT } from '../../../i18n';
 import { useCanvasActions } from './detail/node-actions-context';
-import type { EditCanvasApi } from './edit/edit-canvas';
+import { hasPaletteItem, readPaletteItem, type EditCanvasApi } from './edit/edit-canvas';
 import { edgeAriaLabel, edgeChipText } from './graph-text';
 import { isNavKey, nextFocus, nodeInView, type GraphModel } from './graph-model';
 import { MemberNodeCardMemo, nodeDomId, type MemberNode, type MemberNodeData } from './NodeCard';
@@ -38,7 +39,9 @@ const nodeTypes: NodeTypes = { member: MemberNodeCardMemo };
 
 /** Past this many members the minimap starts hidden (it costs a rect per member). */
 const MINIMAP_AUTO_LIMIT = 300;
-const FIT = { padding: 0.12, maxZoom: 1 } as const;
+// A number is pixels in React Flow 13 (0.12 meant 0 px: the cards touched the edges and their
+// handles were cut), so the margin is a percentage of the canvas.
+export const FIT = { padding: '10%', maxZoom: 1 } as const;
 /** Edit mode: nodes snap to this grid (px) when dragged. */
 const SNAP_GRID: [number, number] = [8, 8];
 
@@ -264,6 +267,9 @@ function CanvasInner({ model, store, hintId, name, edit }: WorkspaceCanvasProps)
       if (id !== null && canvasActions) {
         event.preventDefault();
         openNodeMenu(id);
+      } else if (id !== null && edit) {
+        event.preventDefault();
+        edit.explainRunActions();
       }
       return;
     }
@@ -272,6 +278,9 @@ function CanvasInner({ model, store, hintId, name, edit }: WorkspaceCanvasProps)
       if (id !== null && canvasActions) {
         event.preventDefault();
         canvasActions.retry(id);
+      } else if (id !== null && edit) {
+        event.preventDefault();
+        edit.explainRunActions();
       }
       return;
     }
@@ -326,6 +335,22 @@ function CanvasInner({ model, store, hintId, name, edit }: WorkspaceCanvasProps)
       const start = store.getSelected() ?? modelRef.current.startOrder[0] ?? null;
       if (start !== null) store.focus(start);
     }
+  };
+
+  // A palette chip dragged onto the canvas (Edit mode): the member lands under the pointer.
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!hasPaletteItem(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    const item = readPaletteItem(event.dataTransfer);
+    if (!item || !edit) return;
+    event.preventDefault();
+    const point = rf.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    // The card is centred on the pointer and snapped to the grid like a dragged one.
+    const snap = (value: number) => Math.round(value / SNAP_GRID[0]) * SNAP_GRID[0];
+    edit.drop(item, { x: snap(point.x - nodeWidth / 2), y: snap(point.y - nodeHeight / 2) });
   };
 
   const duration = reducedMotion ? 0 : 150;
@@ -387,6 +412,8 @@ function CanvasInner({ model, store, hintId, name, edit }: WorkspaceCanvasProps)
         style={{ '--dwp-dag-failure': failure } as CSSProperties}
         onKeyDown={onKeyDown}
         onFocus={onFocus}
+        onDragOver={editing ? onDragOver : undefined}
+        onDrop={editing ? onDrop : undefined}
         data-editing-canvas={editing ? 'true' : undefined}
         data-testid="dag-stage"
       >
@@ -420,7 +447,14 @@ function CanvasInner({ model, store, hintId, name, edit }: WorkspaceCanvasProps)
             store.select(node.id);
           }}
           onNodeContextMenu={(event, node) => {
-            if (!canvasActions) return;
+            if (!canvasActions) {
+              // Editing: say why the run menu is not here instead of the browser's own menu.
+              if (edit) {
+                event.preventDefault();
+                edit.explainRunActions();
+              }
+              return;
+            }
             event.preventDefault();
             store.focus(node.id);
             store.select(node.id);

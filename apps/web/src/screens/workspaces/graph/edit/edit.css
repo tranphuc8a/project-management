@@ -61,6 +61,25 @@
   min-width: 180px;
 }
 
+.dwp-dag-palette-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  border: var(--dwp-border-width) dashed var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-surface);
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-caption);
+  cursor: grab;
+  user-select: none;
+}
+
+.dwp-dag-palette-chip[data-disabled='true'] {
+  color: var(--dwp-text-tertiary);
+  cursor: not-allowed;
+}
+
 .dwp-dag-palette .dwp-dag-detail-hint {
   flex: 1 1 100%;
 }
