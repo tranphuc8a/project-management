@@ -87,9 +87,14 @@ jobs:
         run: npm run build
 
   e2e:
-    name: e2e (ubuntu-latest)
+    # Bộ e2e (~600 test, workers: 1) chạy quá 40 phút trên một runner; chia 4 phần song song.
+    name: e2e (ubuntu-latest, ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -116,13 +121,13 @@ jobs:
         env:
           CI: '1'
           PLAYWRIGHT_HTML_OPEN: never
-        run: npm run test:e2e -- --reporter=list,html
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/4 --reporter=list,html
 
       - name: Upload kết quả e2e khi lỗi
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-artifacts
+          name: e2e-artifacts-${{ matrix.shard }}
           path: |
             apps/web/test-results
             apps/web/playwright-report
