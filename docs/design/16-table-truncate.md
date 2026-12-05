@@ -40,3 +40,12 @@ Ports (chủ cổng, địa chỉ, command, gán cho, user, binding), Processes 
 
 - Nút/link chỉ hiện popup khi hover hoặc focus-visible của chính nút (không tab vào popup).
 - Các `Typography.Text`/`<code>` rải rác trong modal/form chưa chuyển hết; chúng vẫn bọc dòng (`overflow-wrap`), không phình layout.
+
+## FB-E: header của thẻ lưới (2026-12-05)
+
+Triệu chứng: ở chế độ lưới màn Ports, thẻ có "Cổng 23677" cùng hàng với tên chủ cổng rất dài (command line của VS Code) bị chồng chữ.
+
+- **Gốc lỗi.** `.dwp-fl-primary` là flex; trường đầu có `flex: 1 1 auto`, mọi `.dwp-field` có `min-width: 0`. `TruncatedText` (FB-A) là `white-space: nowrap`, nên flex-basis của trường chủ cổng = độ dài cả chuỗi. Phần thiếu được chia theo `flex-shrink × flex-basis` → trường "Cổng N" (basis nhỏ) vẫn bị ép về vài chục px, chữ ngắt hai dòng và tràn sang đè lên chủ cổng. Cùng cơ chế làm badge trạng thái bị ép ở Executions/Processes khi tên rất dài.
+- **Sửa (một chỗ, lớp dùng chung `list-view.css`).** `.dwp-fl-primary > .dwp-field { flex: none; max-width: 100%; white-space: nowrap }` — trường ngắn giữ kích thước, không ngắt dòng. `.dwp-fl-primary > .dwp-field:has(.dwp-trunc) { flex: 1 1 0; min-width: 0 }` — chỉ trường chứa `TruncatedText` co lại (ellipsis một dòng, hover/focus vẫn hiện toàn văn). `justify-content: space-between` giữ vị trí cũ của badge. Thẻ cùng hàng cao đều nhờ `align-items: stretch` của grid + `margin-top: auto` ở phần cuối thẻ.
+- **Phạm vi.** Mọi màn dùng `ListView` (Ports, Processes, Executions, Projects, Workspaces, Workflows, Repositories, Notifications) đi qua cùng `FieldLayout`, nên không cần sửa từng màn. Files và Environments không có thẻ lưới (bảng/panel, đã bọc bằng `TruncatedText` ở FB-A). Bảng binding của Ports chỉ có chế độ bảng.
+- **Kiểm.** `test/design-system/card-header-css.test.ts` (hợp đồng CSS; jsdom không có layout) và `e2e/card-geometry.spec.ts` đo bounding box thật bằng `card-geometry-support.ts` (hộp nhìn thấy của từng đoạn chữ, đã cắt theo mọi tổ tiên `overflow`; không hai đoạn giao nhau > 1px, không đoạn nào ra ngoài thẻ, thẻ cùng hàng chênh cao ≤ 1px).
