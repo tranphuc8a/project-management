@@ -199,7 +199,7 @@ test.describe('workspace canvas (mocked API)', () => {
     await openCanvas(page, api);
 
     // The cards are not tab stops: the canvas is.
-    await expect(page.locator('.react-flow__node [tabindex]')).toHaveCount(0);
+    await expect(page.locator('.react-flow__node [tabindex]:not([tabindex="-1"])')).toHaveCount(0);
     await stage(page).focus();
     await expect(stage(page)).toHaveAttribute('aria-activedescendant', /dwp-dag-node-\d+/);
     const first = await stage(page).getAttribute('aria-activedescendant');
