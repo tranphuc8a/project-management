@@ -426,6 +426,14 @@ export class WorkspacesRepository {
       .map(mapMember);
   }
 
+  /** Members (across workspaces) that start the given action; feeds the live member index. */
+  listMembersByAction(actionId: string): WorkspaceMemberRecord[] {
+    return this.database
+      .prepare(`SELECT * FROM workspace_members WHERE action_id = ? ${MEMBER_ORDER}`)
+      .all(actionId)
+      .map(mapMember);
+  }
+
   addMember(workspaceId: string, input: WorkspaceMemberInput): WorkspaceMemberRecord {
     this.requireWorkspace(workspaceId);
     return this.transaction(() => {
