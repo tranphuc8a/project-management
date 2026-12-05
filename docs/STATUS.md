@@ -4,6 +4,13 @@
 
 **Báo cáo lịch sử 2026-11-22:** Phase 0, UX-0, Phase 1 (Wave 1 + UX-1), Phase 2 backend, Phase 2 web (Wave 2b) và WP-F được ghi là hoàn tất; UX gate PASS có điều kiện. Phase 3 được ghi là bước kế tiếp.
 
+## Phase 11 — FB-E: thẻ lưới không chồng chữ + `start.sh` mặc định production (2026-12-05)
+
+- Nhánh `feat/portal-feedback-r3`. Không thêm dependency, không đổi server/contract. Chi tiết: `docs/design/16-table-truncate.md` §FB-E, `docs/design/13-performance.md` §5.2.
+- **Nguyên nhân gốc chồng chữ (đã tái hiện bằng Playwright + mock, command ~3.000 ký tự):** `ListView.css` đặt `.dwp-fl-primary > .dwp-field:first-child { flex: 1 1 auto }` và `.dwp-field { min-width: 0 }`. Từ FB-A, tên chủ cổng là `TruncatedText` (`white-space: nowrap`) nên flex-basis = độ dài cả chuỗi (hàng nghìn px); phần thiếu được chia theo `flex-shrink × basis` nên trường "Cổng 23677" (basis nhỏ) bị ép còn vài chục px, chữ ngắt thành hai dòng và tràn đè lên chủ cổng. Sửa ở lớp dùng chung: trường ngắn (số cổng, badge) `flex: none; nowrap`, chỉ trường chứa `TruncatedText` (`:has(.dwp-trunc)`) là `flex: 1 1 0; min-width: 0` (ellipsis một dòng, tooltip đầy đủ khi hover/focus như cũ), `justify-content: space-between` giữ bố cục cũ. Mọi thẻ/hàng ListView (Ports, Processes, Executions, Projects, Workspaces, Workflows, Repositories, Notifications) dùng chung lớp này nên được sửa cùng lúc; Files/Environments không có thẻ lưới (chỉ bảng/panel).
+- **`./start.sh` mặc định chạy production:** `scripts/dev.mjs` không cờ = build (chỉ khi thiếu `apps/web/dist` hoặc nguồn web/contracts/lockfile mới hơn `dist/index.html`) + `vite preview`; `--dev` = Vite dev (HMR, `npm run dev`); `--rebuild` ép build; `--prod` còn hợp lệ; `--no-open` giữ. `npm run start` mới, `start.bat` gọi `npm run start`. CI/Playwright không đổi (tự dựng server riêng, không gọi `start.sh`).
+- Test: unit `test/design-system/card-header-css.test.ts` (hợp đồng CSS); e2e mock `e2e/card-geometry.spec.ts` + `card-geometry-support.ts` đo bounding box thật: không hai đoạn chữ trong một thẻ giao nhau, không chữ ra ngoài thẻ, thẻ cùng hàng cao đều (≤1px), không tràn ngang, axe — Ports 27 cổng ở 4 cỡ × 1280/768/390 × dark/light; các màn còn lại ở 4 cỡ × (1280 dark, 390 light).
+
 ## Phase 11 — FB-A: bảng đẹp hơn + cắt gọn nội dung dài (2026-12-05)
 - Nhánh `feat/portal-feedback-r3`. Thiết kế/ghi chú: `docs/design/16-table-truncate.md`. Không thêm thư viện.
 - `design-system/ListView/table.css` (khung bo góc + viền + bóng, header nền nhạt, padding theo token, zebra/hover/selected, sticky header giữ nguyên, ô bảng ListView một dòng); `design-system/TruncatedText.tsx` (ellipsis, popup hover + focus, Esc, Sao chép/Ctrl+C, `lines`, `tip`, DOM cắt ở 1024 ký tự) + `truncate-model.ts`; i18n `trunc.*`.
