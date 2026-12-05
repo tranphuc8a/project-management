@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { App as AntdApp } from 'antd';
 import type {
+  CanvasPositionDto,
   DagEdgeCondition,
   WorkspaceDependencyDto,
   WorkspaceDetailDto,
@@ -65,6 +66,10 @@ export type GraphEditor = {
   editing: boolean;
   /** Why the Edit mode cannot be entered (null = it can). */
   lockReason: 'busy' | 'narrow' | null;
+  /** The window became too narrow to edit while changes were unsaved: the draft is kept, not editable. */
+  narrowHeld: boolean;
+  /** A short explanation of why the run menu is not available while editing (null = none to show). */
+  runOnlyNote: string | null;
   requestMode: (mode: EditorMode) => void;
   draft: Draft;
   /** Model of the canvas for the draft (null outside edit mode). */
@@ -84,7 +89,13 @@ export type GraphEditor = {
   stale: boolean;
   reloadFromServer: () => void;
   nameOf: (id: string) => string;
-  addMember: (input: { projectId: string; actionId: string | null; defaultName: string }) => void;
+  addMember: (input: {
+    projectId: string;
+    actionId: string | null;
+    defaultName: string;
+    /** Where to put the card (canvas coordinates); absent = the first free spot. */
+    position?: CanvasPositionDto;
+  }) => void;
   connect: (source: string, target: string) => ConnectCheck;
   removeEdge: (memberId: string, dependsOnMemberId: string) => void;
   setCondition: (memberId: string, dependsOnMemberId: string, condition: DagEdgeCondition) => void;
@@ -203,6 +214,37 @@ export function useGraphEditor(input: EditorInput): GraphEditor {
   }, [serverDraft]);
 
   const lockReason: GraphEditor['lockReason'] = busy ? 'busy' : narrow ? 'narrow' : null;
+
+  // The window shrank below the editing width: with nothing to lose, go back to the Run / View
+  // mode; with unsaved changes keep the draft (never drop it) and say so until it is saved or discarded.
+  const narrowHeld = editing && narrow && dirty;
+  useEffect(() => {
+    if (!editing || !narrow || dirty) return;
+    setMode('run');
+    setConnecting(null);
+    setSelectedEdge(null);
+    announce(translate('wsdag.edit.live.narrowLeft'));
+  }, [announce, dirty, editing, narrow]);
+
+  // Why the run menu / R do nothing while editing: shown for a few seconds and read out.
+  const [runOnlyNote, setRunOnlyNote] = useState<string | null>(null);
+  const runOnlyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const explainRunActions = useCallback(() => {
+    const text = translate('wsdag.edit.live.runOnly');
+    setRunOnlyNote(text);
+    announce(text);
+    if (runOnlyTimer.current !== null) clearTimeout(runOnlyTimer.current);
+    runOnlyTimer.current = setTimeout(() => setRunOnlyNote(null), 8000);
+  }, [announce]);
+  useEffect(
+    () => () => {
+      if (runOnlyTimer.current !== null) clearTimeout(runOnlyTimer.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!editing) setRunOnlyNote(null);
+  }, [editing]);
 
   const requestMode = useCallback(
     (next: EditorMode) => {
@@ -386,9 +428,10 @@ export function useGraphEditor(input: EditorInput): GraphEditor {
     [announce, store],
   );
 
-  const addMember = useCallback(
-    (item: { projectId: string; actionId: string | null; defaultName: string }) => {
-      const position = freePosition(modelRef.current ?? draftModel(latest.current.state.draft));
+  const addMember = useCallback<GraphEditor['addMember']>(
+    ({ position: at, ...item }) => {
+      const position =
+        at ?? freePosition(modelRef.current ?? draftModel(latest.current.state.draft));
       const node = createNode({ ...item, position });
       pendingFocus.current = node.id;
       dispatch({ type: 'addNode', node });
@@ -547,6 +590,8 @@ export function useGraphEditor(input: EditorInput): GraphEditor {
         setSelectedEdge({ memberId: edge.memberId, dependsOnMemberId: edge.dependsOnMemberId });
       },
       onStageKey,
+      explainRunActions,
+      drop: (item, position) => addMember({ ...item, position }),
       nodeLabel: (id) => {
         const view = modelRef.current;
         const list = (ids: readonly string[] | undefined) =>
@@ -566,13 +611,25 @@ export function useGraphEditor(input: EditorInput): GraphEditor {
         return extra.length > 0 ? `${base} ${extra.join('. ')}.` : base;
       },
     }),
-    [connect, connecting, move, onStageKey, refuse, selectedEdge, store],
+    [
+      addMember,
+      connect,
+      connecting,
+      explainRunActions,
+      move,
+      onStageKey,
+      refuse,
+      selectedEdge,
+      store,
+    ],
   );
 
   return {
     mode,
     editing,
     lockReason,
+    narrowHeld,
+    runOnlyNote,
     requestMode,
     draft,
     model,

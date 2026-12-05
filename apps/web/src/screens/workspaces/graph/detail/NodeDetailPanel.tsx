@@ -1,6 +1,21 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { Alert, Button } from 'antd';
-import { CloseOutlined, LinkOutlined, MoreOutlined, ProjectOutlined } from '@ant-design/icons';
+import {
+  CloseOutlined,
+  EditOutlined,
+  LinkOutlined,
+  MoreOutlined,
+  ProjectOutlined,
+} from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { WorkspaceMemberDto, WorkspaceNodeDetailDto } from '@dwp/contracts';
 import { getWorkspaceNode, workspaceKeys } from '../../../../api/workspaces';
@@ -44,11 +59,14 @@ export function NodeDetailPanel({
   model,
   nodeId,
   onClose,
+  onEditNode,
 }: {
   store: RunNodeStore;
   model: GraphModel;
   nodeId: string | null;
   onClose: () => void;
+  /** Opens the node in the Edit mode; `reason` says why that is not possible right now. */
+  onEditNode?: { open: (id: string) => void; reason: 'busy' | 'narrow' | null } | undefined;
 }) {
   const { t } = useT();
   const node =
@@ -61,7 +79,9 @@ export function NodeDetailPanel({
       </aside>
     );
   }
-  return <Detail store={store} model={model} node={node} onClose={onClose} />;
+  return (
+    <Detail store={store} model={model} node={node} onClose={onClose} onEditNode={onEditNode} />
+  );
 }
 
 const NARROW = 768;
@@ -85,11 +105,13 @@ function Detail({
   model,
   node,
   onClose,
+  onEditNode,
 }: {
   store: RunNodeStore;
   model: GraphModel;
   node: GraphNodeModel;
   onClose: () => void;
+  onEditNode: { open: (id: string) => void; reason: 'busy' | 'narrow' | null } | undefined;
 }) {
   const { t } = useT();
   const actions = useNodeActions();
@@ -228,6 +250,11 @@ function Detail({
                 view={view}
               />
             ),
+          },
+          {
+            key: 'config',
+            label: t('wsdag.detail.tab.config'),
+            render: () => <Config node={node} member={member} onEditNode={onEditNode} />,
           },
           {
             key: 'log',
@@ -488,6 +515,105 @@ function Overview({
       {links(t('wsdag.detail.dependsOn'), model.dependsOn.get(node.id) ?? [], 'dependency')}
       {links(t('wsdag.detail.dependents'), model.dependents.get(node.id) ?? [], 'dependent')}
     </dl>
+  );
+}
+
+// --- Config --------------------------------------------------------------------------------------
+
+/** What the node is configured with, read-only here; the Edit mode changes it. */
+function Config({
+  node,
+  member,
+  onEditNode,
+}: {
+  node: GraphNodeModel;
+  member: WorkspaceMemberDto | undefined;
+  onEditNode: { open: (id: string) => void; reason: 'busy' | 'narrow' | null } | undefined;
+}) {
+  const { t } = useT();
+  const policy = member?.retry ?? null;
+  const schedule = scheduleText(policy);
+  const reasonId = useId();
+  const lockedText =
+    onEditNode?.reason === 'busy'
+      ? t('wsdag.edit.mode.lockedBusy')
+      : onEditNode?.reason === 'narrow'
+        ? t('wsdag.edit.mode.lockedNarrow')
+        : null;
+  return (
+    <div data-testid="dag-detail-config">
+      <p className="dwp-dag-detail-hint">{t('wsdag.detail.config.hint')}</p>
+      <dl className="dwp-dag-detail-list">
+        <div className="dwp-dag-detail-row">
+          <dt>{t('wsdag.detail.config.label')}</dt>
+          <dd>{member?.label ?? t('wsdag.detail.config.labelDefault')}</dd>
+        </div>
+        {member ? (
+          <div className="dwp-dag-detail-row">
+            <dt>{t('wsdag.detail.config.readiness')}</dt>
+            <dd>
+              {member.readiness === 'succeeded'
+                ? t('ws.readiness.option.succeeded')
+                : t('ws.readiness.option.running')}
+            </dd>
+          </div>
+        ) : null}
+        {member ? (
+          <div className="dwp-dag-detail-row">
+            <dt>{t('wsdag.detail.timeout')}</dt>
+            <dd>
+              {member.timeoutMs === null
+                ? t('wsdag.detail.timeout.default')
+                : formatDuration(member.timeoutMs)}
+              {' · '}
+              {member.onError === 'continue'
+                ? t('wsdag.detail.onError.continue')
+                : t('wsdag.detail.onError.fail')}
+            </dd>
+          </div>
+        ) : null}
+        {member ? (
+          <div className="dwp-dag-detail-row">
+            <dt>{t('wsdag.detail.retryPolicy')}</dt>
+            <dd>
+              {describeRetryPolicy(policy)}
+              {schedule ? (
+                <span className="dwp-dag-detail-hint">
+                  {' '}
+                  {t('wsdag.detail.retrySchedule', { list: schedule })}
+                </span>
+              ) : null}
+            </dd>
+          </div>
+        ) : null}
+        <div className="dwp-dag-detail-row">
+          <dt>{t('wsdag.detail.config.state')}</dt>
+          <dd>
+            {node.enabled
+              ? t('wsdag.detail.config.enabledOn')
+              : t('wsdag.detail.config.enabledOff')}
+          </dd>
+        </div>
+      </dl>
+      {onEditNode ? (
+        <>
+          <Button
+            icon={<EditOutlined aria-hidden="true" />}
+            disabled={onEditNode.reason !== null}
+            aria-describedby={lockedText ? reasonId : undefined}
+            onClick={() => onEditNode.open(node.id)}
+            data-testid="dag-detail-edit-node"
+          >
+            {t('wsdag.detail.config.edit')}
+          </Button>
+          {lockedText ? (
+            <p id={reasonId} className="dwp-dag-detail-hint">
+              {lockedText}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+    </div>
   );
 }
 

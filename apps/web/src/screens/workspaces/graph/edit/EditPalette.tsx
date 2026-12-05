@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { PlusOutlined } from '@ant-design/icons';
+import { HolderOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, Select, type GetRef } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { listActions, listProjects, projectKeys } from '../../../../api/projects';
 import { useT } from '../../../../i18n';
 import { memberLabel } from '../../workspace-model';
+import { writePaletteItem, type PaletteItem } from './edit-canvas';
 import type { GraphEditor } from './use-graph-editor';
 
 type SelectRef = GetRef<typeof Select>;
@@ -47,11 +48,12 @@ export function EditPalette({
     };
   }, [editor.paletteFocus]);
 
-  const add = () => {
-    if (!projectId) return;
+  /** The chosen project (and action) as a palette item, or null while no project is chosen. */
+  const chosen = (): PaletteItem | null => {
+    if (!projectId) return null;
     const project = (projects.data?.data ?? []).find((item) => item.id === projectId);
     const action = (actions.data ?? []).find((item) => item.id === actionId);
-    editor.addMember({
+    return {
       projectId,
       actionId: actionId ?? null,
       defaultName: memberLabel({
@@ -60,9 +62,16 @@ export function EditPalette({
         actionId: actionId ?? null,
         actionName: action?.name,
       }),
-    });
+    };
+  };
+  const add = () => {
+    const item = chosen();
+    if (!item) return;
+    editor.addMember(item);
     setActionId(null);
   };
+  // Drag is the pointer shortcut for "Add"; the button and the N key stay the way without a mouse.
+  const draggable = !disabled && projectId !== null;
 
   return (
     <section
@@ -113,6 +122,21 @@ export function EditPalette({
       >
         {t('wsdag.edit.palette.add')}
       </Button>
+      <span
+        className="dwp-dag-palette-chip"
+        draggable={draggable}
+        aria-hidden="true"
+        data-disabled={draggable ? undefined : 'true'}
+        data-testid="dag-palette-chip"
+        onDragStart={(event) => {
+          const item = chosen();
+          if (!item) return event.preventDefault();
+          writePaletteItem(event.dataTransfer, item);
+        }}
+      >
+        <HolderOutlined aria-hidden="true" />
+        {t('wsdag.edit.palette.drag')}
+      </span>
       <p className="dwp-dag-detail-hint">{t('wsdag.edit.palette.hint')}</p>
     </section>
   );

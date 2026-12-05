@@ -6,7 +6,6 @@ export const wsdag: Dictionary<typeof viWsdag> = {
   'wsdag.tab.canvas': 'Canvas',
   'wsdag.tab.list': 'List',
 
-  'wsdag.canvas.title': 'Dependency graph canvas',
   'wsdag.canvas.aria': 'Dependency graph of the workspace',
   'wsdag.canvas.roleDescription': 'dependency graph',
   'wsdag.canvas.nodeRole': 'graph node',
@@ -14,14 +13,12 @@ export const wsdag: Dictionary<typeof viWsdag> = {
   'wsdag.canvas.loadError': 'Could not load the canvas',
   'wsdag.canvas.loadErrorHint':
     'Use the List tab to view and edit the graph, then try opening the canvas again.',
-  'wsdag.canvas.retry': 'Try again',
   'wsdag.canvas.empty': 'This workspace has no members yet',
   'wsdag.canvas.emptyHint': 'Add members in the List tab; the graph appears here.',
   'wsdag.canvas.readonlyNarrow':
     'Narrow screen: the canvas is view only. Drag to move, pinch to zoom; edit the graph in the List tab.',
   'wsdag.canvas.keys':
     'Arrow keys: follow dependencies (left: depends on, right: used by, up and down: same layer). Enter: details. Shift+F10 or period: action menu. R: retry the failed node. F: fit. +, -, 0: zoom. M: minimap. Esc: clear selection.',
-  'wsdag.canvas.attributionNote': 'The canvas uses React Flow.',
 
   'wsdag.toolbar.label': 'Canvas tools',
   'wsdag.toolbar.zoomIn': 'Zoom in',
@@ -29,14 +26,11 @@ export const wsdag: Dictionary<typeof viWsdag> = {
   'wsdag.toolbar.fit': 'Fit to view',
   'wsdag.toolbar.minimap': 'Minimap',
   'wsdag.toolbar.critical': 'Critical path',
-  'wsdag.toolbar.legend': 'Legend',
   'wsdag.minimap.aria': 'Overview map of the graph',
 
   'wsdag.run.region': 'Run state of the graph',
   'wsdag.run.title': 'Run {id} · {status}',
-  'wsdag.run.operation': '{operation}',
   'wsdag.run.live': 'Current state',
-  'wsdag.run.liveHint': 'No run is being watched: the canvas shows the real state of each member.',
   'wsdag.run.elapsed': '{time} elapsed',
   'wsdag.run.summary.succeeded': 'Succeeded {n}',
   'wsdag.run.summary.running': 'Running {n}',
@@ -49,8 +43,6 @@ export const wsdag: Dictionary<typeof viWsdag> = {
   'wsdag.run.summary.stopped': 'Stopped {n}',
   'wsdag.run.summary.idle': 'Not running {n}',
   'wsdag.run.summary.none': 'No members',
-  'wsdag.run.mode.run': 'Showing the state inside this run',
-  'wsdag.run.mode.live': 'Showing the real state',
 
   'wsdag.legend.title': 'State and edge legend',
   'wsdag.legend.states': 'States',
@@ -74,7 +66,6 @@ export const wsdag: Dictionary<typeof viWsdag> = {
   'wsdag.node.disabled': 'disabled',
   'wsdag.node.tolerated': 'error tolerated',
   'wsdag.node.overridden': 'set by hand',
-  'wsdag.node.critical': 'critical path',
   'wsdag.node.noAction': 'no action selected',
 
   'wsdag.retry.attempt': 'attempt {n}/{max}',
@@ -87,8 +78,6 @@ export const wsdag: Dictionary<typeof viWsdag> = {
   'wsdag.detail.close': 'Close details',
   'wsdag.detail.state': 'State',
   'wsdag.detail.reason': 'Reason',
-  'wsdag.detail.project': 'Project',
-  'wsdag.detail.action': 'Action',
   'wsdag.detail.attempts': 'Attempts',
   'wsdag.detail.started': 'Started',
   'wsdag.detail.ended': 'Ended',
@@ -117,8 +106,6 @@ export const wsdag: Dictionary<typeof viWsdag> = {
   'wsdag.a11y.none': 'none',
   'wsdag.a11y.edge': '{dependent} depends on {dependency}, condition: {condition}.',
   'wsdag.a11y.edgeCritical': 'On the critical path.',
-  'wsdag.a11y.focused': 'At {name}',
-  'wsdag.a11y.selected': 'Selected {name}',
 
   'wsdag.live.changed_one': '{n} node changed state: {items}.',
   'wsdag.live.changed_other': '{n} nodes changed state: {items}.',
@@ -137,7 +124,4 @@ export const wsdag: Dictionary<typeof viWsdag> = {
   'wsdag.reason.retry_scheduled': 'Will retry (attempt {attempt}) in {seconds} s.',
   'wsdag.reason.interrupted': 'The run was interrupted by a backend restart.',
   'wsdag.reason.slot_wait': 'Waiting for a free slot (parallelism limit).',
-
-  'wsdag.aria.live.polite': 'Graph state changes',
-  'wsdag.aria.live.assertive': 'Graph failure alerts',
 };

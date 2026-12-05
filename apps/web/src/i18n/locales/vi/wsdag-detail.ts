@@ -143,4 +143,14 @@ export const wsdagDetail = {
     'Node đang ở trạng thái “{state}”; lúc này chỉ có thể: {allowed}. Trạng thái đã được làm mới, hãy chọn lại thao tác.',
   'err.wsnode.WORKSPACE_BUSY.desc':
     'Workspace đang có {operation} khác chạy. Đợi nó kết thúc (hoặc hủy run) rồi thử lại.',
+
+  'wsdag.detail.tab.config': 'Cấu hình',
+  'wsdag.detail.config.hint': 'Chỉ đọc ở chế độ Chạy / Xem. Muốn đổi, mở node này ở chế độ Sửa.',
+  'wsdag.detail.config.label': 'Tên hiển thị',
+  'wsdag.detail.config.labelDefault': 'mặc định (project · action)',
+  'wsdag.detail.config.readiness': 'Coi là sẵn sàng khi',
+  'wsdag.detail.config.state': 'Bật / tắt',
+  'wsdag.detail.config.enabledOn': 'Bật',
+  'wsdag.detail.config.enabledOff': 'Tắt: bị bỏ qua khi chạy',
+  'wsdag.detail.config.edit': 'Sửa node này',
 } as const;

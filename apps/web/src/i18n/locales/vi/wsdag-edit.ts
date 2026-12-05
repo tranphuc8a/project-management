@@ -20,7 +20,6 @@ export const wsdagEdit = {
   'wsdag.edit.toolbar.dirty': 'Có thay đổi chưa lưu',
   'wsdag.edit.toolbar.clean': 'Chưa có thay đổi',
   'wsdag.edit.toolbar.checking': 'Đang kiểm tra đồ thị',
-  'wsdag.edit.toolbar.valid': 'Đồ thị hợp lệ',
   'wsdag.edit.toolbar.issues': '{n} vấn đề cần sửa',
   'wsdag.edit.toolbar.warnings': '{n} cảnh báo',
   'wsdag.edit.toolbar.saveBusy': 'Không lưu được khi workspace đang chạy',
@@ -32,7 +31,7 @@ export const wsdagEdit = {
   'wsdag.edit.palette.actionPlaceholder': 'Chọn action (có thể để trống)',
   'wsdag.edit.palette.add': 'Thêm vào canvas',
   'wsdag.edit.palette.hint':
-    'Chọn project (và action) rồi bấm Thêm; node mới nằm dưới cùng của đồ thị. Một project có thể thêm nhiều lần với action khác nhau.',
+    'Chọn project (và action) rồi bấm Thêm, hoặc kéo ô "Kéo vào canvas" tới vị trí muốn đặt. Một project có thể thêm nhiều lần với action khác nhau.',
 
   'wsdag.edit.inspector.region': 'Thuộc tính đang chỉnh',
   'wsdag.edit.inspector.empty':
@@ -77,7 +76,6 @@ export const wsdagEdit = {
   'wsdag.edit.edge.remove': 'Xóa cạnh',
   'wsdag.edit.edge.removeNamed': 'Xóa phụ thuộc vào {name}',
   'wsdag.edit.edge.removeDependent': 'Xóa: {name} không còn phụ thuộc node này',
-  'wsdag.edit.edge.open': 'Sửa cạnh',
 
   'wsdag.edit.settings.title': 'Cài đặt workspace',
   'wsdag.edit.settings.maxConcurrency': 'Số node khởi động cùng lúc',
@@ -85,7 +83,6 @@ export const wsdagEdit = {
   'wsdag.edit.settings.failurePolicy': 'Khi một node lỗi',
   'wsdag.edit.settings.continue': 'Tiếp tục các nhánh không liên quan',
   'wsdag.edit.settings.fail_fast': 'Dừng nhanh: bỏ phần còn lại',
-  'wsdag.edit.settings.back': 'Quay lại',
 
   'wsdag.edit.notice.busy.title': 'Workspace đang chạy',
   'wsdag.edit.notice.busy.desc':
@@ -149,6 +146,13 @@ export const wsdagEdit = {
   'wsdag.edit.canvas.node': '{name}. Phụ thuộc vào: {deps}. Được dùng bởi: {users}.',
   'wsdag.edit.canvas.nodeDisabled': 'đã tắt',
   'wsdag.edit.canvas.nodeSource': 'đang nối từ node này',
-  'wsdag.edit.canvas.edge':
-    '{dependent} phụ thuộc {dependency}, điều kiện: {condition}. Bấm để sửa.',
+
+  'wsdag.edit.palette.drag': 'Kéo vào canvas',
+  'wsdag.edit.notice.narrow.title': 'Cửa sổ đã hẹp lại, chưa thể sửa tiếp',
+  'wsdag.edit.notice.narrow.desc':
+    'Sửa đồ thị cần màn hình từ 768 px. Thay đổi chưa lưu vẫn được giữ: mở rộng cửa sổ để sửa tiếp, hoặc Lưu / Hủy thay đổi ở thanh trên.',
+  'wsdag.edit.notice.runOnly.title': 'Thao tác chạy chỉ có ở chế độ Chạy / Xem',
+  'wsdag.edit.live.runOnly':
+    'Chạy, thử lại, bỏ qua, đánh dấu thành công… không dùng được khi đang sửa đồ thị. Lưu hoặc hủy thay đổi rồi chuyển sang chế độ Chạy / Xem.',
+  'wsdag.edit.live.narrowLeft': 'Cửa sổ quá hẹp để sửa: đã quay về chế độ Chạy / Xem.',
 } as const;
