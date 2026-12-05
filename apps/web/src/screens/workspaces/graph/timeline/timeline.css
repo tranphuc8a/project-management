@@ -278,7 +278,7 @@
   z-index: 6;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--dwp-space-1);
   width: max-content;
   max-width: 260px;
   padding: var(--dwp-space-2);
