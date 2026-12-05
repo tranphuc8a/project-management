@@ -678,6 +678,16 @@ describe('reads on a repository with branches and a remote', () => {
     expect(diff.files).toHaveLength(1);
     expect(diff.patch).toContain('+a changed');
 
+    // An untracked file is shown whole as a new file; the same path without the flag stays empty.
+    const loose = GitDiffSchema.parse(
+      await service.diff(PROJECT, { path: 'loose.txt', untracked: true }),
+    );
+    expect(loose).toMatchObject({ untracked: true, size: 6, truncated: false });
+    expect(loose.files).toMatchObject([{ path: 'loose.txt', kind: 'added', additions: 1 }]);
+    expect(loose.patch).toContain('+loose\n');
+    expect(GitDiffSchema.parse(await service.diff(PROJECT, { path: 'loose.txt' })).patch).toBe('');
+    expect(git(directory, 'ls-files', '--stage', 'loose.txt')).toBe('');
+
     const branches = GitBranchListSchema.parse(await service.branches(PROJECT));
     expect(branches.current).toBe('feature');
     expect(branches.branches.map((branch) => branch.name).sort()).toEqual([
@@ -780,6 +790,20 @@ describe('repository and path validation', () => {
     await expect(service.stage(PROJECT, [])).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
     expect(await readFile(join(outside, 'secret.txt'), 'utf8')).toBe('secret');
   });
+
+  it('keeps the new-file diff of untracked paths inside the repository', async () => {
+    const { directory, service } = await harness();
+    const outside = await tempDirectory();
+    await writeFile(join(outside, 'secret.txt'), 'secret');
+    await symlink(outside, join(directory, 'escape'));
+    await symlink(join(outside, 'secret.txt'), join(directory, 'secret-link'));
+    const bad = ['../outside.txt', join(outside, 'secret.txt'), 'escape/secret.txt', 'secret-link'];
+    for (const path of [...bad, '.git/config', 'a\0b', '']) {
+      await expect(service.diff(PROJECT, { path, untracked: true })).rejects.toBeInstanceOf(
+        GitPathNotAllowedError,
+      );
+    }
+  }, 20_000);
 
   it('accepts inside paths in several spellings and handles names that look like options', async () => {
     const { directory, service } = await harness();

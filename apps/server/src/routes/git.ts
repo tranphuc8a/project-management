@@ -63,6 +63,7 @@ export function registerGitRoutes(server: FastifyInstance): void {
     return handle(request, reply, (projectId) =>
       git.diff(projectId, {
         staged: query.staged,
+        untracked: query.untracked,
         ...(query.path === undefined ? {} : { path: query.path }),
       }),
     );
