@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import {
   BorderBottomOutlined,
   BulbOutlined,
@@ -25,6 +33,7 @@ import { BottomPanel, PANEL_ID } from '../panels/BottomPanel';
 import { DEFAULT_PANEL_PREFS } from '../panels/panel-model';
 import { usePanelGeometry } from '../panels/usePanelGeometry';
 import { usePanelPrefs } from '../panels/usePanelPrefs';
+import { preloadRoute } from '../route-loaders';
 import { NotificationBell } from '../screens/notifications/NotificationBell';
 import { navigationKeyForPath, navigationRoutes, navigateTo } from './navigation';
 import { ShortcutsDialog } from './ShortcutsDialog';
@@ -57,6 +66,17 @@ type AppShellProps = {
 
 function checked(text: string, selected: boolean): string {
   return selected ? `${text} ✓` : text;
+}
+
+/**
+ * Hover/keyboard focus on a menu entry starts loading that screen's code: by the time the click
+ * lands the chunk is usually already here. Menu keys are the route keys (`data-menu-id` ends in it).
+ */
+function preloadMenuTarget(event: SyntheticEvent): void {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const id = target.closest('[data-menu-id]')?.getAttribute('data-menu-id');
+  if (id) preloadRoute(id.slice(id.lastIndexOf('-') + 1));
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -511,8 +531,18 @@ function AppShellFrame({
             role="navigation"
             aria-label={t('shell.nav.aria')}
           >
-            <div className="dwp-sider-main">{navigationMenu(collapsed)}</div>
-            <div className="dwp-sider-footer">
+            <div
+              className="dwp-sider-main"
+              onPointerOver={preloadMenuTarget}
+              onFocus={preloadMenuTarget}
+            >
+              {navigationMenu(collapsed)}
+            </div>
+            <div
+              className="dwp-sider-footer"
+              onPointerOver={preloadMenuTarget}
+              onFocus={preloadMenuTarget}
+            >
               <Menu
                 className="dwp-navigation-menu"
                 mode="inline"

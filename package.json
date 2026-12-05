@@ -12,10 +12,12 @@
   ],
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "start:prod": "node scripts/dev.mjs --prod",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint . && node scripts/check-i18n.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
+    "check:bundle": "node scripts/check-bundle-size.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test --config apps/web/playwright.config.ts",
     "format:check": "prettier --check ."

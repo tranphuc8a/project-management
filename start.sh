@@ -13,5 +13,6 @@ if [ ! -d node_modules ]; then
   npm install || { echo "[lỗi] npm install thất bại." >&2; exit 1; }
 fi
 
+# --prod: phục vụ bản build production (nhanh hơn nhiều khi chuyển màn). Mặc định vẫn là chế độ dev.
 # Qua `npm run dev` để npm đặt biến npm_execpath mà scripts/dev.mjs cần.
 exec npm run dev -- "$@"
