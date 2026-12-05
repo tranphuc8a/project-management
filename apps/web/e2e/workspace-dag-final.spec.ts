@@ -298,6 +298,63 @@ test.describe('workspace canvas, opening the tab with 200 nodes (mocked API)', (
   });
 });
 
+test.describe('workspace canvas, system preferences (mocked API)', () => {
+  test('forced colors: cards and edges are drawn in system colors; the selection is an outline', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const api = dagApi(smallGraph());
+    seedRun(api, { db: 'succeeded', cache: 'succeeded', api: 'failed' });
+    await openCanvas(page, api, { realtime: false });
+    await node(page, 'api').click();
+    const style = await page.evaluate(() => {
+      const card = document.querySelector('.dwp-dag-node[data-selected="true"]');
+      const edge = document.querySelector('.dwp-dag-edge .react-flow__edge-path');
+      if (!card || !edge) return null;
+      const cs = getComputedStyle(card);
+      return {
+        border: cs.borderTopWidth,
+        borderStyle: cs.borderTopStyle,
+        outline: cs.outlineStyle,
+        outlineWidth: cs.outlineWidth,
+        stroke: getComputedStyle(edge).stroke,
+      };
+    });
+    expect(style).not.toBeNull();
+    expect(style!.borderStyle).not.toBe('none');
+    expect(parseFloat(style!.border)).toBeGreaterThan(0);
+    expect(style!.outline).not.toBe('none');
+    expect(parseFloat(style!.outlineWidth)).toBeGreaterThan(0);
+    // A system color is resolved to rgb(): never "none" (an edge that vanishes).
+    expect(style!.stroke).toMatch(/^rgb/);
+    await expectNoHorizontalOverflow(page, 'forced colors');
+    await shot(page, 'forced-colors-1280');
+  });
+
+  test('reduced motion: the state change is immediate, with no running animation on the cards', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const api = dagApi(smallGraph());
+    seedRun(api, { db: 'succeeded', cache: 'running', api: 'running' });
+    await openCanvas(page, api, { realtime: false });
+    const animated = await page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect instanceof KeyframeEffect)
+          .filter((animation) => {
+            const target = (animation.effect as KeyframeEffect).target as Element | null;
+            return !!target?.closest('.dwp-dag');
+          })
+          .filter((animation) => animation.playState === 'running').length,
+    );
+    expect(animated).toBe(0);
+  });
+});
+
 /** Axe must not read a colour halfway through a 0.2 s fade of a status tag. */
 const still = (page: Page) =>
   page.addStyleTag({
