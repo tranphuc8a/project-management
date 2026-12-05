@@ -17,6 +17,12 @@ Nhánh `feat/terminal-pty-dag-p1`. Thiết kế: `docs/design/15-workspace-dag.m
 - e2e mock (cổng riêng): `DWP_PORT=7850 DWP_WEB_PORT=5250 PLAYWRIGHT_CHANNEL=chrome npx playwright test --config apps/web/playwright.config.ts workspace-dag-portable --workers 1` (plan dialog, export tải file, import có project thiếu, axe dark/light, 390 px). Khi máy tải nặng, khởi động API/Vite trước vì `webServer` chỉ chờ 30 s.
 - Tay: bấm **Xem trước** trên canvas; **Xuất / nhập → Xuất**, rồi nhập lại file đó (trùng tên → đổi tên), thử file thiếu project.
 
+## Kết quả kiểm (Ubuntu, máy tải cao)
+
+- vitest: core `plan.test.ts` 14, modules `portable.test.ts` 13, server `portable-routes.test.ts` 5, web `portable` + `i18n` 28: xanh.
+- e2e `workspace-dag-portable` (11 test, cổng 7850/5250): 6 xanh ở lần chạy đầy đủ, 5 test còn lại (plan dialog x2, axe dark/light, 390 px) đỏ do lỗi thật (nhãn Radio, tương phản placeholder Select, tên truy cập menu) đã sửa; chạy lại riêng 5 test đó: xanh (exit 0). Một lần `ENOENT` ở thư mục trace là do hạ tầng, hết khi chạy lại.
+- `tsc --noEmit -p apps/web`: chỉ còn lỗi `tty` của TP-1; prettier + eslint phạm vi + `check:i18n` = 0: sạch.
+
 ## Còn nợ / lưu ý
 
 - Ước tính chỉ dùng execution `succeeded`; service chạy mãi (readiness `running`) thường không có lịch sử nên tổng `null`. Đây là chủ ý (không bịa số).
