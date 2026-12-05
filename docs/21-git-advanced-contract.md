@@ -109,6 +109,17 @@ Mọi lỗi của thao tác ghi, khi repo đang không `idle`, đều kèm `deta
 - Rebase -i: lấy `GET P/graph?limit=N` để lập todo (cũ nhất trước = đảo thứ tự), người dùng đổi action/thứ tự → `operations/describe` (`rebaseInteractive`) hiển thị hậu quả → `execute` kèm token.
 - Reflog là lưới an toàn: sau reset/amend/rebase, `GET P/reflog` cho sha cũ → `reset`/`branch from` để khôi phục.
 
+## Diff của file untracked (FB-F, feedback vòng 3)
+
+`git diff` bỏ qua file chưa theo dõi nên tab Thay đổi từng để pane diff trống. Giờ `GET P/diff?path=<file>&untracked=true` (cả `/repos/:id/git/diff` và `/projects/:id/git/diff`; `untracked` mặc định `false`, tương thích ngược) trả cùng DTO `GitDiff` nhưng `patch` là diff **file mới**:
+
+- `diff --git a/<p> b/<p>` + `new file mode 100644|100755|120000` + `--- /dev/null` + `+++ b/<p>` + `@@ -0,0 +1,N @@` + toàn bộ dòng `+…` (giữ nguyên `\r` của CRLF; không có newline cuối → `\ No newline at end of file`). `files = [{path, kind:'added', additions:N, deletions:0, binary:false}]`, `untracked:true`, `size` = số byte của cả file (field optional mới, thêm vào `GitDiffSchema`).
+- File rỗng: header `new file mode`, không có hunk (`additions:0`). Nhị phân (có byte NUL trong 8000 byte đầu, như Git): `Binary files /dev/null and b/<p> differ`, `binary:true`, `additions/deletions:null`, không có nội dung. Symlink: hiện đúng chuỗi đích (mode `120000`), **không bao giờ đi theo link**.
+- Quá `maxBytes` (mặc định 256 KiB, như diff thường): đọc tối đa `maxBytes`, cắt sau dòng nguyên cuối, `truncated:true`, `size` cho biết kích thước thật; `N` chỉ đếm phần đã hiện.
+- **Bảo mật:** đường dẫn qua `resolveRepoPaths` (403 `PATH_NOT_ALLOWED` cho `..`, tuyệt đối, `.git`, symlink thoát repo); host kiểm lại (không `..`/`.git`, thư mục cha `realpath` phải nằm trong repo, `lstat` chỉ nhận file thường/symlink, mở `O_NOFOLLOW`, chỉ đọc ≤ `maxBytes`). Server chỉ đọc khi `git ls-files --others --exclude-standard` (pathspec literal) liệt kê **đúng file đó**: file bị `.gitignore`, file đã tracked, glob/thư mục → rơi về diff thường (thường rỗng), không rò nội dung. Không ghi gì: không `git add -N`, không đổi index/status (có test).
+- Web: `getGitDiff(owner, path, staged, untracked)` (khóa cache có thêm `'untracked'`), `DiffPanel` gọi với `untracked` khi file ở nhóm "Chưa theo dõi", nhãn "File mới (chưa theo dõi)", thông báo rỗng/nhị phân/quá lớn qua i18n `repo.diff.untracked.*`; chế độ 2 cột có cột trái trống. File đã stage dùng `diff --cached` như cũ.
+- Test: `packages/host/test/git/untracked.test.ts`, `packages/modules/test/git/safety.test.ts`, `apps/server/test/git/routes.test.ts`, `apps/web/test/repositories/{git,diff}-model.test.ts`, e2e `environments-git.spec.ts` (mock) và `repos-git-real.spec.ts` (repo git thật).
+
 ## Ghi chú kỹ thuật
 
 - Host: `packages/host/src/git/{graph,repo-state}.ts` (đọc), `GitRunOptions.env` (biến môi trường theo lệnh). Modules: `packages/modules/src/git/{plan,advanced-planners,rebase-todo}.ts` (`plan.ts` chặn thao tác ghi khi repo đang dở rồi điều phối sang planner cơ bản / nâng cao), bảng `GIT_OPERATIONS`, `GitService` (`graph/commitDetail/compare/reflog/stashList/stashShow/conflicts/repoState/blame` + merge/cherryPick/revert/continue/skip/abort/stash*/reset/resolveConflict/rebaseInteractive). Server: `apps/server/src/routes/git-advanced.ts`, ánh xạ lỗi trong `http/git-errors.ts`.
