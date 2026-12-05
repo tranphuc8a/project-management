@@ -4,6 +4,12 @@
 
 **Báo cáo lịch sử 2026-11-22:** Phase 0, UX-0, Phase 1 (Wave 1 + UX-1), Phase 2 backend, Phase 2 web (Wave 2b) và WP-F được ghi là hoàn tất; UX gate PASS có điều kiện. Phase 3 được ghi là bước kế tiếp.
 
+## Phase 11 — FB-A: bảng đẹp hơn + cắt gọn nội dung dài (2026-12-05)
+- Nhánh `feat/portal-feedback-r3`. Thiết kế/ghi chú: `docs/design/16-table-truncate.md`. Không thêm thư viện.
+- `design-system/ListView/table.css` (khung bo góc + viền + bóng, header nền nhạt, padding theo token, zebra/hover/selected, sticky header giữ nguyên, ô bảng ListView một dòng); `design-system/TruncatedText.tsx` (ellipsis, popup hover + focus, Esc, Sao chép/Ctrl+C, `lines`, `tip`, DOM cắt ở 1024 ký tự) + `truncate-model.ts`; i18n `trunc.*`.
+- Đã áp dụng ở Ports, Processes, Executions, Projects, Repositories, Workflows, Workspaces, Notifications, Files, Environments (preview), Overview, ActionsPanel, StopProcessDialog, modules/import.
+- Test: unit `test/design-system/truncated-text.test.tsx`; e2e mock `e2e/truncate-table.spec.ts` (Ports command ~3.000 ký tự, 4 cỡ, list/grid, Processes ảo hóa, axe dark/light).
+
 ## Đối chiếu FR/NFR/SC (T070, 2026-11-28)
 Cơ sở: đọc `spec.md`, `tasks.md` (bảng truy vết), báo cáo UX gate, grep code/test; **không chạy lại** test/Playwright/CI trong lần đối chiếu này (số liệu xanh lấy từ các mục US1–US7/T067 bên dưới). Windows: `.github/workflows/ci.yml` mới có file, **chưa chạy**. Trạng thái: **Đã kiểm chứng** = có test tự động xanh trên Ubuntu · **Một phần** = làm một phần / chỉ mocked / chưa đo đủ · **Chưa làm** · **Chưa kiểm chứng** = chưa có test/số đo.
 Viết tắt bằng chứng: vitest `core/ host/ mod/ stor/` = `packages/{core,host,modules,storage}/test/`, `srv/` = `apps/server/test/`, `web/` = `apps/web/test/`; `X.spec` = Playwright mocked, `X-real.spec` = Playwright server thật (`apps/web/e2e/`). Các báo cáo `ux-reviews/{actions,environments,ports,settings}.md` nhắc `actions/environments/ports/settings.spec.ts` **không tồn tại** trong checkout → không dùng làm bằng chứng.

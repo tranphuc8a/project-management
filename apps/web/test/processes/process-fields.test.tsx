@@ -156,7 +156,8 @@ describe('Processes registry: density decides the information (C2)', () => {
       </ThemeProvider>,
     );
     const link = normal.container.querySelector('button[aria-label^="Mở chi tiết process 4100"]');
-    expect(link?.getAttribute('title')).toBe('npm run dev');
+    // The command line is the popup of the name (TruncatedText `tip`): the name is flagged as having more.
+    expect(link?.querySelector('.dwp-trunc')?.getAttribute('data-truncated')).toBe('true');
     expect(normal.container.querySelector('[data-field="command"]')).toBeNull();
     normal.unmount();
     const huge = mount(
