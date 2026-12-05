@@ -792,6 +792,62 @@ describe('workspace API routes', () => {
     });
   });
 
+  describe('a backend restart in the middle of a run (FB-D6)', () => {
+    it('closes the saved run as interrupted and keeps what was recorded about each member', async () => {
+      const workspace = await createWorkspace();
+      const project = await helper.addProject('svc-hang');
+      const quick = await helper.addAction(project, 'quick', helper.serviceScript('quick'));
+      // Waits to be "succeeded" and never exits: the run stays in progress.
+      const hang = await helper.addAction(project, 'hang', 'setInterval(()=>{},1000)');
+      const late = await helper.addAction(project, 'late', helper.serviceScript('late', ['quick']));
+      const put = await api('PUT', `/api/v1/workspaces/${workspace.id}/graph`, {
+        members: [
+          { id: 'm-quick', projectId: project, actionId: quick },
+          { id: 'm-hang', projectId: project, actionId: hang, readiness: 'succeeded' },
+          { id: 'm-late', projectId: project, actionId: late },
+        ],
+        dependencies: [
+          { memberId: 'm-hang', dependsOnMemberId: 'm-quick' },
+          { memberId: 'm-late', dependsOnMemberId: 'm-hang' },
+        ],
+      });
+      expect(put.statusCode, put.body).toBe(200);
+
+      const run = await startRun(workspace.id);
+      await waitUntil(
+        async () => {
+          const current = await getRun(workspace.id, run.id);
+          const stateOf = (id: string) => current.members.find((m) => m.memberId === id)?.state;
+          return stateOf('m-quick') === 'running' && stateOf('m-hang') === 'running'
+            ? current
+            : undefined;
+        },
+        20_000,
+        'the first two members to be up',
+      );
+      // The run is written to the database in batches of 250 ms.
+      await new Promise((resolve) => setTimeout(resolve, 800));
+
+      const second = await fixture.reopen();
+      const runs = (await second.api('GET', `/api/v1/workspaces/${workspace.id}/runs`)).json()
+        .data as WorkspaceRunDto[];
+      expect(runs.map((entry) => entry.id)).toEqual([run.id]);
+      expect(runs[0]?.status).toBe('failed');
+      const reread = (
+        await second.api('GET', `/api/v1/workspaces/${workspace.id}/runs/${run.id}`)
+      ).json().data as WorkspaceRunDto;
+      const byId = new Map(reread.members.map((member) => [member.memberId, member]));
+      // The waiting node never started; the one that had begun keeps what happened.
+      expect(byId.get('m-late')?.state).toBe('skipped');
+      expect(byId.get('m-late')?.reasonCode).toBe('interrupted');
+      expect(byId.get('m-hang')?.reasonCode).toBe('interrupted');
+      // No second start is possible from a run that is over: a new one can begin at once.
+      const status = (await second.api('GET', `/api/v1/workspaces/${workspace.id}/status`)).json()
+        .data as WorkspaceStatusDto;
+      expect(status.activeRunId).toBeNull();
+    });
+  });
+
   describe('DAG contract (docs/design/15-workspace-dag.md)', () => {
     async function twoMembers() {
       const workspace = await createWorkspace();
