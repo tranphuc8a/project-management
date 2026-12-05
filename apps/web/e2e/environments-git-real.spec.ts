@@ -116,8 +116,12 @@ async function addVariable(page: Page, position: number, variable: VariableInput
 }
 
 async function saveVariables(page: Page): Promise<void> {
+  const saved = page.getByText('Đã lưu biến.');
+  // A toast of the previous save may still be on screen; wait it out so only this save's toast
+  // can satisfy the assertion (and strict mode never sees two).
+  await expect(saved).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole('button', { name: 'Lưu biến' }).click();
-  await expect(page.getByText('Đã lưu biến.')).toBeVisible();
+  await expect(saved).toBeVisible();
 }
 
 async function createProfileViaUi(page: Page, name: string, parent?: string): Promise<void> {

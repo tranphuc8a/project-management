@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -8,7 +8,8 @@ describe('detectProject', () => {
   let projectPath: string;
 
   beforeEach(async () => {
-    projectPath = await mkdtemp(join(tmpdir(), 'dwp-detect-'));
+    // detectProject trả đường dẫn đã chuẩn hóa (realpath); trên Windows tmpdir() có thể là dạng 8.3 (RUNNER~1).
+    projectPath = await realpath(await mkdtemp(join(tmpdir(), 'dwp-detect-')));
   });
 
   afterEach(async () => {

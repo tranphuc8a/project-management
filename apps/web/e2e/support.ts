@@ -19,13 +19,44 @@ export function captureRuntimeErrors(page: Page): string[] {
 }
 
 export async function expectNoHorizontalOverflow(page: Page, label: string) {
+  // A popup that is still sliding in or out sits outside its final box for a moment.
+  await waitForMotionToSettle(page);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
     `unexpected horizontal overflow: ${label}`,
   ).toBe(false);
 }
 
+/**
+ * Waits until the page stops moving: web fonts are loaded and every finite CSS animation and
+ * transition (antd motion for Select dropdowns, drawers, modals, popovers, message toasts and the
+ * dark/light theme switch) has ended, then lets React unmount what the motion was keeping alive.
+ * axe computes color-contrast from the colors at the moment it runs, so a scan taken mid-fade
+ * reports blended colors, and a closing Select dropdown still holds its unnamed listbox. A fast
+ * runner reaches the scan inside that window; a slow machine rarely does.
+ */
+export async function waitForMotionToSettle(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const finite = () =>
+      document.getAnimations().filter((animation) => {
+        const timing = animation.effect?.getComputedTiming();
+        return timing !== undefined && Number.isFinite(timing.endTime);
+      });
+    await document.fonts.ready;
+    // Ending a motion lets antd start the next one (hide, then unmount), so loop until quiet.
+    for (let round = 0; round < 20; round++) {
+      await nextFrame();
+      await nextFrame();
+      const running = finite();
+      if (running.length === 0) return;
+      await Promise.allSettled(running.map((animation) => animation.finished));
+    }
+  });
+}
+
 export async function expectNoSeriousAxeViolations(page: Page, label: string) {
+  await waitForMotionToSettle(page);
   const results = await new AxeBuilder({ page }).withTags(axeTags).analyze();
   const serious = results.violations.filter(
     ({ impact }) => impact === 'critical' || impact === 'serious',
