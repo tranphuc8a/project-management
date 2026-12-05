@@ -607,6 +607,8 @@ describe('workspace API routes', () => {
       // Order in which members first showed up as stopped in the snapshots of this stop run.
       const order: string[] = [];
       for (const event of events) {
+        // Only the snapshots (`workspace.run`) carry the whole run; the deltas carry one node.
+        if (event.type !== 'workspace.run') continue;
         const run = (event.data as { run: WorkspaceRunDto }).run;
         if (run.id !== stopRun.id) continue;
         for (const member of run.members) {

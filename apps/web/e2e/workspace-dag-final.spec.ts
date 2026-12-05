@@ -17,6 +17,7 @@ import {
   pickMode,
   seedRun,
   smallGraph,
+  wideGraph,
 } from './workspace-dag-support';
 import { installWorkspaceMock } from './workspaces-workflows-support';
 
@@ -265,6 +266,35 @@ test.describe('workspace canvas, finishing pass (mocked API)', () => {
     const edit = panel.getByTestId('dag-detail-edit-node');
     await expect(edit).toBeDisabled();
     await expect(panel).toContainText('chạy');
+  });
+});
+
+test.describe('workspace canvas, opening the tab with 200 nodes (mocked API)', () => {
+  test('from the click on the Canvas tab to the first drawn card', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const api = dagApi(wideGraph(10, 20));
+    await open(page, api, `/workspaces/${DAG_WS}?tab=list`);
+    const tab = page.getByRole('tab', { name: 'Canvas' });
+    await expect(tab).toBeVisible({ timeout: 30_000 });
+    // The chunk of the canvas is fetched by the first visit of the tab: that is part of the cost.
+    const took = await page.evaluate(async () => {
+      const started = performance.now();
+      const canvasTab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+        (element) => element.textContent?.trim() === 'Canvas',
+      );
+      canvasTab?.click();
+      await new Promise<void>((resolve) => {
+        const check = () =>
+          document.querySelector('.react-flow__node') ? resolve() : requestAnimationFrame(check);
+        check();
+      });
+      return Math.round(performance.now() - started);
+    });
+    console.log(`DAG200TAB tabToFirstCard=${took}ms`);
+    // Only a collapse is guarded here (the number depends on the machine, see docs/ux-reviews).
+    expect(took).toBeLessThan(20_000);
+    await expect(page.locator('.react-flow__node').first()).toBeVisible();
   });
 });
 
