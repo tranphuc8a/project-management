@@ -161,6 +161,8 @@ export type MockExecution = {
   output: MockOutputEntry[];
   /** Reported by the output endpoint when earlier output was rotated away. */
   outputTruncated: boolean;
+  /** Runs in a pseudo-terminal ("Run in Terminal"); a missing flag means pipes. */
+  tty?: boolean;
 };
 
 export function entry(
@@ -543,7 +545,7 @@ export class MockApi {
       ) {
         return error(409, 'CONFLICT', 'Action đang chạy hoặc đang chờ.');
       }
-      const run = body as { mode?: string; groupKey?: string } | null;
+      const run = body as { mode?: string; groupKey?: string; tty?: boolean } | null;
       // Several runs may start from one template: later ones get their own id.
       const taken = this.executions.has(this.runResult.id);
       this.counter += 1;
@@ -553,6 +555,7 @@ export class MockApi {
         projectId: found.project.id,
         actionId: found.action.id,
         actionName: found.action.name,
+        ...(run?.tty ? { tty: true } : {}),
       });
       // Sequential runs of one group wait behind the group's unfinished work.
       if (run?.mode === 'sequential' && run.groupKey) {
