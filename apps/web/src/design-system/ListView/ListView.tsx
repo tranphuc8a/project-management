@@ -12,6 +12,7 @@ import { listSizeVars, type ListSize, type ViewMode } from './list-model';
 import { DEFAULT_COLUMN_WIDTH, fitColumns, type FieldContext, type ListField } from './list-fields';
 import { useListRegion } from './ListRegion';
 import type { ListColumns } from './useListColumns';
+import './table.css';
 import './list-view.css';
 
 export type ListItemContext = { size: ListSize; mode: ViewMode };

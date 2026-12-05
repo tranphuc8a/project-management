@@ -1,0 +1,158 @@
+/*
+ * One look for every antd table of the portal (docs/design/16-table-truncate.md): a bordered, rounded frame,
+ * a tinted header, roomy cells, a faint zebra, hover and selected rows. Density comes from the
+ * --dwp-lv-* variables that ListView puts on `.dwp-lv`; a table outside a ListView uses the
+ * defaults of the fallbacks. Only tokens are used, no literal pixel values.
+ */
+.ant-table-wrapper {
+  --dwp-tbl-pad-y: var(--dwp-lv-pad, var(--dwp-space-2));
+  --dwp-tbl-pad-x: var(--dwp-lv-pad-x, var(--dwp-space-3));
+  --dwp-tbl-font: var(--dwp-lv-font, var(--dwp-font-size-meta));
+  --dwp-tbl-head-bg: color-mix(in srgb, var(--dwp-text) 5%, var(--dwp-surface));
+  --dwp-tbl-zebra-bg: color-mix(in srgb, var(--dwp-text) 2.5%, var(--dwp-surface));
+  --dwp-tbl-hover-bg: color-mix(in srgb, var(--dwp-primary) 8%, var(--dwp-surface));
+  --dwp-tbl-selected-bg: color-mix(in srgb, var(--dwp-primary) 14%, var(--dwp-surface));
+  --dwp-tbl-line: var(--dwp-border);
+  min-width: 0;
+}
+
+/* The frame. `overflow: clip` rounds the corners without becoming a scroll container, so the
+   sticky header keeps sticking to the scroll area of the region. */
+.ant-table-wrapper.ant-table-wrapper .ant-table.ant-table {
+  overflow: clip;
+  border: var(--dwp-border-width) solid var(--dwp-tbl-line);
+  border-radius: var(--dwp-radius-lg);
+  background: var(--dwp-surface);
+  box-shadow: 0 var(--dwp-border-width) var(--dwp-space-1)
+    color-mix(in srgb, var(--dwp-text) 6%, transparent);
+  font-size: var(--dwp-tbl-font);
+}
+
+.ant-table-wrapper.ant-table-wrapper .ant-table-container {
+  border-radius: inherit;
+}
+
+/* Cells never grow with their content: a long text is shortened (TruncatedText) or clipped. */
+.ant-table-wrapper.ant-table-wrapper .ant-table.ant-table .ant-table-cell {
+  min-width: 0;
+  padding: var(--dwp-tbl-pad-y) var(--dwp-tbl-pad-x);
+  overflow: hidden;
+  border-color: var(--dwp-tbl-line);
+  font-size: var(--dwp-tbl-font);
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+/* Header: a tinted band of its own, no separators between the titles. */
+.ant-table-wrapper.ant-table-wrapper .ant-table.ant-table .ant-table-thead > tr > th.ant-table-cell,
+.ant-table-wrapper.ant-table-wrapper .ant-table.ant-table .ant-table-thead .ant-table-cell {
+  background: var(--dwp-tbl-head-bg);
+  color: var(--dwp-text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-bottom: var(--dwp-border-width) solid var(--dwp-tbl-line);
+}
+
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-thead
+  > tr
+  > th.ant-table-cell::before {
+  display: none;
+}
+
+/* Sortable header: the active column reads as selected. */
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-thead
+  > tr
+  > th.ant-table-column-has-sorters:hover {
+  background: var(--dwp-tbl-selected-bg);
+  color: var(--dwp-text);
+}
+
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-thead
+  > tr
+  > th.ant-table-column-sort {
+  background: var(--dwp-tbl-head-bg);
+  color: var(--dwp-text);
+}
+
+/* Rows: faint zebra, hover, selected. Virtual tables draw rows as divs with the same classes. */
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody
+  > tr.ant-table-row:nth-child(even)
+  > td.ant-table-cell,
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody-virtual
+  .ant-table-row:nth-child(even)
+  .ant-table-cell {
+  background: var(--dwp-tbl-zebra-bg);
+}
+
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody
+  > tr.ant-table-row:hover
+  > td.ant-table-cell,
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody-virtual
+  .ant-table-row:hover
+  .ant-table-cell {
+  background: var(--dwp-tbl-hover-bg);
+}
+
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody
+  > tr.ant-table-row-selected
+  > td.ant-table-cell,
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody
+  > tr[data-selected='true']
+  > td.ant-table-cell,
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody
+  > tr[aria-selected='true']
+  > td.ant-table-cell,
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody-virtual
+  .ant-table-row-selected
+  .ant-table-cell {
+  background: var(--dwp-tbl-selected-bg);
+}
+
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody
+  > tr:last-child
+  > td.ant-table-cell {
+  border-bottom: 0;
+}
+
+/* A text cell is one line; a short fixed row height keeps the table steady while paging. */
+.ant-table-wrapper.ant-table-wrapper
+  .ant-table.ant-table
+  .ant-table-tbody
+  > tr
+  > td.ant-table-cell {
+  line-height: var(--dwp-line-height-body);
+}
+
+.ant-table-wrapper.ant-table-wrapper .ant-table-placeholder .ant-table-cell {
+  background: var(--dwp-surface);
+}
+
+/* Keyboard focus inside a cell stays inside the frame. */
+.ant-table-wrapper.ant-table-wrapper .ant-table.ant-table .ant-table-cell :focus-visible {
+  outline-offset: calc(var(--dwp-focus-offset) * -1);
+}

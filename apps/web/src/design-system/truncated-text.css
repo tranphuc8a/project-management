@@ -1,0 +1,84 @@
+/* TruncatedText: one line with an ellipsis that never grows with its content. */
+.dwp-trunc {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-trunc[data-lines] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+.dwp-trunc[data-mono='true'] {
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-trunc[data-secondary='true'] {
+  color: var(--dwp-text-secondary);
+}
+
+.dwp-trunc[data-truncated='true'] {
+  cursor: help;
+  border-radius: var(--dwp-radius-xs);
+}
+
+/* Inside a flex row or a table cell the text takes what is left and shrinks first. */
+.dwp-field > .dwp-trunc,
+.dwp-fl-primary > .dwp-trunc {
+  flex: 1 1 0;
+}
+
+/* The popup: bounded in both directions, long text scrolls instead of growing the window. */
+.dwp-trunc-tip {
+  max-width: min(calc(var(--dwp-space-8) * 16), calc(100vw - var(--dwp-space-6)));
+}
+
+.dwp-trunc-tip .ant-tooltip-container {
+  padding: var(--dwp-space-2) var(--dwp-space-3);
+}
+
+.dwp-trunc-tip-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-trunc-tip-text {
+  max-height: calc(var(--dwp-space-8) * 8);
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.dwp-trunc-tip-text[data-mono='true'] {
+  font-family: var(--dwp-font-family-code);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-trunc-tip-note,
+.dwp-trunc-tip-hint {
+  color: var(--dwp-tooltip-muted);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-trunc-tip-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dwp-space-3);
+}
+
+.dwp-trunc-tip-actions .ant-btn {
+  color: var(--dwp-tooltip-text);
+}

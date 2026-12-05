@@ -111,13 +111,27 @@
   overflow: visible;
 }
 
-.dwp-lv .ant-table-wrapper .ant-table .ant-table-cell {
-  padding-block: var(--dwp-lv-pad);
-  font-size: var(--dwp-lv-font);
+/* Padding and look of the cells: table.css, from these variables. */
+.dwp-lv {
+  --dwp-lv-pad-x: var(--dwp-space-3);
+}
+
+.dwp-lv[data-size='large'],
+.dwp-lv[data-size='huge'] {
+  --dwp-lv-pad-x: var(--dwp-space-4);
 }
 
 .dwp-lv .ant-table-wrapper .ant-table .ant-table-tbody > tr > td {
   height: var(--dwp-lv-row-height);
+}
+
+/* A row is one line: plain text that does not fit is cut with an ellipsis (fields that matter use
+   TruncatedText, which adds the full text on hover/focus), never wrapped into a tall row. */
+.dwp-lv .ant-table-wrapper .ant-table .ant-table-tbody > tr.ant-table-row > td.ant-table-cell,
+.dwp-lv .ant-table-wrapper .ant-table .ant-table-tbody-virtual .ant-table-row .ant-table-cell {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 /* Avatar / icon block scaled by density */
@@ -444,7 +458,7 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--dwp-surface);
+  background: var(--dwp-tbl-head-bg);
 }
 
 .dwp-lv[data-mode='detail'] .ant-table-wrapper table {

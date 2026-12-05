@@ -33,6 +33,7 @@ import { settings } from './settings';
 import { shell } from './shell';
 import { terminals } from './terminals';
 import { viewmode } from './viewmode';
+import { trunc } from './trunc';
 
 /**
  * The Vietnamese dictionary is the source of truth: its keys define what `en` must provide and
@@ -56,6 +57,7 @@ export const vi = {
   ...settings,
   ...terminals,
   ...viewmode,
+  ...trunc,
   ...errors,
   ...errEnv,
   ...errFiles,
