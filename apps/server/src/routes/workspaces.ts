@@ -2,6 +2,7 @@ import {
   AddWorkspaceMemberSchema,
   CancelWorkspaceRunRequestSchema,
   CreateWorkspaceSchema,
+  ImportWorkspaceRequestSchema,
   ReplaceWorkspaceGraphSchema,
   RetryWorkspaceRunRequestSchema,
   RunWorkspaceMemberRequestSchema,
@@ -12,6 +13,7 @@ import {
   UpdateWorkspaceMemberSchema,
   UpdateWorkspaceSchema,
   ValidateWorkspaceGraphSchema,
+  WorkspacePlanRequestSchema,
   WorkspaceDependencySchema,
   WorkspaceNodeActionRequestSchema,
   WorkspaceRunListQuerySchema,
@@ -136,6 +138,59 @@ export function registerWorkspaceRoutes(server: FastifyInstance): void {
     if (!result.ok) return reply;
     changed({ id: result.value.id, change: 'created' });
     return reply.code(201).send({ data: toWorkspaceDto(result.value) });
+  });
+
+  // Import makes a NEW workspace from a file (never overwrites); `check` only reports.
+  server.post('/api/v1/workspaces/import', async (request, reply) => {
+    const body = parseRequest(ImportWorkspaceRequestSchema, request.body, reply, request);
+    if (!body) return reply;
+    const input = defined(body);
+    if (body.mode === 'check') {
+      const result = guard(request, reply, () => workspaces.checkImport(input));
+      if (!result.ok) return reply;
+      return reply.send({ data: result.value.report });
+    }
+    const result = guard(request, reply, () => workspaces.importWorkspace(input));
+    if (!result.ok) return reply;
+    if (!result.value.created) {
+      return sendApiError(
+        reply,
+        request,
+        422,
+        WORKSPACE_ERROR_API_CODE.WORKSPACE_GRAPH_INVALID,
+        'The file cannot be imported as it is: settle the reported problems first.',
+        {
+          errorCode: 'WORKSPACE_GRAPH_INVALID',
+          reason: 'import_blocked',
+          report: result.value.report,
+        },
+      );
+    }
+    changed({ id: result.value.created.workspace.id, change: 'created' });
+    return reply
+      .code(201)
+      .send({
+        data: { workspace: toDetailDto(result.value.created), report: result.value.report },
+      });
+  });
+
+  server.get('/api/v1/workspaces/:id/export', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const result = guard(request, reply, () => workspaces.exportWorkspace(params.id));
+    if (!result.ok) return reply;
+    return reply.send({ data: result.value });
+  });
+
+  // Dry-run: what a start/stop would do. Nothing is started or written.
+  server.post('/api/v1/workspaces/:id/plan', async (request, reply) => {
+    const params = parseRequest(IdParamsSchema, request.params, reply, request);
+    if (!params) return reply;
+    const body = parseRequest(WorkspacePlanRequestSchema, request.body ?? {}, reply, request);
+    if (!body) return reply;
+    const result = guard(request, reply, () => workspaces.plan(params.id, defined(body)));
+    if (!result.ok) return reply;
+    return reply.send({ data: result.value });
   });
 
   server.get('/api/v1/workspaces/:id', async (request, reply) => {
