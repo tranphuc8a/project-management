@@ -6,7 +6,7 @@ import { useT } from '../../../i18n';
 import { formatDuration } from '../../executions/execution-state';
 import { useCanvasActions } from './detail/node-actions-context';
 import { nodeAriaLabel } from './graph-text';
-import { secondsUntil, viewDisplay, type NodeView } from './node-state';
+import { EMPTY_VIEW, secondsUntil, viewDisplay, type NodeView } from './node-state';
 import { useSecondTick } from './use-second-tick';
 import { useIsFocused, useIsSelected, useNodeView, useRunStore } from './use-run-store';
 
@@ -19,6 +19,12 @@ export type MemberNodeData = {
   actionMissing: boolean;
   dependsOn: readonly string[];
   dependents: readonly string[];
+  /** Edit mode: the card shows the draft (no run state) and its handles can be dragged. */
+  editing?: boolean;
+  /** Edit mode: the node a keyboard connection starts from. */
+  connectSource?: boolean;
+  /** Edit mode: the sentence a screen reader gets for the card. */
+  editLabel?: string;
   [key: string]: unknown;
 };
 
@@ -61,7 +67,10 @@ function MemberNodeCard({ id, data }: NodeProps<MemberNode>) {
   const { t } = useT();
   const { mode } = useDwpTheme();
   const store = useRunStore();
-  const view = useNodeView(store, id);
+  const live = useNodeView(store, id);
+  const editing = data.editing === true;
+  // While editing the card shows the draft, not the state of the last run.
+  const view = editing ? EMPTY_VIEW : live;
   const selected = useIsSelected(store, id);
   const focused = useIsFocused(store, id);
   const compact = useViewportStore(isCompact);
@@ -73,14 +82,16 @@ function MemberNodeCard({ id, data }: NodeProps<MemberNode>) {
     view.maxAttempts > 1 && view.attempt > 0
       ? t('wsdag.retry.attempt', { n: view.attempt, max: view.maxAttempts })
       : undefined;
-  const ariaLabel = nodeAriaLabel({
-    name: data.label,
-    view,
-    dependsOn: data.dependsOn,
-    dependents: data.dependents,
-    critical: data.critical,
-    enabled: data.enabled,
-  });
+  const ariaLabel =
+    data.editLabel ??
+    nodeAriaLabel({
+      name: data.label,
+      view,
+      dependsOn: data.dependsOn,
+      dependents: data.dependents,
+      critical: data.critical,
+      enabled: data.enabled,
+    });
 
   return (
     <div
@@ -96,13 +107,15 @@ function MemberNodeCard({ id, data }: NodeProps<MemberNode>) {
       data-critical={data.critical ? 'true' : undefined}
       data-disabled={data.enabled ? undefined : 'true'}
       data-compact={compact ? 'true' : undefined}
+      data-editing={editing ? 'true' : undefined}
+      data-connect-source={data.connectSource ? 'true' : undefined}
       data-testid={`dag-node-${id}`}
       style={style}
     >
       <Handle
         type="target"
         position={Position.Left}
-        isConnectable={false}
+        isConnectable={editing}
         className="dwp-dag-handle"
       />
       {compact ? (
@@ -155,7 +168,7 @@ function MemberNodeCard({ id, data }: NodeProps<MemberNode>) {
       <Handle
         type="source"
         position={Position.Right}
-        isConnectable={false}
+        isConnectable={editing}
         className="dwp-dag-handle"
       />
     </div>

@@ -20,12 +20,14 @@ import {
   useReactFlow,
   type Edge,
   type NodeTypes,
+  type OnNodesChange,
 } from '@xyflow/react';
 import { ExpandOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 import { statusTokens, useDwpTheme } from '../../../design-system';
 import { useT } from '../../../i18n';
 import { useCanvasActions } from './detail/node-actions-context';
+import type { EditCanvasApi } from './edit/edit-canvas';
 import { edgeAriaLabel, edgeChipText } from './graph-text';
 import { isNavKey, nextFocus, nodeInView, type GraphModel } from './graph-model';
 import { MemberNodeCardMemo, nodeDomId, type MemberNode, type MemberNodeData } from './NodeCard';
@@ -37,6 +39,8 @@ const nodeTypes: NodeTypes = { member: MemberNodeCardMemo };
 /** Past this many members the minimap starts hidden (it costs a rect per member). */
 const MINIMAP_AUTO_LIMIT = 300;
 const FIT = { padding: 0.12, maxZoom: 1 } as const;
+/** Edit mode: nodes snap to this grid (px) when dragged. */
+const SNAP_GRID: [number, number] = [8, 8];
 
 export type WorkspaceCanvasProps = {
   model: GraphModel;
@@ -45,6 +49,8 @@ export type WorkspaceCanvasProps = {
   hintId: string;
   /** Name of the workspace for the accessible name of the canvas. */
   name: string;
+  /** Edit mode: the gestures of the editor; absent in the Run / View mode. */
+  edit?: EditCanvasApi | undefined;
 };
 
 /** The canvas and its tools; this module (and React Flow) is loaded only when the tab opens. */
@@ -56,7 +62,7 @@ export default function WorkspaceCanvas(props: WorkspaceCanvasProps) {
   );
 }
 
-function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
+function CanvasInner({ model, store, hintId, name, edit }: WorkspaceCanvasProps) {
   const { t } = useT();
   const { mode, reducedMotion } = useDwpTheme();
   const rf = useReactFlow();
@@ -64,7 +70,11 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
   const [showMinimap, setShowMinimap] = useState(model.nodes.length <= MINIMAP_AUTO_LIMIT);
   const [showCritical, setShowCritical] = useState(true);
   const focusedId = useFocusedId(store);
-  const canvasActions = useCanvasActions();
+  const editing = edit !== undefined;
+  // Node actions (run, retry, skip) belong to the Run mode.
+  const contextActions = useCanvasActions();
+  const canvasActions = editing ? null : contextActions;
+  const [drag, setDrag] = useState<Map<string, { x: number; y: number }> | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const modelRef = useRef(model);
   modelRef.current = model;
@@ -85,9 +95,9 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
         position: { x: node.x, y: node.y },
         width: nodeWidth,
         height: nodeHeight,
-        draggable: false,
+        draggable: editing,
         selectable: false,
-        connectable: false,
+        connectable: editing,
         focusable: false,
         // The card carries the semantics (role, name, state); the wrapper stays neutral.
         ariaRole: 'none',
@@ -100,11 +110,49 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
           actionMissing: node.actionId === null,
           dependsOn: (model.dependsOn.get(node.id) ?? []).map((id) => labels.get(id) ?? id),
           dependents: (model.dependents.get(node.id) ?? []).map((id) => labels.get(id) ?? id),
+          ...(editing
+            ? {
+                editing: true,
+                connectSource: edit?.connectingFrom === node.id,
+                editLabel: edit?.nodeLabel(node.id) ?? node.label,
+              }
+            : {}),
         } satisfies MemberNodeData,
       })),
-    [model, labels, nodeWidth, nodeHeight, showCritical],
+    // `edit` is a new object whenever the editor's state changes; what the cards show comes from
+    // the model, the mode and the keyboard connection.
+    [model, labels, nodeWidth, nodeHeight, showCritical, editing, edit?.connectingFrom],
   );
 
+  // While a node is dragged only its own object changes, so the other cards do not re-render.
+  const shownNodes = useMemo<MemberNode[]>(
+    () =>
+      drag === null
+        ? nodes
+        : nodes.map((node) => {
+            const position = drag.get(node.id);
+            return position ? { ...node, position } : node;
+          }),
+    [nodes, drag],
+  );
+
+  const onNodesChange = useCallback<OnNodesChange<MemberNode>>(
+    (changes) => {
+      if (!editing) return;
+      setDrag((previous) => {
+        let next = previous;
+        for (const change of changes) {
+          if (change.type !== 'position' || !change.position) continue;
+          next = new Map(next ?? []);
+          next.set(change.id, change.position);
+        }
+        return next;
+      });
+    },
+    [editing],
+  );
+
+  const selectedEdgeId = edit?.selectedEdgeId ?? null;
   const edges = useMemo<Edge[]>(() => {
     return model.edges.map((edge) => {
       const critical = showCritical && edge.critical;
@@ -119,10 +167,12 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
         id: edge.id,
         source: edge.source,
         target: edge.target,
-        selectable: false,
+        selectable: editing,
         focusable: false,
         deletable: false,
-        className: `dwp-dag-edge dwp-dag-edge--${edge.condition}${critical ? ' is-critical' : ''}`,
+        className: `dwp-dag-edge dwp-dag-edge--${edge.condition}${critical ? ' is-critical' : ''}${
+          selectedEdgeId === edge.id ? ' is-selected' : ''
+        }`,
         ...(chip
           ? { label: chip, labelBgPadding: [6, 3] as [number, number], labelBgBorderRadius: 4 }
           : {}),
@@ -137,7 +187,7 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
         domAttributes: { 'aria-roledescription': undefined },
       } satisfies Edge;
     });
-  }, [model, labels, showCritical]);
+  }, [model, labels, showCritical, editing, selectedEdgeId]);
 
   // Fit again when the set of members changes (not for state changes, which never touch `nodes`).
   const signature = useMemo(() => model.nodes.map((node) => node.id).join('\u0000'), [model.nodes]);
@@ -206,6 +256,7 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (edit?.onStageKey(event)) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key;
     if (key === 'ContextMenu' || key === '.' || (key === 'F10' && event.shiftKey)) {
@@ -336,18 +387,21 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
         style={{ '--dwp-dag-failure': failure } as CSSProperties}
         onKeyDown={onKeyDown}
         onFocus={onFocus}
+        data-editing-canvas={editing ? 'true' : undefined}
         data-testid="dag-stage"
       >
         <ReactFlow
-          nodes={nodes}
+          nodes={shownNodes}
           edges={edges}
           nodeTypes={nodeTypes}
           forceColorMode={mode}
-          nodesDraggable={false}
-          nodesConnectable={false}
+          nodesDraggable={editing}
+          nodesConnectable={editing}
+          snapToGrid={editing}
+          snapGrid={SNAP_GRID}
           nodesFocusable={false}
           edgesFocusable={false}
-          elementsSelectable={false}
+          elementsSelectable={editing}
           disableKeyboardA11y
           deleteKeyCode={null}
           selectionKeyCode={null}
@@ -372,7 +426,32 @@ function CanvasInner({ model, store, hintId, name }: WorkspaceCanvasProps) {
             store.select(node.id);
             openNodeMenu(node.id, { x: event.clientX, y: event.clientY });
           }}
-          onPaneClick={() => store.select(null)}
+          onPaneClick={() => {
+            store.select(null);
+            edit?.selectEdge(null);
+          }}
+          onNodesChange={onNodesChange}
+          onNodeDragStop={(_, node) => {
+            const at = { x: Math.round(node.position.x), y: Math.round(node.position.y) };
+            const was = modelRef.current.nodes.find((item) => item.id === node.id);
+            if (edit && (!was || Math.round(was.x) !== at.x || Math.round(was.y) !== at.y)) {
+              edit.move([{ id: node.id, position: at }]);
+            }
+            setDrag(null);
+          }}
+          isValidConnection={(connection) =>
+            edit?.canConnect(connection.source, connection.target) ?? false
+          }
+          onConnect={(connection) => edit?.connect(connection.source, connection.target)}
+          onConnectEnd={(_, state) => {
+            if (!edit || state.isValid !== false || !state.fromNode || !state.toNode) return;
+            const fromSource = state.fromHandle?.type === 'source';
+            edit.refuse(
+              fromSource ? state.fromNode.id : state.toNode.id,
+              fromSource ? state.toNode.id : state.fromNode.id,
+            );
+          }}
+          onEdgeClick={(_, edge) => edit?.selectEdge(edge.id)}
           ariaLabelConfig={{
             'node.a11yDescription.default': t('wsdag.canvas.keys'),
             'node.a11yDescription.keyboardDisabled': t('wsdag.canvas.keys'),

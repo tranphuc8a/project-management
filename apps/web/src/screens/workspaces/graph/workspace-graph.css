@@ -218,3 +218,16 @@
 .dwp-dag-legend-line--on_failure {
   stroke-dasharray: 2 4;
 }
+
+/* Run / View ↔ Edit switch (the editor's own styles load with the Edit mode). */
+.dwp-dag-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-dag-mode-hint {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}

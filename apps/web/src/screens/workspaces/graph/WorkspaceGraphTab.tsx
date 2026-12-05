@@ -11,6 +11,7 @@ import {
 } from 'react';
 import type {
   WorkspaceDependencyDto,
+  WorkspaceDto,
   WorkspaceGraphDto,
   WorkspaceMemberDto,
   WorkspaceRunDto,
@@ -19,6 +20,8 @@ import type {
 import { EmptyState, ErrorState, LoadingState, useContainerSize } from '../../../design-system';
 import { useT } from '../../../i18n';
 import { GraphLegend } from './GraphLegend';
+import { ModeSwitch } from './edit/ModeSwitch';
+import { useGraphEditor } from './edit/use-graph-editor';
 import { NodeDetailPanel } from './NodeDetailPanel';
 import { RunBar } from './RunBar';
 import { buildGraphModel } from './graph-model';
@@ -34,6 +37,11 @@ export const READ_ONLY_BELOW = 768;
 
 type CanvasModule = typeof import('./WorkspaceCanvas');
 const loadCanvas = (): Promise<CanvasModule> => import('./WorkspaceCanvas');
+
+// The Edit mode's toolbar, palette and inspector load when the mode is first opened.
+const loadEditUi = () => import('./edit/edit-ui');
+const EditTop = lazy(() => loadEditUi().then((m) => ({ default: m.EditTop })));
+const EditSide = lazy(() => loadEditUi().then((m) => ({ default: m.EditSide })));
 
 /** Catches a failed load of the canvas chunk so the List tab stays a full way to the graph. */
 class CanvasBoundary extends Component<
@@ -54,6 +62,12 @@ class CanvasBoundary extends Component<
 }
 
 export type WorkspaceGraphTabProps = {
+  workspaceId: string;
+  workspace: WorkspaceDto;
+  /** A run is active: the graph cannot be edited or saved (409 `WORKSPACE_BUSY`). */
+  busy: boolean;
+  /** Name of a member without its custom label ("project · action"). */
+  defaultNameOf: (memberId: string) => string;
   workspaceName: string;
   members: readonly WorkspaceMemberDto[];
   dependencies: readonly WorkspaceDependencyDto[];
@@ -77,11 +91,24 @@ export function WorkspaceGraphTab(props: WorkspaceGraphTabProps) {
   const Canvas = useMemo(() => lazy(loadCanvas), [attempt]);
   const [announcement, setAnnouncement] = useState<Announcement>({ polite: null, assertive: null });
 
-  const model = useMemo(
+  const runModel = useMemo(
     () => buildGraphModel({ members, dependencies, graph, labelOf }),
     // `labelOf` is rebuilt every render by the screen; the labels it yields are what matters.
     [members, dependencies, graph, members.map((m) => labelOf(m.id)).join('\u0000')],
   );
+  const narrow = size.width > 0 && size.width < READ_ONLY_BELOW;
+  const modeHintId = useId();
+  const editor = useGraphEditor({
+    workspaceId: props.workspaceId,
+    workspace: props.workspace,
+    members,
+    dependencies,
+    defaultNameOf: props.defaultNameOf,
+    busy: props.busy,
+    narrow,
+    store,
+  });
+  const model = editor.model ?? runModel;
   const modelRef = useRef(model);
   modelRef.current = model;
 
@@ -115,17 +142,35 @@ export function WorkspaceGraphTab(props: WorkspaceGraphTabProps) {
   }, [store]);
 
   const selectedId = useSelectedId(store);
-  const narrow = size.width > 0 && size.width < READ_ONLY_BELOW;
 
-  if (model.nodes.length === 0) {
-    return <EmptyState title={t('wsdag.canvas.empty')} description={t('wsdag.canvas.emptyHint')} />;
+  const modeSwitch = <ModeSwitch editor={editor} hintId={modeHintId} />;
+  if (model.nodes.length === 0 && !editor.editing) {
+    return (
+      <div className="dwp-dag" ref={rootRef}>
+        {modeSwitch}
+        <EmptyState title={t('wsdag.canvas.empty')} description={t('wsdag.canvas.emptyHint')} />
+      </div>
+    );
   }
 
   return (
     <RunStoreContext.Provider value={store}>
-      <div className="dwp-dag" ref={rootRef} data-narrow={narrow ? 'true' : undefined}>
-        <RunBar store={store} />
-        {narrow ? (
+      <div
+        className="dwp-dag"
+        ref={rootRef}
+        data-narrow={narrow ? 'true' : undefined}
+        data-mode={editor.mode}
+        onKeyDown={editor.onRootKeyDown}
+      >
+        {modeSwitch}
+        {editor.editing ? (
+          <Suspense fallback={null}>
+            <EditTop editor={editor} busy={props.busy} />
+          </Suspense>
+        ) : (
+          <RunBar store={store} />
+        )}
+        {narrow && !editor.editing ? (
           <p className="dwp-dag-note" role="note">
             {t('wsdag.canvas.readonlyNarrow')}
           </p>
@@ -149,21 +194,42 @@ export function WorkspaceGraphTab(props: WorkspaceGraphTabProps) {
                   </div>
                 }
               >
-                <Canvas model={model} store={store} hintId={hintId} name={props.workspaceName} />
+                <Canvas
+                  model={model}
+                  store={store}
+                  hintId={hintId}
+                  name={props.workspaceName}
+                  edit={editor.editing ? editor.canvas : undefined}
+                />
               </Suspense>
             </CanvasBoundary>
             <p id={hintId} className="dwp-dag-keys">
-              {t('wsdag.canvas.keys')}
+              {editor.editing ? t('wsdag.edit.canvas.keys') : t('wsdag.canvas.keys')}
             </p>
           </div>
-          <NodeDetailPanel
-            store={store}
-            model={model}
-            nodeId={selectedId}
-            onClose={() => store.select(null)}
-          />
+          {editor.editing ? (
+            <Suspense fallback={null}>
+              <EditSide
+                editor={editor}
+                selectedId={selectedId}
+                onClose={() => store.select(null)}
+              />
+            </Suspense>
+          ) : (
+            <NodeDetailPanel
+              store={store}
+              model={model}
+              nodeId={selectedId}
+              onClose={() => store.select(null)}
+            />
+          )}
         </div>
         <GraphLegend />
+        {editor.editing ? (
+          <div className="dwp-visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+            {editor.live}
+          </div>
+        ) : null}
         <div className="dwp-visually-hidden" role="status" aria-live="polite" aria-atomic="true">
           {announcement.polite}
         </div>
