@@ -27,6 +27,7 @@ import { processes } from './processes';
 import { workflows } from './workflows';
 import { workspaces } from './workspaces';
 import { wsdag } from './wsdag';
+import { wsdagEdit } from './wsdag-edit';
 import { wsdagDetail } from './wsdag-detail';
 import { list } from './list';
 import { monitoring } from './monitoring';
@@ -50,6 +51,7 @@ export const en: Dictionary<ViDictionary> = {
   ...workflows,
   ...workspaces,
   ...wsdag,
+  ...wsdagEdit,
   ...wsdagDetail,
   ...list,
   ...monitoring,

@@ -60,7 +60,7 @@ export type Draft = {
   settings: DraftSettings;
 };
 
-export type NodePatch = Partial<Omit<DraftNode, 'id' | 'isNew' | 'defaultName'>>;
+export type NodePatch = Partial<Omit<DraftNode, 'id' | 'isNew'>>;
 
 export const displayName = (node: Pick<DraftNode, 'label' | 'defaultName'>): string =>
   node.label ?? node.defaultName;

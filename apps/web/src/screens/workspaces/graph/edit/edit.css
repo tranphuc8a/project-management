@@ -1,0 +1,200 @@
+/* Workspace DAG canvas, edit mode: toolbar, notices, palette, inspector (tokens only). */
+
+.dwp-dag-edit-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+  min-width: 0;
+}
+
+.dwp-dag-edit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-dag-edit-status {
+  margin-inline: auto var(--dwp-gap-inline);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-dag-edit-status[data-dirty='true'] {
+  color: var(--dwp-text);
+  font-weight: 600;
+}
+
+.dwp-dag-edit-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-dag-edit-notices:empty {
+  display: none;
+}
+
+.dwp-dag-edit-notice-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-dag-edit-issues {
+  margin: 0;
+  padding-inline-start: var(--dwp-space-4);
+}
+
+.dwp-dag-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--dwp-gap-inline);
+  padding: var(--dwp-pad-pane);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+}
+
+.dwp-dag-palette .dwp-dag-field {
+  min-width: 180px;
+}
+
+.dwp-dag-palette .dwp-dag-detail-hint {
+  flex: 1 1 100%;
+}
+
+.dwp-dag-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+  min-width: 0;
+}
+
+.dwp-dag-field > span {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-dag-number {
+  width: 100%;
+}
+
+.dwp-dag-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--dwp-gap-inline);
+}
+
+.dwp-dag-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-inline);
+  margin: 0;
+  padding: var(--dwp-pad-pane);
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-dag-fieldset legend {
+  padding-inline: var(--dwp-space-1);
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-dag-edges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-dag-edges-title {
+  margin: 0;
+  font-size: var(--dwp-font-size-body);
+}
+
+.dwp-dag-edge-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dwp-gap-tight);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dwp-dag-edge-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--dwp-gap-tight);
+}
+
+.dwp-dag-edge-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dwp-dag-cond-select {
+  min-width: 140px;
+}
+
+.dwp-dag-edit-panel {
+  max-height: var(--dwp-dag-height);
+  overflow-y: auto;
+}
+
+/* Edit mode on the canvas: handles to drag from, the connection being made, selected edge. */
+.dwp-dag-node[data-editing='true'] {
+  overflow: visible;
+  cursor: grab;
+}
+
+/* The card shows the draft: no run state and no run actions while editing. */
+.dwp-dag-node[data-editing='true'] .dwp-dag-state,
+.dwp-dag-node[data-editing='true'] .dwp-dag-node-more {
+  display: none;
+}
+
+.dwp-dag-node[data-editing='true'] .dwp-dag-handle.react-flow__handle {
+  width: var(--dwp-space-3);
+  height: var(--dwp-space-3);
+  min-width: var(--dwp-space-3);
+  min-height: var(--dwp-space-3);
+  border: var(--dwp-border-width) solid var(--dwp-primary);
+  border-radius: 50%;
+  background: var(--dwp-surface);
+  opacity: 1;
+  pointer-events: all;
+  cursor: crosshair;
+}
+
+.dwp-dag-node[data-editing='true'] .dwp-dag-handle.react-flow__handle:hover,
+.dwp-dag-node[data-editing='true'] .dwp-dag-handle.react-flow__handle.connectingfrom {
+  background: var(--dwp-primary);
+}
+
+.dwp-dag-node[data-editing='true'] .dwp-dag-handle.react-flow__handle.connectingto.valid {
+  background: var(--dwp-primary);
+}
+
+.dwp-dag-node[data-editing='true'] .dwp-dag-handle.react-flow__handle.connectingto.invalid {
+  border-color: var(--dwp-dag-failure);
+  background: var(--dwp-dag-failure);
+}
+
+.dwp-dag-node[data-connect-source='true'] {
+  border-style: dashed;
+  border-color: var(--dwp-primary);
+  outline: var(--dwp-focus-width) solid var(--dwp-primary);
+}
+
+.dwp-dag-edge.is-selected .react-flow__edge-path {
+  stroke: var(--dwp-primary);
+  stroke-width: 4;
+}
+
+[data-editing-canvas='true'] .dwp-dag-edge .react-flow__edge-interaction {
+  cursor: pointer;
+}

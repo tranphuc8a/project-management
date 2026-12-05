@@ -104,7 +104,7 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
   const dependencies = detail.data?.dependencies ?? [];
   const projectNames = new Map((projects.data?.data ?? []).map((item) => [item.id, item.name]));
   const readinessByMember = new Map((readiness.data?.members ?? []).map((m) => [m.memberId, m]));
-  const labelOfMember = (memberId: string, projectIdHint?: string): string => {
+  const defaultNameOf = (memberId: string, projectIdHint?: string): string => {
     const member = members.find((item) => item.id === memberId);
     const info = readinessByMember.get(memberId);
     const projectId = member?.projectId ?? projectIdHint ?? memberId;
@@ -115,6 +115,9 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
       actionName: info?.actionName,
     });
   };
+  // A member's own label (set on the canvas) wins over "project · action".
+  const labelOfMember = (memberId: string, projectIdHint?: string): string =>
+    members.find((item) => item.id === memberId)?.label ?? defaultNameOf(memberId, projectIdHint);
   const labelOf = (memberId: string) => labelOfMember(memberId);
 
   const onRunStarted = (run: WorkspaceRunDto) => {
@@ -357,6 +360,10 @@ export function WorkspaceDetailScreen({ workspaceId }: { workspaceId: string }) 
               label: t('wsdag.tab.canvas'),
               render: () => (
                 <WorkspaceGraphTab
+                  workspaceId={workspaceId}
+                  workspace={workspace}
+                  busy={busy}
+                  defaultNameOf={defaultNameOf}
                   workspaceName={workspace.name}
                   members={members}
                   dependencies={dependencies}
