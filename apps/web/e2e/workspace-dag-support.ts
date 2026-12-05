@@ -1,7 +1,10 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import type {
   DagEdgeCondition,
+  ReplaceWorkspaceGraphRequest,
   WorkspaceDependencyDto,
+  WorkspaceDetailDto,
+  WorkspaceGraphIssueDto,
   WorkspaceMemberStateDto,
   WorkspaceRunDto,
   WorkspaceRunMemberDto,
@@ -103,6 +106,16 @@ export function wideGraph(width: number, depth: number): DagSeed {
     }
   }
   return assemble(ids, dependencies);
+}
+
+/** No members yet, but the projects `ids` exist (svc-<id>, one action each) for the palette. */
+export function emptyGraph(ids: string[]): DagSeed {
+  return {
+    ids: [],
+    projects: ids.map((id, index) => seedMember(index, id).project),
+    members: [],
+    dependencies: [],
+  };
 }
 
 export function dagApi(seed: DagSeed): WorkspacesWorkflowsApi {
@@ -220,11 +233,20 @@ export function pushRunState(
 export async function openCanvas(
   page: Page,
   api: WorkspacesWorkflowsApi,
-  options: { realtime?: boolean } = { realtime: true },
+  options: {
+    realtime?: boolean;
+    /** false for a workspace without members (no canvas yet) */ stage?: boolean;
+  } = {
+    realtime: true,
+  },
 ) {
   await installWorkspaceMock(page, api, options);
   await page.goto(`/workspaces/${DAG_WS}?tab=canvas`);
   // The first visit also loads the canvas chunk (and, in dev, Vite may re-optimize it).
+  if (options.stage === false) {
+    await expect(page.getByTestId('dag-mode')).toBeVisible({ timeout: 30_000 });
+    return;
+  }
   await expect(page.getByTestId('dag-stage')).toBeVisible({ timeout: 30_000 });
   if (options.realtime) await expect.poll(() => api.isSubscribed(TOPIC)).toBe(true);
 }
@@ -239,4 +261,233 @@ export async function viewportScale(page: Page): Promise<number> {
   if (value === 'none') return 1;
   const match = /matrix\(([^,]+),/.exec(value);
   return match ? Number(match[1]) : 1;
+}
+
+// --- editing (FB-D4) -----------------------------------------------------------------------------
+
+type GraphBody = ReplaceWorkspaceGraphRequest;
+
+/**
+ * The shared mock without `PUT /graph` and `POST /graph/validate`: this subclass answers them like
+ * the server does (cycles, unknown members, `baseRevision`, an active run) so the editor can save.
+ */
+export class DagEditApi extends WorkspacesWorkflowsApi {
+  /** Bodies of the `PUT /graph` calls that reached the server (also the refused ones). */
+  puts: GraphBody[] = [];
+  validations: GraphBody[] = [];
+  /** The next save answers 409 `WORKSPACE_GRAPH_STALE` (and someone else's save bumps the revision). */
+  staleNext = false;
+  /** Validate answers 500 (the editor must still work with its own checks). */
+  validateFails = false;
+
+  /** Another user saved: the revision moves on and clients are told. */
+  saveElsewhere(label = 'elsewhere') {
+    const workspace = this.workspace(DAG_WS);
+    workspace.dto.graphRevision += 1;
+    const first = workspace.members[0];
+    if (first) first.label = label;
+    this.publish('workspaces', 'workspaces.changed', {
+      id: DAG_WS,
+      change: 'graph',
+      revision: workspace.dto.graphRevision,
+    });
+  }
+
+  private issues(body: GraphBody): WorkspaceGraphIssueDto[] {
+    const issues: WorkspaceGraphIssueDto[] = [];
+    const ids = new Set<string>();
+    for (const member of body.members) {
+      if (member.id && ids.has(member.id))
+        issues.push({ code: 'duplicate_member', memberId: member.id });
+      if (member.id) ids.add(member.id);
+    }
+    const seen = new Set<string>();
+    const dependsOn = new Map<string, string[]>();
+    for (const edge of body.dependencies) {
+      const key = `${edge.memberId}>${edge.dependsOnMemberId}`;
+      if (!ids.has(edge.memberId) || !ids.has(edge.dependsOnMemberId)) {
+        issues.push({ code: 'unknown_member', memberId: edge.memberId });
+      } else if (edge.memberId === edge.dependsOnMemberId) {
+        issues.push({ code: 'self_dependency', memberId: edge.memberId });
+      } else if (seen.has(key)) {
+        issues.push({
+          code: 'duplicate_dependency',
+          memberId: edge.memberId,
+          dependsOnMemberId: edge.dependsOnMemberId,
+        });
+      }
+      seen.add(key);
+      dependsOn.set(edge.memberId, [
+        ...(dependsOn.get(edge.memberId) ?? []),
+        edge.dependsOnMemberId,
+      ]);
+    }
+    // Cycle by depth-first search over "depends on".
+    const state = new Map<string, 1 | 2>();
+    const stack: string[] = [];
+    const visit = (id: string): string[] | null => {
+      state.set(id, 1);
+      stack.push(id);
+      for (const next of dependsOn.get(id) ?? []) {
+        if (state.get(next) === 1) return [...stack.slice(stack.indexOf(next)), next];
+        if (!state.has(next)) {
+          const found = visit(next);
+          if (found) return found;
+        }
+      }
+      stack.pop();
+      state.set(id, 2);
+      return null;
+    };
+    for (const id of ids) {
+      if (state.has(id)) continue;
+      const cycle = visit(id);
+      if (cycle) {
+        issues.push({ code: 'cycle', cycle });
+        break;
+      }
+    }
+    return issues;
+  }
+
+  override async handle(route: Route) {
+    const request = route.request();
+    const url = new URL(request.url());
+    const match = /^\/api\/v1\/workspaces\/([^/]+)\/graph(\/validate)?$/.exec(url.pathname);
+    const method = request.method();
+    const wanted = match && ((match[2] && method === 'POST') || (!match[2] && method === 'PUT'));
+    if (!match || !wanted) return super.handle(route);
+
+    const json = (status: number, payload: unknown) =>
+      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(payload) });
+    const failure = (status: number, code: string, errorCode: string, extra = {}) =>
+      json(status, {
+        error: {
+          code,
+          message: errorCode,
+          details: { errorCode, ...extra },
+          requestId: 'req-mock',
+        },
+      });
+    const workspace = this.workspaces.get(decodeURIComponent(match[1] as string));
+    if (!workspace) return failure(404, 'NOT_FOUND', 'WORKSPACE_NOT_FOUND');
+    const body = JSON.parse(request.postData() ?? '{}') as GraphBody;
+
+    if (match[2]) {
+      this.validations.push(body);
+      if (this.validateFails) return failure(500, 'INTERNAL_ERROR', 'INTERNAL');
+      const issues = this.issues(body);
+      const warnings = body.members
+        .filter((member) => member.enabled !== false && !member.actionId)
+        .map((member) => ({ code: 'no_action' as const, memberId: member.id }));
+      return json(200, { data: { valid: issues.length === 0, issues, warnings, layers: [] } });
+    }
+
+    this.puts.push(body);
+    const busy = workspace.runs.find((run) => run.status === 'in_progress');
+    if (busy)
+      return failure(409, 'CONFLICT', 'WORKSPACE_BUSY', {
+        runId: busy.id,
+        operation: busy.operation,
+      });
+    if (this.staleNext) {
+      this.staleNext = false;
+      this.saveElsewhere();
+      return failure(409, 'CONFLICT', 'WORKSPACE_GRAPH_STALE', {
+        revision: workspace.dto.graphRevision,
+      });
+    }
+    if (body.baseRevision !== undefined && body.baseRevision < workspace.dto.graphRevision) {
+      return failure(409, 'CONFLICT', 'WORKSPACE_GRAPH_STALE', {
+        revision: workspace.dto.graphRevision,
+      });
+    }
+    const issues = this.issues(body);
+    if (issues.length > 0) {
+      return failure(422, 'VALIDATION_FAILED', 'WORKSPACE_GRAPH_INVALID', {
+        reason: issues[0]?.code,
+        cycle: issues[0]?.cycle,
+      });
+    }
+
+    const old = new Map(workspace.members.map((member) => [member.id, member]));
+    workspace.members = body.members.map((input, index) => {
+      const keep = input.id ? old.get(input.id) : undefined;
+      return {
+        id: input.id ?? `m-new-${index}`,
+        workspaceId: DAG_WS,
+        projectId: input.projectId,
+        actionId: input.actionId ?? null,
+        role: input.role ?? keep?.role ?? 'service',
+        readiness: input.readiness ?? keep?.readiness ?? 'running',
+        envOverrideKeys: keep?.envOverrideKeys ?? [],
+        label: input.label ?? null,
+        timeoutMs: input.timeoutMs ?? null,
+        retry: input.retry ?? null,
+        onError: input.onError ?? 'fail',
+        enabled: input.enabled ?? true,
+        position: input.position ?? null,
+        sortOrder: index,
+        createdAt: keep?.createdAt ?? Date.now(),
+        updatedAt: Date.now(),
+        envOverrides: keep?.envOverrides ?? {},
+      };
+    });
+    for (const member of workspace.members) {
+      if (!workspace.live.has(member.id)) workspace.live.set(member.id, 'idle');
+    }
+    workspace.dependencies = body.dependencies.map((edge) => ({
+      workspaceId: DAG_WS,
+      memberId: edge.memberId,
+      dependsOnMemberId: edge.dependsOnMemberId,
+      condition: edge.condition ?? 'on_ready',
+    }));
+    if (body.settings?.maxConcurrency !== undefined)
+      workspace.dto.maxConcurrency = body.settings.maxConcurrency;
+    if (body.settings?.failurePolicy) workspace.dto.failurePolicy = body.settings.failurePolicy;
+    workspace.dto.graphRevision += 1;
+    workspace.dto.updatedAt = Date.now();
+    this.publish('workspaces', 'workspaces.changed', {
+      id: DAG_WS,
+      change: 'graph',
+      revision: workspace.dto.graphRevision,
+    });
+    const detail: WorkspaceDetailDto = {
+      workspace: structuredClone(workspace.dto),
+      members: workspace.members.map(({ envOverrides: _hidden, ...member }) => {
+        void _hidden;
+        return structuredClone(member);
+      }),
+      dependencies: structuredClone(workspace.dependencies),
+    };
+    return json(200, { data: detail });
+  }
+}
+
+export function dagEditApi(seed: DagSeed): DagEditApi {
+  const api = new DagEditApi(seed.projects);
+  api.seedWorkspace(
+    DAG_WS,
+    'dag-demo',
+    seed.members,
+    seed.dependencies,
+    'Workspace de thu canvas.',
+  );
+  return api;
+}
+
+/** Picks a mode in the Run | Edit switch (the radio input itself is hidden by Segmented). */
+export async function pickMode(page: Page, name: RegExp | string) {
+  await page.getByTestId('dag-mode').locator('label').filter({ hasText: name }).click();
+}
+
+/** Same as `openCanvas`, then switches to the Edit mode. */
+export async function openEditor(
+  page: Page,
+  api: WorkspacesWorkflowsApi,
+  options: { realtime?: boolean } = { realtime: true },
+) {
+  await openCanvas(page, api, options);
+  await pickMode(page, /^(Sửa|Edit)$/);
+  await expect(page.getByTestId('dag-edit-toolbar')).toBeVisible({ timeout: 30_000 });
 }
