@@ -251,3 +251,234 @@ export interface WorkspaceMemberLiveEventData {
 export const WORKSPACE_NODE_STATE_EVENT = 'workspace.node.state';
 export const WORKSPACE_RUN_STATE_EVENT = 'workspace.run.state';
 export const WORKSPACE_MEMBER_LIVE_EVENT = 'workspace.member.live';
+
+// --- plan / dry-run (`POST /workspaces/:id/plan`, docs/design/15 §2.5.6) -------------------------
+
+export const WorkspacePlanOperationSchema = z.enum(['start', 'stop']);
+
+/** The same overrides a start accepts, so the preview can match the run that would follow. */
+export const WorkspacePlanRequestSchema = z.object({
+  operation: WorkspacePlanOperationSchema.optional(),
+  scope: WorkspaceRunScopeSchema.optional(),
+  maxConcurrency: z.number().int().min(1).max(16).nullable().optional(),
+  failurePolicy: WorkspaceFailurePolicySchema.optional(),
+});
+
+export type WorkspacePlanOperation = z.infer<typeof WorkspacePlanOperationSchema>;
+export type WorkspacePlanRequest = z.infer<typeof WorkspacePlanRequestSchema>;
+
+export const WORKSPACE_PLAN_SKIP_REASONS = [
+  /** The node is switched off (`enabled: false`). */
+  'disabled',
+  /** The node has no action to start. */
+  'no_action',
+  /** An `on_failure` handler: it only runs when a node it follows fails. */
+  'on_failure_only',
+  /** Not part of the requested scope. */
+  'out_of_scope',
+] as const;
+export type WorkspacePlanSkipReason = (typeof WORKSPACE_PLAN_SKIP_REASONS)[number];
+
+export type WorkspacePlanWarningCode =
+  | WorkspaceGraphWarningCode
+  /** A node in scope follows a node outside it; the plan assumes that one is ready. */
+  | 'out_of_scope_dependency'
+  | 'nothing_to_run';
+
+export interface WorkspacePlanStepDto {
+  memberId: string;
+  /** Start layer in the whole graph (0 = no dependencies). */
+  layer: number;
+  /** Index into `waves`: the round in which the node would start (concurrency limit applied). */
+  waveEstimate: number;
+  /** Median `durationMs` of the action's last (at most 20) succeeded executions; null = no history. */
+  estimatedMs: number | null;
+  /** Total attempts the node may make (retry policy; 1 = none). */
+  maxAttempts: number;
+}
+
+export interface WorkspacePlanSkippedDto {
+  memberId: string;
+  reason: WorkspacePlanSkipReason;
+}
+
+export interface WorkspacePlanWarningDto {
+  code: WorkspacePlanWarningCode;
+  memberId?: string;
+  dependsOnMemberId?: string;
+  params?: Record<string, string | number>;
+}
+
+export interface WorkspacePlanDto {
+  workspaceId: string;
+  operation: WorkspacePlanOperation;
+  /** Graph revision the plan was computed from. */
+  graphRevision: number;
+  /** Nodes that would run, in start order (stop order for `stop`). */
+  steps: WorkspacePlanStepDto[];
+  /** `steps` grouped by wave: the nodes of a wave may start together. */
+  waves: string[][];
+  skipped: WorkspacePlanSkippedDto[];
+  warnings: WorkspacePlanWarningDto[];
+  /** Heaviest chain of steps (by estimate when every step has one, else the longest chain). */
+  criticalPath: string[];
+  /** Sum along `criticalPath`; null unless every step has an estimate (nothing is invented). */
+  estimatedMs: number | null;
+  /** Steps without history. */
+  unknownEstimates: number;
+  maxConcurrency: number | null;
+  failurePolicy: WorkspaceFailurePolicy;
+}
+
+// --- export / import (`GET /workspaces/:id/export`, `POST /workspaces/import`, §2.8) ------------
+
+export const WORKSPACE_EXPORT_FORMAT = 'dwp.workspace-graph';
+export const WORKSPACE_EXPORT_VERSION = 1;
+
+const ExportKey = z.string().trim().min(1).max(100);
+
+export const WorkspaceExportMemberSchema = z.object({
+  /** Stable name of the node inside the file; edges refer to it. */
+  key: ExportKey,
+  /** How the importer finds the project on another machine: path first, then name. */
+  project: z.object({
+    name: z.string().trim().min(1).max(200),
+    path: z.string().max(4000),
+  }),
+  /** Action name within the project; null = no action chosen. */
+  actionName: z.string().max(200).nullable().optional(),
+  role: z.string().trim().min(1).max(50).optional(),
+  readiness: z.enum(['running', 'succeeded']).optional(),
+  label: z.string().trim().min(1).max(100).nullable().optional(),
+  timeoutMs: z.number().int().min(1).max(86_400_000).nullable().optional(),
+  retry: RetryPolicySchema.nullable().optional(),
+  onError: WorkspaceNodeOnErrorSchema.optional(),
+  enabled: z.boolean().optional(),
+  position: CanvasPositionSchema.nullable().optional(),
+  /** Names only (values are never exported): the importer reports they were not carried over. */
+  envOverrideKeys: z.array(z.string().max(200)).max(200).optional(),
+});
+
+export const WorkspaceExportFileSchema = z.object({
+  format: z.literal(WORKSPACE_EXPORT_FORMAT),
+  /** Files from a newer version are refused with a clear message instead of guessed at. */
+  version: z.number().int().min(1),
+  exportedAt: z.number().int().min(0).optional(),
+  workspace: z.object({
+    name: z.string().trim().min(1).max(200),
+    description: z.string().max(4000).optional(),
+    maxConcurrency: z.number().int().min(1).max(16).nullable().optional(),
+    failurePolicy: WorkspaceFailurePolicySchema.optional(),
+  }),
+  members: z.array(WorkspaceExportMemberSchema).max(200),
+  dependencies: z
+    .array(
+      z.object({
+        member: ExportKey,
+        dependsOn: ExportKey,
+        condition: DagEdgeConditionSchema.optional(),
+      }),
+    )
+    .max(2000),
+});
+
+/** How the user settled one node of the file that the importer could not place by itself. */
+export const WorkspaceImportResolutionSchema = z.union([
+  z.strictObject({ projectId: Id }),
+  z.strictObject({ skip: z.literal(true) }),
+]);
+
+export const ImportWorkspaceRequestSchema = z.object({
+  file: WorkspaceExportFileSchema,
+  /** `check` only reports (nothing is written); `apply` creates a NEW workspace. */
+  mode: z.enum(['check', 'apply']),
+  /** Name of the new workspace; default: the name in the file. A taken name is refused. */
+  name: z.string().trim().min(1).max(200).optional(),
+  /** Node key -> chosen project, or skip. */
+  resolutions: z.record(ExportKey, WorkspaceImportResolutionSchema).optional(),
+});
+
+export type WorkspaceExportMemberFile = z.infer<typeof WorkspaceExportMemberSchema>;
+export type WorkspaceExportFile = z.infer<typeof WorkspaceExportFileSchema>;
+export type WorkspaceImportResolution = z.infer<typeof WorkspaceImportResolutionSchema>;
+export type ImportWorkspaceRequest = z.infer<typeof ImportWorkspaceRequestSchema>;
+
+export const WORKSPACE_IMPORT_ISSUE_CODES = [
+  'unsupported_version',
+  'duplicate_key',
+  'unknown_key',
+  'self_dependency',
+  'duplicate_dependency',
+  'cycle',
+  /** A node has no project on this machine and the user has not settled it. */
+  'project_missing',
+  /** More than one local project fits the node. */
+  'project_ambiguous',
+  /** A chosen project does not exist. */
+  'resolution_invalid',
+  /** A workspace with the name already exists: nothing is overwritten. */
+  'name_conflict',
+  /** Nothing would be imported. */
+  'no_members',
+] as const;
+export type WorkspaceImportIssueCode = (typeof WORKSPACE_IMPORT_ISSUE_CODES)[number];
+
+export const WORKSPACE_IMPORT_WARNING_CODES = [
+  /** The project's action of that name does not exist: the node is imported without an action. */
+  'action_missing',
+  /** The node had environment overrides; values are never exported. */
+  'env_overrides_dropped',
+  /** The node was skipped on the user's request; edges of it are dropped. */
+  'member_skipped',
+  /** Project matched by name because the path differs on this machine. */
+  'project_matched_by_name',
+] as const;
+export type WorkspaceImportWarningCode = (typeof WORKSPACE_IMPORT_WARNING_CODES)[number];
+
+export interface WorkspaceImportIssueDto {
+  code: WorkspaceImportIssueCode;
+  key?: string;
+  dependsOnKey?: string;
+  /** For `cycle`: keys following "depends on", the first repeated at the end. */
+  cycle?: string[];
+  name?: string;
+  version?: number;
+}
+
+export interface WorkspaceImportWarningDto {
+  code: WorkspaceImportWarningCode;
+  key: string;
+  params?: Record<string, string | number>;
+}
+
+export interface WorkspaceImportCandidateDto {
+  id: string;
+  name: string;
+  path: string;
+}
+
+export interface WorkspaceImportMemberDto {
+  key: string;
+  label: string | null;
+  project: { name: string; path: string };
+  /** `matched`: by path; `by_name`: path differs; `chosen`: settled by the user; `skipped`. */
+  match: 'matched' | 'by_name' | 'chosen' | 'skipped' | 'ambiguous' | 'missing';
+  projectId: string | null;
+  /** Local projects that could take the node (ambiguous or missing: all active projects). */
+  candidates: WorkspaceImportCandidateDto[];
+  actionName: string | null;
+  actionId: string | null;
+  actionMissing: boolean;
+  envOverrideKeys: string[];
+}
+
+export interface WorkspaceImportReportDto {
+  /** Nothing blocks applying the file as it is. */
+  canApply: boolean;
+  name: string;
+  members: WorkspaceImportMemberDto[];
+  /** Edges that survive (both ends kept). */
+  dependencyCount: number;
+  issues: WorkspaceImportIssueDto[];
+  warnings: WorkspaceImportWarningDto[];
+}
