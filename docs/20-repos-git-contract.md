@@ -61,7 +61,7 @@ Clone có thể rất lâu nên **luôn** trả **202** kèm `CloneJobDto` (`sta
 | ------ | ------------------------- | -------------------------- | ---------------------------------------------------------------------------------- |
 | GET    | `/repos/:id/git/status`   | —                          | `GitStatus`                                                                        |
 | GET    | `/repos/:id/git/history`  | `?limit(1–200, 50)&offset` | `GitHistory`                                                                       |
-| GET    | `/repos/:id/git/diff`     | `?path&staged`             | `GitDiff`                                                                          |
+| GET    | `/repos/:id/git/diff`     | `?path&staged&untracked`   | `GitDiff` (`untracked=true`: diff dạng file mới, xem `docs/21`)                    |
 | GET    | `/repos/:id/git/branches` | —                          | `GitBranchList`                                                                    |
 | GET    | `/repos/:id/git/remotes`  | —                          | `GitRemote[]` (URL che credential)                                                 |
 | GET    | `/repos/:id/git/tags`     | —                          | `GitTag[]` `{name, annotated, sha, targetSha, subject, taggedAt}` (mới nhất trước) |
