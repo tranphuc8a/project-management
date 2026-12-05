@@ -34,6 +34,8 @@ const palettes = {
     colorSuccess: '#3fb950',
     colorWarning: '#d29922',
     colorError: '#f85149',
+    colorErrorHover: '#ff7b72',
+    colorErrorActive: '#e5534b',
     colorInfo: '#58a6ff',
     colorBgBase: '#0d1117',
     colorBgLayout: '#0d1117',
@@ -59,7 +61,11 @@ const palettes = {
     colorPrimary: '#0969da',
     colorSuccess: '#1a7f37',
     colorWarning: '#8f5f00',
+    // Hover/active are explicit like colorPrimaryHover: antd's derived tint of colorError is lighter
+    // than 4.5:1 on white, and a danger button keeps its hover color while its popconfirm is open.
     colorError: '#cf222e',
+    colorErrorHover: '#a40e26',
+    colorErrorActive: '#82071e',
     colorInfo: '#0969da',
     colorBgBase: '#f6f8fa',
     colorBgLayout: '#f6f8fa',
