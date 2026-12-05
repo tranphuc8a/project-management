@@ -15,6 +15,7 @@ import type {
   WorkspaceReadinessDto,
   WorkspaceRunDto,
   WorkspaceRunMemberDto,
+  WorkspaceRunSummaryDto,
   WorkspaceStatusDto,
 } from '@dwp/contracts';
 import { MockApi, mockProject, type MockProject } from './support';
@@ -26,6 +27,22 @@ import { MockApi, mockProject, type MockProject } from './support';
 // rejection in workflow definitions, node output that is only served by its own endpoint.
 // Realtime is opt-in: `installRealtime` serves `/ws` and `publish` pushes envelopes to it.
 // ---------------------------------------------------------------------------
+
+/** Counts like the server's run summary (`docs/design/15`, "Run summary"). */
+function summarize(members: WorkspaceRunMemberDto[]): WorkspaceRunSummaryDto {
+  const count = (...states: string[]) => members.filter((m) => states.includes(m.state)).length;
+  return {
+    total: members.length,
+    waiting: count('pending', 'queued', 'retrying'),
+    active: count('starting', 'running', 'stopping'),
+    succeeded: count('succeeded'),
+    failed: count('failed'),
+    tolerated: members.filter((m) => m.tolerated).length,
+    blocked: count('blocked'),
+    skipped: count('skipped'),
+    stopped: count('stopped'),
+  };
+}
 
 export const SECRET_OVERRIDE_VALUE = 'hunter2-never-shown';
 
@@ -101,6 +118,12 @@ function member(
     role: 'service',
     readiness: 'running',
     envOverrideKeys: [],
+    label: null,
+    timeoutMs: null,
+    retry: null,
+    onError: 'fail',
+    enabled: true,
+    position: null,
     sortOrder: 0,
     createdAt: 1,
     updatedAt: 1,
@@ -113,6 +136,7 @@ const edge = (workspaceId: string, from: ServiceKey, on: ServiceKey): WorkspaceD
   workspaceId,
   memberId: `m-${from}`,
   dependsOnMemberId: `m-${on}`,
+  condition: 'on_ready',
 });
 
 export type WorkflowFixture = WorkflowDto;
@@ -186,6 +210,9 @@ export class WorkspacesWorkflowsApi extends MockApi {
         name,
         description,
         sharedEnvProfileId: null,
+        maxConcurrency: null,
+        failurePolicy: 'continue',
+        graphRevision: 1,
         createdAt: 1_700_000_000_000,
         updatedAt: 1_700_000_000_000,
       },
@@ -357,7 +384,10 @@ export class WorkspacesWorkflowsApi extends MockApi {
       dependencies: workspace.dependencies.map((e) => ({
         memberId: e.memberId,
         dependsOnMemberId: e.dependsOnMemberId,
+        condition: e.condition,
       })),
+      revision: workspace.dto.graphRevision,
+      criticalPath: layers.map((layer) => layer[0] as string),
       layers,
       startOrder: order,
       stopOrder: [...order].reverse(),
@@ -451,6 +481,13 @@ export class WorkspacesWorkflowsApi extends MockApi {
           blockedBy: [],
           reason: skipped ? 'No start action is configured.' : null,
           ...(skipped ? { reasonCode: 'no_start_action' as const } : {}),
+          attempt: 0,
+          maxAttempts: 1,
+          nextRetryAt: null,
+          startedAt: null,
+          endedAt: null,
+          tolerated: false,
+          overridden: false,
           updatedAt: Date.now(),
         };
       }),
@@ -462,8 +499,15 @@ export class WorkspacesWorkflowsApi extends MockApi {
       status: 'in_progress',
       startedAt: Date.now(),
       finishedAt: null,
+      scope: null,
+      resumeOf: null,
+      summary: summarize([]),
+      failurePolicy: 'continue',
+      maxConcurrency: null,
+      graphRevision: 1,
       members,
     };
+    run.summary = summarize(run.members);
     workspace.runs.unshift(run);
     this.settleRun(workspace, run);
     return run;
@@ -471,8 +515,16 @@ export class WorkspacesWorkflowsApi extends MockApi {
 
   /** Recomputes the run status the way the server derives it from its members. */
   private settleRun(workspace: MockWorkspace, run: WorkspaceRunDto) {
+    run.summary = summarize(run.members);
     const states = run.members.map((m) => m.state);
-    const moving = states.some((s) => s === 'pending' || s === 'starting' || s === 'stopping');
+    const moving = states.some(
+      (s) =>
+        s === 'pending' ||
+        s === 'queued' ||
+        s === 'starting' ||
+        s === 'stopping' ||
+        s === 'retrying',
+    );
     if (moving) {
       run.status = 'in_progress';
       run.finishedAt = null;
@@ -827,6 +879,12 @@ export class WorkspacesWorkflowsApi extends MockApi {
         role: input.role ?? 'service',
         readiness: input.readiness ?? 'running',
         envOverrideKeys: [],
+        label: null,
+        timeoutMs: null,
+        retry: null,
+        onError: 'fail',
+        enabled: true,
+        position: null,
         sortOrder: workspace.members.length,
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -880,7 +938,7 @@ export class WorkspacesWorkflowsApi extends MockApi {
           cycle: [input.memberId, ...path2],
         });
       }
-      const created = { workspaceId: id, ...input };
+      const created = { workspaceId: id, condition: 'on_ready' as const, ...input };
       workspace.dependencies.push(created);
       this.changed(id, 'graph');
       return r.data(created, 201);
