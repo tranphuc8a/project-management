@@ -35,6 +35,7 @@ describe('SQLite migrations', () => {
       { name: '0010-terminals.sql' },
       { name: '0011-git-repos.sql' },
       { name: '0012-workspace-dag.sql' },
+      { name: '0013-execution-tty.sql' },
     ]);
     database.close();
 

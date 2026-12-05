@@ -141,4 +141,34 @@ describe('ExecutionsRepository', () => {
     expect(projects.deleteProject(project.id)).toBe(true);
     expect(repository.getExecution(execution.id)).not.toBeNull();
   });
+  it('stores the tty flag (default off) and closes a running tty execution as INTERRUPTED', () => {
+    const pipe = repository.createExecution({
+      projectId: 'p1',
+      actionId: 'a1',
+      actionName: 'Run',
+      command,
+    });
+    const terminal = repository.createExecution({
+      projectId: 'p1',
+      actionId: 'a1',
+      actionName: 'Run',
+      command,
+      tty: true,
+      state: 'running',
+    });
+    expect(pipe.tty).toBe(false);
+    expect(repository.getExecution(terminal.id)?.tty).toBe(true);
+    expect(repository.listExecutions().map((row) => [row.id, row.tty])).toContainEqual([
+      terminal.id,
+      true,
+    ]);
+
+    // A pseudo-terminal cannot be re-adopted: after a restart it is failed like every other run.
+    expect(repository.failInterruptedExecutions(5)).toBe(2);
+    expect(repository.getExecution(terminal.id)).toMatchObject({
+      state: 'failed',
+      signal: 'INTERRUPTED',
+      tty: true,
+    });
+  });
 });
