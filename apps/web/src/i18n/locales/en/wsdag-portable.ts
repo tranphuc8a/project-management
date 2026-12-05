@@ -45,7 +45,7 @@ export const wsdagPortable: Dictionary<typeof viWsdagPortable> = {
   'wsdag.plan.warn.nothing_to_run': 'Nothing to run.',
 
   'wsdag.portable.menu': 'Export / import',
-  'wsdag.portable.menuAria': 'Export or import the graph configuration',
+  'wsdag.portable.menuAria': 'Export / import graph configuration',
   'wsdag.portable.export': 'Export configuration (JSON)',
   'wsdag.portable.import': 'Import from JSON file…',
   'wsdag.portable.exportDone': 'Exported {n} nodes to {file}.',

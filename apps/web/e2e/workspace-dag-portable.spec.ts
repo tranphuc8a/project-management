@@ -156,7 +156,7 @@ class PortableApi extends WorkspacesWorkflowsApi {
       }
       return { ...base, match: 'missing', projectId: null, candidates };
     });
-    const unresolved = !resolved;
+    const unresolved = body.file.members.some((member) => member.key === 'n2') && !resolved;
     return {
       canApply: !unresolved && name !== 'dag-demo',
       name,
@@ -221,7 +221,9 @@ test.describe('workspace plan dialog (mocked API)', () => {
       'chỉ chạy khi node trước nó lỗi',
     );
     await expect(page.getByTestId('dag-plan-warnings')).toContainText('ngoài phạm vi');
-    await expect(page.getByTestId('dag-plan-critical')).toContainText('svc-db · Run → svc-api · Run → svc-web · Run');
+    await expect(page.getByTestId('dag-plan-critical')).toContainText(
+      'svc-db · Run → svc-api · Run → svc-web · Run',
+    );
     expect(api.plans).toEqual([{ operation: 'start' }]);
 
     await page.keyboard.press('Escape');
@@ -278,7 +280,7 @@ test.describe('workspace export and import (mocked API)', () => {
     const api = portableApi();
     await openCanvas(page, api, { realtime: false });
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Xuất hoặc nhập cấu hình đồ thị' }).click();
+    await page.getByRole('button', { name: 'Xuất / nhập cấu hình đồ thị' }).click();
     await page.getByRole('menuitem', { name: /Xuất cấu hình/ }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe('dag-demo.dwp-workspace.json');
@@ -357,9 +359,7 @@ test.describe('workspace export and import (mocked API)', () => {
     await expect(dialog(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeHidden();
-    await expect(
-      page.getByRole('button', { name: 'Xuất hoặc nhập cấu hình đồ thị' }),
-    ).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Xuất / nhập cấu hình đồ thị' })).toBeFocused();
   });
 });
 

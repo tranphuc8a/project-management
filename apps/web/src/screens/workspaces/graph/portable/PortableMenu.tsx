@@ -93,7 +93,8 @@ export function PortableMenu({
           fileKey={picked.key}
           onClose={() => {
             setPicked(null);
-            triggerRef.current?.focus();
+            // After the modal has given the focus back to wherever it likes.
+            setTimeout(() => triggerRef.current?.focus(), 0);
           }}
         />
       ) : null}

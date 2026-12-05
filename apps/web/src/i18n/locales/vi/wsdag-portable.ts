@@ -47,7 +47,7 @@ export const wsdagPortable = {
 
   // --- xuất / nhập ---
   'wsdag.portable.menu': 'Xuất / nhập',
-  'wsdag.portable.menuAria': 'Xuất hoặc nhập cấu hình đồ thị',
+  'wsdag.portable.menuAria': 'Xuất / nhập cấu hình đồ thị',
   'wsdag.portable.export': 'Xuất cấu hình (JSON)',
   'wsdag.portable.import': 'Nhập từ file JSON…',
   'wsdag.portable.exportDone': 'Đã xuất {n} node ra file {file}.',
