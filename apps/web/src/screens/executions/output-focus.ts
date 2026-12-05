@@ -1,5 +1,6 @@
 import type { FirstErrorLocationDto } from '@dwp/contracts';
 import { translate } from '../../i18n';
+import type { OutputLine } from './output-lines';
 import type { OutputChannelFilter, OutputState } from './output-model';
 
 // Jumping to one output line (SC-004: from an alert to the first error line in two actions).
@@ -69,4 +70,23 @@ export function describeMissingFocus(
     return translate('exec.output.focusRotated', { seq: focusSeq });
   }
   return translate('exec.output.focusMissing', { seq: focusSeq });
+}
+
+export type LineFocus = FocusState & { lineId?: number };
+
+/**
+ * Where the focused chunk (`seq`) sits among the lines the viewer shows. The line that starts in
+ * that chunk wins; a chunk that only continued a line is shown on that line.
+ */
+export function locateFocusLine(
+  visible: readonly OutputLine[],
+  focusSeq: number | null | undefined,
+): LineFocus {
+  if (focusSeq === null || focusSeq === undefined) return { kind: 'none' };
+  let index = visible.findIndex((line) => line.seq === focusSeq);
+  if (index === -1) {
+    index = visible.findIndex((line) => line.seq <= focusSeq && focusSeq <= line.endSeq);
+  }
+  if (index === -1) return { kind: 'missing' };
+  return { kind: 'found', rowsFromEnd: visible.length - index, lineId: visible[index]!.id };
 }

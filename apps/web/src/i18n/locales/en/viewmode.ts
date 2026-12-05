@@ -48,5 +48,10 @@ export const viewmode: Dictionary<typeof viViewmode> = {
   'shortcuts.termSearch': 'Search the terminal',
   'shortcuts.termLeave': 'Leave the terminal (Tab and Esc belong to the shell)',
   'shortcuts.termPane': 'Previous / next pane',
+  'shortcuts.group.output': 'Execution output',
+  'shortcuts.outSearch': 'Search the output (Enter / Shift+Enter or F3 to move, Esc to close)',
+  'shortcuts.outClear':
+    'Clear the output screen (only when the Text view has focus; the server log is unchanged)',
+  'shortcuts.outCopy': 'Copy the selection in the output Terminal view',
   'shortcuts.rebindNote': 'Shortcuts cannot be remapped in the interface yet.',
 };

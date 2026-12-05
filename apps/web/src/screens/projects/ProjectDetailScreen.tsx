@@ -38,10 +38,12 @@ function ExecutionPanel({
   controls,
   actions,
   active,
+  framework,
 }: {
   controls: ProjectExecutionControls;
   actions: ActionDto[];
   active: readonly ExecutionDto[];
+  framework: string | null;
 }) {
   const { t } = useT();
   const queryClient = useQueryClient();
@@ -165,6 +167,11 @@ function ExecutionPanel({
             onRetry={reload}
             live={live}
             logUrl={executionLogUrl(execution.id)}
+            executionId={execution.id}
+            framework={framework}
+            configuredPort={
+              actions.find((action) => action.id === execution.actionId)?.port ?? null
+            }
           />
         </>
       ) : lost ? null : (
@@ -177,12 +184,14 @@ function ExecutionPanel({
 function ActionsAndExecution({
   projectId,
   workingDirectory,
+  framework,
   controls,
   actions,
   active,
 }: {
   projectId: string;
   workingDirectory: string;
+  framework: string | null;
   controls: ProjectExecutionControls;
   actions: ActionDto[];
   active: ReturnType<typeof useProjectActiveExecutions>;
@@ -196,7 +205,12 @@ function ActionsAndExecution({
         actions={actions}
         activeByAction={active.byAction}
       />
-      <ExecutionPanel controls={controls} actions={actions} active={active.executions} />
+      <ExecutionPanel
+        controls={controls}
+        actions={actions}
+        active={active.executions}
+        framework={framework}
+      />
     </>
   );
 }
@@ -354,6 +368,7 @@ export function ProjectDetailScreen({
         <ActionsAndExecution
           projectId={projectId}
           workingDirectory={data.workingDirectory}
+          framework={data.framework}
           controls={controls}
           actions={actions.data}
           active={active}

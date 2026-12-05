@@ -74,6 +74,70 @@
   max-height: calc(var(--dwp-space-8) * 8);
 }
 
+/* Wrap off: long lines scroll sideways instead of breaking. */
+.dwp-output-log[data-wrap='false'] .dwp-output-text {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.dwp-output-log[data-wrap='false'] .dwp-output-line {
+  width: max-content;
+  min-width: 100%;
+}
+
+/* Rows under the main toolbar: filter and search. */
+.dwp-output-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+}
+
+.dwp-output-levels {
+  display: inline-flex;
+  gap: var(--dwp-space-1);
+}
+
+.dwp-output-filter-input {
+  flex: 1 1 200px;
+  min-width: 140px;
+  max-width: 360px;
+}
+
+.dwp-output-count {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-output-filter-error {
+  flex-basis: 100%;
+  color: var(--dwp-text);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-output-tool {
+  display: inline-flex;
+}
+
+/* Search hits: a background plus an underline, so the current one is not marked by colour alone. */
+.dwp-output-mark {
+  padding: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--dwp-caution) 35%, transparent);
+  color: inherit;
+}
+
+.dwp-output-mark.is-current {
+  background: color-mix(in srgb, var(--dwp-primary) 45%, transparent);
+  outline: var(--dwp-border-width) solid var(--dwp-primary);
+  text-decoration: underline;
+}
+
+.dwp-output-text a {
+  color: var(--dwp-primary);
+  text-decoration: underline;
+}
+
 .dwp-output-empty {
   padding: var(--dwp-space-2) var(--dwp-space-3);
   color: var(--dwp-text-secondary);
@@ -221,6 +285,36 @@
 @media (max-width: 768px) {
   .dwp-output-log {
     max-height: 280px;
+  }
+}
+
+/* Terminal view: xterm needs a definite height (it fits rows to it); the Text log only has a max. */
+.dwp-output-terminal {
+  box-sizing: border-box;
+  height: 360px;
+  min-height: 96px;
+  padding: var(--dwp-space-1) var(--dwp-space-2);
+  overflow: hidden;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+}
+
+.dwp-output-terminal-host {
+  height: 100%;
+  min-width: 0;
+}
+
+.dwp-output-terminal .xterm {
+  height: 100%;
+}
+
+.dwp-output-jump {
+  align-self: flex-end;
+}
+
+@media (max-width: 768px) {
+  .dwp-output-terminal {
+    height: 280px;
   }
 }
 

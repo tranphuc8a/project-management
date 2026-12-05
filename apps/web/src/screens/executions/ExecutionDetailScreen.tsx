@@ -375,6 +375,7 @@ export function ExecutionDetailScreen({
           onRetry={reload}
           live={active}
           logUrl={executionLogUrl(data.id)}
+          executionId={data.id}
           focusSeq={focusSeq}
           focusLabel={
             data.state === 'failed' || data.state === 'timed_out'
