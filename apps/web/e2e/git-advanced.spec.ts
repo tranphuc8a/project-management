@@ -391,7 +391,11 @@ test.describe('merge conflict flow', () => {
     await expect(banner.getByRole('button', { name: 'Hủy merge' })).toBeEnabled();
     // Writes are locked with the reason in words, not hidden.
     await expect(page.getByText('Thao tác ghi đang bị khóa')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Merge', exact: true }).last()).toBeDisabled();
+    // While the whole repository refreshes the submit button shows a spinner, and antd then adds
+    // "loading" to its accessible name; wait for the settled state instead of racing it.
+    await expect(page.getByRole('button', { name: 'Merge', exact: true }).last()).toBeDisabled({
+      timeout: 30_000,
+    });
 
     // Nothing aborted by itself.
     expect(post(api, 'abort')).toHaveLength(0);
