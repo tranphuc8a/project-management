@@ -8,6 +8,11 @@ export interface ProcessCommand {
   cwd: string;
   env: Readonly<Record<string, string>>;
   useShell: boolean;
+  /**
+   * Run in a pseudo-terminal of this size (stdout and stderr merged into one `stdout` stream, the
+   * process can read keystrokes via `ProcessDriver.write`). Absent = pipes without stdin.
+   */
+  tty?: { cols: number; rows: number };
 }
 
 export interface ManagedProcessIdentity {
@@ -35,11 +40,31 @@ export type OutputStream = 'stdout' | 'stderr';
  */
 export type ProcessOutputHandler = (chunk: string, stream?: OutputStream) => void;
 
+/** Why a keystroke or resize could not reach a process. */
+export type ProcessInputErrorCode = 'NOT_INTERACTIVE' | 'NOT_RUNNING' | 'INVALID_INPUT';
+
+export class ProcessInputError extends Error {
+  readonly code: ProcessInputErrorCode;
+
+  constructor(code: ProcessInputErrorCode, message: string) {
+    super(message);
+    this.name = 'ProcessInputError';
+    this.code = code;
+  }
+}
+
 export interface ProcessDriver {
   start(command: ProcessCommand, onOutput?: ProcessOutputHandler): Promise<ManagedProcessIdentity>;
   waitForExit(identity: ManagedProcessIdentity): Promise<ProcessExitResult>;
   stop(identity: ManagedProcessIdentity, gracePeriodMs: number): Promise<void>;
   inspect(): Promise<readonly ManagedProcessIdentity[]>;
+  /**
+   * Sends text to the process as typed (Ctrl+C is `\x03`). Only drivers that can (pseudo-terminal)
+   * implement it; callers treat a missing method as `NOT_INTERACTIVE`. Throws `ProcessInputError`.
+   */
+  write?(identity: ManagedProcessIdentity, data: string): void;
+  /** Resizes the pseudo-terminal. Same availability and errors as `write`. */
+  resize?(identity: ManagedProcessIdentity, cols: number, rows: number): void;
 }
 
 export interface FileSystemDriver {
