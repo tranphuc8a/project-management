@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- **Workspace DAG canvas:** run/view and edit modes on `@xyflow/react`, live node status over WebSocket, edge conditions (`on_ready`, `on_success`, `on_complete`, `on_failure`), per-node retry/timeout/error policy, node detail panel with attempts and logs, retry/skip/mark-success actions with audit, undo/redo, optimistic-lock conflict handling (`baseRevision`), graph locked while a run is active.
+- Event-driven workspace scheduler with persisted runs and restart recovery (interrupted runs are marked failed).
+- Project output: filter by channel/level/text/regex, search, copy, client-side clear, read-only terminal view, URL/port detection with safe open for web apps and Swagger.
+- Diff view now shows the content of untracked files (read-only, size-limited, binary-aware, symlink-safe).
+- Truncated long cell content with ellipsis and a hover/focus popup with copy.
+- Bundle-size budget (`npm run check:bundle`).
+
+### Changed
+
+- Tables and lists restyled (padding, rounded frame, header, zebra/hover states).
+- `./start.sh` now serves the production build by default (rebuilding only when sources changed); use `--dev` for the Vite dev server.
+- Faster navigation: lazy routes with idle prefetch, vendor chunk splitting, non-blocking `/proc` scans, extra indexes on execution and workflow-run history.
+- `start.bat` now goes through `npm run start`.
+
+### Fixed
+
+- Overlapping text in grid cards (for example Ports with a very long owner command).
+- Windows CI: temporary-path comparison in project detection test; accessible hover contrast of danger buttons.
+
+## [1.0] - 2026-12-05
+
+First release.
+
+- Projects with stack auto-detection, actions and executions, real PTY terminals, processes and ports (Linux), Git v2, environments with encrypted secrets, workspaces and workflows, file explorer/editor with backups, monitoring and notifications, backup/export.
+- Redesigned layout system (Page/Panel/Focus/Fullscreen, ListView v2) and Vietnamese/English UI.
+- CI on Ubuntu and Windows with sharded Playwright e2e.
+
+[Unreleased]: https://github.com/tranphuc8a/project-management/compare/v1.0...HEAD
+[1.0]: https://github.com/tranphuc8a/project-management/releases/tag/v1.0
