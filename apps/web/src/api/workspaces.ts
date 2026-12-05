@@ -1,9 +1,13 @@
 import type {
   AddWorkspaceMemberRequest,
   ApiDataResponse,
+  CancelWorkspaceRunRequest,
   CreateWorkspaceRequest,
   ReplaceWorkspaceGraphRequest,
+  RetryWorkspaceRunRequest,
+  RunWorkspaceMemberRequest,
   StartWorkspaceRequest,
+  StopWorkspaceMemberRequest,
   UpdateWorkspaceMemberRequest,
   UpdateWorkspaceRequest,
   WorkspaceDependencyDto,
@@ -12,8 +16,12 @@ import type {
   WorkspaceDto,
   WorkspaceGraphDto,
   WorkspaceMemberDto,
+  WorkspaceMemberRunResultDto,
+  WorkspaceNodeActionRequest,
+  WorkspaceNodeDetailDto,
   WorkspaceReadinessDto,
   WorkspaceRunDto,
+  WorkspaceRunMemberDto,
   WorkspaceRunOperationDto,
   WorkspaceStatusDto,
 } from '@dwp/contracts';
@@ -30,6 +38,8 @@ export const workspaceKeys = {
   readiness: (id: string) => ['workspaces', 'readiness', id] as const,
   status: (id: string) => ['workspaces', 'status', id] as const,
   runs: (id: string) => ['workspaces', 'runs', id] as const,
+  node: (id: string, runId: string, memberId: string) =>
+    ['workspaces', 'node', id, runId, memberId] as const,
 };
 
 const seg = encodeURIComponent;
@@ -126,3 +136,76 @@ export const listWorkspaceRuns = (id: string, operation?: WorkspaceRunOperationD
 
 export const getWorkspaceRun = (id: string, runId: string) =>
   unwrap(apiRequest<ApiDataResponse<WorkspaceRunDto>>(`${base(id)}/runs/${seg(runId)}`));
+
+// --- Node actions and retry (docs/design/15 §3.2; FB-D2 routes) ---------------------------------
+
+const runBase = (id: string, runId: string) => `${base(id)}/runs/${seg(runId)}`;
+
+/** One member of a run with its attempts and the actions run ad hoc on it. */
+export const getWorkspaceNode = (id: string, runId: string, memberId: string) =>
+  unwrap(
+    apiRequest<ApiDataResponse<WorkspaceNodeDetailDto>>(
+      `${runBase(id, runId)}/nodes/${seg(memberId)}`,
+    ),
+  );
+
+/**
+ * A manual action on one member of a run. 409 `WORKSPACE_NODE_ACTION_INVALID` (with `state` and
+ * `allowed`) when its state no longer allows it; 409 `WORKSPACE_BUSY` when another run is active.
+ */
+export const performWorkspaceNodeAction = (
+  id: string,
+  runId: string,
+  memberId: string,
+  request: WorkspaceNodeActionRequest,
+) =>
+  unwrap(
+    apiRequest<ApiDataResponse<WorkspaceRunMemberDto>>(
+      `${runBase(id, runId)}/nodes/${seg(memberId)}/actions`,
+      json('POST', request),
+    ),
+  );
+
+/** Cancels what the run has not started (and, with `stopStarted`, what it started). Idempotent. */
+export const cancelWorkspaceRun = (id: string, runId: string, request?: CancelWorkspaceRunRequest) =>
+  unwrap(
+    apiRequest<ApiDataResponse<WorkspaceRunDto>>(
+      `${runBase(id, runId)}/cancel`,
+      json('POST', request ?? {}),
+    ),
+  );
+
+/** Answers 202 with the NEW run (`resumeOf` = `runId`). */
+export const retryWorkspaceRun = (id: string, runId: string, request: RetryWorkspaceRunRequest) =>
+  unwrap(
+    apiRequest<ApiDataResponse<WorkspaceRunDto>>(
+      `${runBase(id, runId)}/retry`,
+      json('POST', request),
+    ),
+  );
+
+/** "Run this node": a run limited to it (and its neighbours if asked). 202. */
+export const runWorkspaceMember = (
+  id: string,
+  memberId: string,
+  request: RunWorkspaceMemberRequest = {},
+) =>
+  unwrap(
+    apiRequest<ApiDataResponse<WorkspaceMemberRunResultDto>>(
+      `${base(id)}/members/${seg(memberId)}/run`,
+      json('POST', request),
+    ),
+  );
+
+/** Stops one member (what depends on it first, unless `cascade: false`). 202 with the stop run. */
+export const stopWorkspaceMember = (
+  id: string,
+  memberId: string,
+  request: StopWorkspaceMemberRequest = {},
+) =>
+  unwrap(
+    apiRequest<ApiDataResponse<WorkspaceRunDto>>(
+      `${base(id)}/members/${seg(memberId)}/stop`,
+      json('POST', request),
+    ),
+  );
