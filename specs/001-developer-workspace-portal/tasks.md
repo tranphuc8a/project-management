@@ -286,6 +286,7 @@ All implementation tasks use unchecked checklist boxes, sequential `T###` IDs, s
 
 **Nguồn**: feedback người dùng vòng 3; mỗi WP có tài liệu thiết kế riêng. Nhánh `feat/portal-feedback-r3`.
 
+- [x] FB-A [FB-A] Bảng đẹp hơn + cắt gọn nội dung dài (feedback vòng 3 mục 3+4): `design-system/ListView/table.css` (khung bo góc/viền/bóng, header nền nhạt, padding theo token, zebra/hover/selected, ô một dòng), `TruncatedText` (ellipsis, popup hover+focus, Esc, copy, `lines`, `tip`, DOM cắt ở 1024 ký tự), áp cho Ports/Processes/Executions/Projects/Repositories/Workflows/Workspaces/Notifications/Files/Environments/Overview; i18n `trunc.*`; unit `truncated-text.test.tsx` + e2e `truncate-table.spec.ts`; thiết kế `docs/design/16-table-truncate.md`.
 - [ ] FB-C1 [FB-C] Output Project/Execution — lõi dòng (chunk→dòng, bỏ ANSI) + lọc (kênh/mức/chữ/regex), tìm, copy, clear màn hình (chỉ phía client, có "Hiện lại"), wrap, tải phần lọc cho Text mode; `apps/web/src/screens/executions/` (thiết kế: `docs/design/14-project-terminal-output.md`, ~2,5 ngày).
 - [ ] FB-C2 [FB-C] Chế độ Terminal (xterm chỉ xem, dùng lại `@xterm/xterm`/fit/search sẵn có, không thêm thư viện): `ExecutionTerminal`, chuyển Text|Terminal, tách `copyText` → `design-system/clipboard.ts` (~3 ngày).
 - [ ] FB-C3 [FB-C] Phát hiện URL/cổng (output + đối chiếu `GET /ports` theo `executionId`) và nút "Mở web/Swagger/App" với `parseSafeUrl` (loopback, host ngoài cần xác nhận, không tự mở, `rel=noopener noreferrer`) (~2,5 ngày).
