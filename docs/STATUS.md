@@ -4,6 +4,13 @@
 
 **Báo cáo lịch sử 2026-11-22:** Phase 0, UX-0, Phase 1 (Wave 1 + UX-1), Phase 2 backend, Phase 2 web (Wave 2b) và WP-F được ghi là hoàn tất; UX gate PASS có điều kiện. Phase 3 được ghi là bước kế tiếp.
 
+## Phase 11 — Terminal pha 2 + DAG D7a (2026-12-05)
+
+- Nhánh `feat/terminal-pty-dag-p1` (trên `main` sau PR #2). Không thêm dependency. Bàn giao: `docs/handoff-tp1.md`, `docs/handoff-tp2.md`, `docs/handoff-fb-d7a.md`; kế hoạch DAG P2: `docs/design/17-workspace-dag-p2-plan.md`.
+- **Terminal tương tác (FB-C5..C7):** `tty` ở run/`ExecutionDto` (migration `0013-execution-tty.sql` + rollback, up→down→up), `PtyProcessDriver` + `CompositeProcessDriver`, WS `execution_input`/`execution_resize` có guard (đã subscribe, `running`+`tty`, giới hạn tốc độ/64 KiB dùng chung `rate-limit.ts`, không log nội dung phím), cờ `DWP_EXEC_TTY` (mặc định bật Linux, tắt win32), `features` của `/health` có `executions.tty`; tty không adopt khi restart → `failed`/`INTERRUPTED`. UI: "Chạy trong Terminal", "Chạy lại trong Terminal", công tắc "Cho phép nhập" mặc định tắt, thanh phím, resize, xác nhận dán nhiều dòng, banner. Test: PTY thật Linux (host + server + e2e `executions-tty-real`), e2e mock 14 (axe dark/light 4 viewport).
+- **Chưa làm:** Windows/ConPTY kiểm tay; hiển thị frame lỗi WS (`RealtimeClient` chỉ chuyển `error` cho topic raw); cheat sheet phím; gate `ui-ux-owner`.
+- **DAG D7a:** `POST /workspaces/:id/plan` (dry-run: bước, đợt, bỏ qua, cảnh báo, đường găng, ước tính = trung vị ≤20 lần chạy thành công, null nếu thiếu lịch sử), `GET /workspaces/:id/export` + `POST /workspaces/import` (`check`/`apply`; không xuất run/giá trị env/id DB; ghép project theo đường dẫn rồi tên; luôn tạo workspace mới, trùng tên → `name_conflict`). UI "Xem trước" và "Xuất / nhập" ở thanh Run canvas. Còn: nhập từ màn danh sách, chọn phạm vi trong hộp xem trước, tích hợp backup, D7b (timeline, so sánh run, thông báo theo node).
+
 ## Phase 11 — FB-E: thẻ lưới không chồng chữ + `start.sh` mặc định production (2026-12-05)
 
 - Nhánh `feat/portal-feedback-r3`. Không thêm dependency, không đổi server/contract. Chi tiết: `docs/design/16-table-truncate.md` §FB-E, `docs/design/13-performance.md` §5.2.
