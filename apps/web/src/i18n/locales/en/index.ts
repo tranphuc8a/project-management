@@ -30,6 +30,7 @@ import { wsdag } from './wsdag';
 import { wsdagEdit } from './wsdag-edit';
 import { wsdagDetail } from './wsdag-detail';
 import { wsdagPortable } from './wsdag-portable';
+import { tty } from './tty';
 import { list } from './list';
 import { monitoring } from './monitoring';
 import { panels } from './panels';
@@ -55,6 +56,7 @@ export const en: Dictionary<ViDictionary> = {
   ...wsdagEdit,
   ...wsdagDetail,
   ...wsdagPortable,
+  ...tty,
   ...list,
   ...monitoring,
   ...panels,
