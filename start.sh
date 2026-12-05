@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Chạy backend + frontend trong một terminal. Dùng: ./start.sh  (hoặc: bash start.sh [--no-open])
+# Chạy backend + frontend trong một terminal.
+#   ./start.sh            bản production (mặc định, mượt): tự build khi thiếu/cũ rồi `vite preview`
+#   ./start.sh --dev      Vite dev server có HMR (để lập trình)
+#   ./start.sh --rebuild  production, ép build lại   |   --no-open: giữ cho tương thích (không tự mở trình duyệt)
 set -u
 cd "$(dirname "$0")"
 
@@ -13,6 +16,5 @@ if [ ! -d node_modules ]; then
   npm install || { echo "[lỗi] npm install thất bại." >&2; exit 1; }
 fi
 
-# --prod: phục vụ bản build production (nhanh hơn nhiều khi chuyển màn). Mặc định vẫn là chế độ dev.
-# Qua `npm run dev` để npm đặt biến npm_execpath mà scripts/dev.mjs cần.
-exec npm run dev -- "$@"
+# Qua `npm run start` để npm đặt biến npm_execpath mà scripts/dev.mjs cần.
+exec npm run start -- "$@"

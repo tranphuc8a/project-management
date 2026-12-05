@@ -21,7 +21,7 @@ if not exist "node_modules\" (
   )
 )
 
-node scripts\dev.mjs %*
+call npm run start -- %*
 set "CODE=%errorlevel%"
 echo.
 echo Da dung ^(ma thoat %CODE%^). Nhan phim bat ky de dong cua so.
