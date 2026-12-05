@@ -1,6 +1,26 @@
 {
   "name": "developer-workspace-portal",
   "version": "0.1.0",
+  "description": "Local-first control center for software projects: build/run, terminals, processes and ports, Git, environments, workspaces and workflows.",
+  "license": "MIT",
+  "author": "Trần Văn Phúc",
+  "homepage": "https://github.com/tranphuc8a/project-management#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tranphuc8a/project-management.git"
+  },
+  "bugs": {
+    "url": "https://github.com/tranphuc8a/project-management/issues"
+  },
+  "keywords": [
+    "developer-tools",
+    "project-manager",
+    "local-first",
+    "terminal",
+    "git",
+    "workflow",
+    "dag"
+  ],
   "private": true,
   "type": "module",
   "engines": {

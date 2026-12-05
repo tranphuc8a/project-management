@@ -1,0 +1,17 @@
+# Code owners are requested for review automatically on pull requests.
+# The last matching pattern wins. Add more owners/teams per path as the project grows.
+
+# Default owner for everything
+*                                   @tranphuc8a
+
+# Security-sensitive code: OS integration, auth/session checks, secrets
+/packages/host/                     @tranphuc8a
+/apps/server/src/auth/              @tranphuc8a
+/SECURITY.md                        @tranphuc8a
+
+# Data: schema migrations and rollback scripts
+/packages/storage/src/migrations/   @tranphuc8a
+
+# Repository, CI and legal metadata
+/.github/                           @tranphuc8a
+/LICENSE                            @tranphuc8a
