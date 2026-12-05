@@ -10,11 +10,13 @@ import type {
   StopWorkspaceMemberRequest,
   UpdateWorkspaceMemberRequest,
   UpdateWorkspaceRequest,
+  ValidateWorkspaceGraphRequest,
   WorkspaceDependencyDto,
   WorkspaceDependencyRequest,
   WorkspaceDetailDto,
   WorkspaceDto,
   WorkspaceGraphDto,
+  WorkspaceGraphValidationDto,
   WorkspaceMemberDto,
   WorkspaceMemberRunResultDto,
   WorkspaceNodeActionRequest,
@@ -71,6 +73,15 @@ export const deleteWorkspace = (id: string) => apiRequest<void>(base(id), json('
 export const replaceWorkspaceGraph = (id: string, request: ReplaceWorkspaceGraphRequest) =>
   unwrap(
     apiRequest<ApiDataResponse<WorkspaceDetailDto>>(`${base(id)}/graph`, json('PUT', request)),
+  );
+
+/** Checks a graph without saving it (cycles, unknown members, warnings): used by the canvas editor. */
+export const validateWorkspaceGraph = (id: string, request: ValidateWorkspaceGraphRequest) =>
+  unwrap(
+    apiRequest<ApiDataResponse<WorkspaceGraphValidationDto>>(
+      `${base(id)}/graph/validate`,
+      json('POST', request),
+    ),
   );
 
 export const getWorkspaceGraph = (id: string) =>
@@ -167,7 +178,11 @@ export const performWorkspaceNodeAction = (
   );
 
 /** Cancels what the run has not started (and, with `stopStarted`, what it started). Idempotent. */
-export const cancelWorkspaceRun = (id: string, runId: string, request?: CancelWorkspaceRunRequest) =>
+export const cancelWorkspaceRun = (
+  id: string,
+  runId: string,
+  request?: CancelWorkspaceRunRequest,
+) =>
   unwrap(
     apiRequest<ApiDataResponse<WorkspaceRunDto>>(
       `${runBase(id, runId)}/cancel`,
