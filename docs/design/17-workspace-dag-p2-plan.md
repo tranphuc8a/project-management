@@ -1,0 +1,26 @@
+# 17 — Kế hoạch Workspace DAG P2 (đề xuất, CHƯA làm)
+
+Cập nhật 2026-12-05. Nguồn: `docs/design/15-workspace-dag.md` §6–§9, `docs/handoff-fb-d6.md`. Người dùng chọn để sau; tài liệu này chỉ để quyết định khi có thời gian.
+
+## Thứ tự đề xuất (giá trị / chi phí / rủi ro)
+
+| #   | Gói                                                     | Giá trị                                                                                           | Chi phí   | Rủi ro                                                                                                                                                                                                 | Đề xuất                                                            |
+| --- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| 1   | **D8a — Readiness theo cổng TCP** (`readiness: 'port'`) | Cao: sửa đúng chỗ "service `running` nhưng chưa nghe cổng" nên node phụ thuộc không khởi động sớm | ~2–3 ngày | Thấp: chỉ probe `127.0.0.1`/`::1`, có timeout, không HTTP ra ngoài; CHECK của cột `readiness` hiện chỉ cho `running`/`succeeded` ⇒ cần migration dựng lại ràng buộc CHECK (SQLite không `ALTER CHECK`) | **Làm trước**                                                      |
+| 2   | **Nhóm tài nguyên loại trừ** (`exclusiveGroup`)         | Vừa: hai service nặng không chạy cùng lúc                                                         | ~1–2 ngày | Thấp: mở rộng `maxConcurrency` trong scheduler đã theo sự kiện                                                                                                                                         | Làm cùng D8a nếu cần                                               |
+| 3   | **Xuất ảnh canvas** (PNG/SVG)                           | Vừa: dán vào tài liệu                                                                             | ~1 ngày   | Thấp: dùng DOM/SVG của React Flow                                                                                                                                                                      | Nhỏ, làm khi rảnh                                                  |
+| 4   | **Chạy từng bước / tạm dừng run** (`paused`)            | Vừa: hữu ích khi dựng đồ thị mới                                                                  | ~3 ngày   | Vừa: thêm trạng thái run, ảnh hưởng ma trận hành động (`ALLOWED`) và UI                                                                                                                                | Sau D8a                                                            |
+| 5   | **Node loại Workflow**                                  | Cao nếu hay dùng pipeline hữu hạn (migrate, seed) trong cụm service                               | ~5–6 ngày | **Cao**: `workspace_members.project_id` đang `NOT NULL` ⇒ dựng lại bảng + khóa ngoại kép (`workspace_dependencies`, `workspace_runs*`); cần ánh xạ trạng thái và hủy Workflow↔node                     | Chỉ làm khi có nhu cầu thật; migration riêng, kiểm trên bản sao DB |
+| 6   | **Template / nhóm thu gọn**                             | Vừa, hữu ích từ ~50 node                                                                          | ~4–5 ngày | Vừa: mô hình `group` mới                                                                                                                                                                               | Sau khi có người dùng đồ thị lớn                                   |
+| 7   | **Lịch chạy** (cron/at login)                           | Vừa                                                                                               | Lớn       | **Cao**: backend chưa có bộ lập lịch/daemon; tự bật service là rủi ro an toàn                                                                                                                          | Tách WP riêng, cần quyết định về daemon                            |
+| 8   | **Phụ thuộc liên workspace**                            | Thấp–vừa                                                                                          | Lớn       | Cao: kiểm vòng liên workspace, stop dây chuyền                                                                                                                                                         | Chưa nên                                                           |
+
+## Quyết định cần từ người dùng (mặc định đề xuất)
+
+1. Làm D8a (TCP-readiness) trước? _Mặc định: có._
+2. Có cần Workflow làm node (mục 5)? _Mặc định: chưa; xem lại sau D8a._
+3. Chấp nhận dựng lại bảng `workspace_members` kèm rollback thủ công (không tự sao DB) nếu làm mục 5? _Mặc định: có, nhưng chỉ khi mục 2 là có._
+
+## Tiêu chí hoàn thành chung
+
+Giữ cổng đã dùng ở P0/P1: `tsc --noEmit -p`, `npm run lint` (i18n = 0), `check:bundle`, vector chung `packages/core/test/workspaces/graph-vectors.json`, e2e mock + server thật, axe dark/light, `up → down → up` cho migration, test cũ chạy không sửa.
