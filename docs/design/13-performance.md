@@ -115,6 +115,10 @@ Kết luận:
 
 Không có thư viện mới nào được thêm (kể cả devDependency). Công cụ đo là script tạm.
 
+### 5.1 Ghi chú cho canvas DAG (`@xyflow/react`)
+
+`vendorChunks()` chỉ gom module đã nằm trong đồ thị tải đầu, nên `@xyflow/react` (chỉ được import từ màn Workspace qua `React.lazy`) luôn ở chunk lazy riêng. `scripts/bundle-budget.mjs` chừa sẵn ngân sách riêng cho chunk tên `xyflow|dag-canvas|DagCanvas|WorkspaceGraph` (`canvasChunkRawBytes` = 700 KB, lớn hơn mức 340 KB của chunk lazy thường) và **báo lỗi nếu chunk này lọt vào tải đầu** (có test). Khi canvas thật được thêm, chạy `npm run build -w @dwp/web && npm run check:bundle` để xác nhận.
+
 ## 6. Cách kiểm tra lại
 
 - Kích thước bundle: `npm run build -w @dwp/web && npm run check:bundle` (ngân sách ở `scripts/bundle-budget.mjs`).
@@ -122,3 +126,4 @@ Không có thư viện mới nào được thêm (kể cả devDependency). Côn
 - Nhường event loop / single-flight: `npx vitest run packages/host/test/scheduling.test.ts packages/host/test/ports packages/host/test/process`.
 - Index: `npx vitest run packages/storage/test/read-indexes.test.ts`.
 - Chạy bản production: `./start.sh --prod` (hoặc `npm run start:prod`).
+- Ghi chú khi chạy e2e: gallery `/_ds` chỉ bật ở dev hoặc khi build với `VITE_DS=1`, nên chạy spec có gallery trên bản preview cần `VITE_DS=1 npm run build -w @dwp/web`. Thư mục `apps/web/test-results` dùng chung giữa các agent: dùng `--output <thư mục riêng>` để tránh lỗi ENOENT.
