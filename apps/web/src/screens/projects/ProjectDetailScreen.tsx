@@ -168,6 +168,7 @@ function ExecutionPanel({
             live={live}
             logUrl={executionLogUrl(execution.id)}
             executionId={execution.id}
+            interactive={execution}
             framework={framework}
             configuredPort={
               actions.find((action) => action.id === execution.actionId)?.port ?? null

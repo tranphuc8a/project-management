@@ -7,10 +7,21 @@ import {
   PlusOutlined,
   WarningFilled,
 } from '@ant-design/icons';
-import { Alert, App as AntdApp, Button, Modal, Radio, Tag, Tooltip, Typography } from 'antd';
+import {
+  Alert,
+  App as AntdApp,
+  Button,
+  Checkbox,
+  Modal,
+  Radio,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ExecutionDto, RunActionRequest } from '@dwp/contracts';
 import { deleteAction, executionKeys, type ActionDto } from '../../api/executions';
+import { useFeature } from '../../api/features';
 import { projectKeys } from '../../api/projects';
 import { EmptyState, InlineError, TruncatedText } from '../../design-system';
 import { describeError, useT } from '../../i18n';
@@ -19,6 +30,8 @@ import { runBlockReason } from '../projects/project-executions';
 import { ExecutionStatus } from '../projects/ExecutionStatus';
 import { describeCommand, formatDuration, stateLabel } from '../executions/execution-state';
 import { describeRunError } from '../environments/env-model';
+import { errorDomainCode } from '../files/files-model';
+import { isWindowsClient } from '../executions/tty-model';
 import { EnvPreview } from '../environments/EnvPreview';
 import { ActionFormModal } from './ActionFormModal';
 import { usePortPreflight } from './PortPreflight';
@@ -30,10 +43,12 @@ export type RunMode = 'concurrent' | 'sequential';
 /** Sequential runs started from the UI share one group so they execute one at a time. */
 export const SEQUENTIAL_GROUP_KEY = 'ui-sequential';
 
-export function runRequestFor(mode: RunMode): RunActionRequest {
-  return mode === 'sequential'
-    ? { mode: 'sequential', groupKey: SEQUENTIAL_GROUP_KEY }
-    : { mode: 'concurrent' };
+export function runRequestFor(mode: RunMode, tty = false): RunActionRequest {
+  const request: RunActionRequest =
+    mode === 'sequential'
+      ? { mode: 'sequential', groupKey: SEQUENTIAL_GROUP_KEY }
+      : { mode: 'concurrent' };
+  return tty ? { ...request, tty: true } : request;
 }
 
 type Props = {
@@ -136,6 +151,10 @@ export function ActionsPanel({
 }: Props) {
   const { t } = useT();
   const [mode, setMode] = useState<RunMode>('concurrent');
+  // "Run in Terminal" is offered only when the server announces `executions.tty`.
+  const ttyFeature = useFeature('executions.tty');
+  const [inTerminal, setInTerminal] = useState(false);
+  const ttyRun = ttyFeature.supported && inTerminal;
   const [editing, setEditing] = useState<ActionDto | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ActionDto | null>(null);
   const [previewing, setPreviewing] = useState<ActionDto | null>(null);
@@ -181,10 +200,31 @@ export function ActionsPanel({
                 : t('actions.panel.concurrentHint')}
             </Typography.Text>
           </div>
+          {ttyFeature.supported ? (
+            <div className="dwp-project-form-row">
+              <Checkbox
+                checked={inTerminal}
+                aria-describedby="run-tty-hint"
+                onChange={(event) => setInTerminal(event.target.checked)}
+              >
+                {t('tty.run.option')}
+              </Checkbox>
+              <Typography.Text type="secondary" id="run-tty-hint">
+                {t('tty.run.hint')}
+                {isWindowsClient(typeof navigator === 'undefined' ? undefined : navigator.userAgent)
+                  ? ` ${t('tty.run.windows')}`
+                  : ''}
+              </Typography.Text>
+            </div>
+          ) : null}
           {controls.error ? (
             <InlineError
               title={t('actions.panel.failed')}
-              description={describeRunError(controls.error)}
+              description={
+                errorDomainCode(controls.error) === 'TTY_UNAVAILABLE'
+                  ? t('tty.run.unavailable')
+                  : describeRunError(controls.error)
+              }
             />
           ) : null}
           <ul className="dwp-project-action-list">
@@ -246,7 +286,7 @@ export function ActionsPanel({
                         preflight.checkingActionId === action.id
                       }
                       {...(blockReason ? { 'aria-describedby': reasonId } : {})}
-                      onClick={() => preflight.requestRun(action, runRequestFor(mode))}
+                      onClick={() => preflight.requestRun(action, runRequestFor(mode, ttyRun))}
                     >
                       {t('actions.panel.run', { name: action.name })}
                     </Button>

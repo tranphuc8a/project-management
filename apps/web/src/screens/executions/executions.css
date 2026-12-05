@@ -322,3 +322,43 @@
   color: var(--dwp-text);
   border-color: var(--dwp-caution);
 }
+
+/* Interactive (Run in Terminal) execution: the "Allow input" switch and the key bar. */
+.dwp-tty-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2) var(--dwp-space-3);
+}
+
+.dwp-tty-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dwp-space-2);
+  min-width: 0;
+}
+
+.dwp-tty-state {
+  color: var(--dwp-text-secondary);
+  font-size: var(--dwp-font-size-caption);
+}
+
+.dwp-tty-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dwp-space-1);
+  min-width: 0;
+}
+
+.dwp-tty-paste {
+  max-height: 200px;
+  margin: 0;
+  padding: var(--dwp-space-2);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: var(--dwp-border-width) solid var(--dwp-border);
+  border-radius: var(--dwp-radius-sm);
+  background: var(--dwp-elevated);
+}

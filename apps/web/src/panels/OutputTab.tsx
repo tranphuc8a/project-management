@@ -164,6 +164,7 @@ export function OutputTab({
           live={active}
           logUrl={executionLogUrl(selected.id)}
           executionId={selected.id}
+          interactive={selected}
         />
       </div>
     </div>

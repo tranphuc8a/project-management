@@ -53,6 +53,8 @@ export type ToolbarProps = {
   onWrap: (wrap: boolean) => void;
   /** The terminal always wraps at the column count. */
   wrapDisabled?: boolean;
+  /** A pseudo-terminal merges stdout and stderr into stdout, so the channel filter is hidden. */
+  hideChannel?: boolean;
   following: boolean;
   onToggleFollowing: () => void;
   focusButton?: { label: string; onClick: () => void } | null;
@@ -258,27 +260,29 @@ export function OutputToolbar(props: ToolbarProps) {
       >
         {props.toolbarStart}
         {props.modeSwitch}
-        <div role="group" aria-label={t('exec.output.channelGroup')}>
-          <Radio.Group
-            size="small"
-            optionType="button"
-            buttonStyle="solid"
-            value={query.stream}
-            onChange={(event) =>
-              props.onQuery({ stream: event.target.value as 'all' | OutputStreamDto })
-            }
-            options={[
-              {
-                value: 'all',
-                label: compact
-                  ? t('exec.output.all')
-                  : t('exec.output.allCount', { n: counts.stdout + counts.stderr }),
-              },
-              { value: 'stdout', label: compact ? 'stdout' : `stdout (${counts.stdout})` },
-              { value: 'stderr', label: compact ? 'stderr' : `stderr (${counts.stderr})` },
-            ]}
-          />
-        </div>
+        {props.hideChannel ? null : (
+          <div role="group" aria-label={t('exec.output.channelGroup')}>
+            <Radio.Group
+              size="small"
+              optionType="button"
+              buttonStyle="solid"
+              value={query.stream}
+              onChange={(event) =>
+                props.onQuery({ stream: event.target.value as 'all' | OutputStreamDto })
+              }
+              options={[
+                {
+                  value: 'all',
+                  label: compact
+                    ? t('exec.output.all')
+                    : t('exec.output.allCount', { n: counts.stdout + counts.stderr }),
+                },
+                { value: 'stdout', label: compact ? 'stdout' : `stdout (${counts.stdout})` },
+                { value: 'stderr', label: compact ? 'stderr' : `stderr (${counts.stderr})` },
+              ]}
+            />
+          </div>
+        )}
         {filterButton}
         {searchButton}
         <span className="dwp-projects-toolbar-spacer" />
